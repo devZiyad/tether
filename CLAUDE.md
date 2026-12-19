@@ -51,3 +51,11 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Definition of done (per task)
 
 Builds, lints clean, tests added and passing, committed with a signed-off Conventional Commit message, relevant docs updated, `docs/PROGRESS.md` updated.
+
+## Emulator rules
+
+- Always run the emulator headless with software rendering, never with host GPU:
+  `emulator -avd <name> -no-window -gpu swiftshader_indirect -memory 2048 -no-snapshot -no-audio`
+- Never run the emulator and a full `./gradlew build` at the same time.
+- Shut the emulator down (`adb emu kill`) as soon as instrumented tests finish.
+- If the emulator or a build hangs, stop and report; don't retry in a loop.
