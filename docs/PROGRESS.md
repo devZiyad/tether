@@ -39,7 +39,7 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.9 `:core:saf` (new Android module): `SafSaveTree`, fast tree listing via `DocumentsContract`, persisted-permission manager, API 29 vs 30+ folder policy; instrumented tests against a test `DocumentsProvider`
 - [x] 1.10 `:app`: navigation + Folders/onboarding screen (grant, role, list, revoke)
 - [x] 1.11 `:app`: scan orchestration + Library screen (grid/list, size, last modified, status badge, empty state)
-- [ ] 1.12 `:app`: Game screen (identities, locations, files, total size, snapshot history, Snapshot now, Restore, pin)
+- [x] 1.12 `:app`: Game screen (identities, locations, files, total size, snapshot history, Snapshot now, Restore, pin)
 - [ ] 1.13 `:app`: manual add game + Registry settings screen (version, update now)
 - [ ] 1.14 `tether-registry`: GitHub Actions workflow validating `games/` on every push/PR; README/CONTRIBUTING updates
 - [ ] 1.15 Docs: ADR 0002 (storage layering + SAF), ADR 0003 (registry schema ownership), `docs/dependencies.md`, README, CHANGELOG
