@@ -34,7 +34,7 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.4 `:core:storage`: restore engine (pre-restore snapshot, write, verify hash, rollback on failure); byte-exactness + fault-injection unit tests
 - [x] 1.5 `:registry-schema`: game-profile JSON Schema + validator CLI (`validate <dir>`), synthetic valid/invalid fixtures; unit tests
 - [x] 1.6 `:core:registry`: profile/index models, strict parser, identity index, bundled (empty) registry, fetch/cache/update over OkHttp; tests with a fake HTTP server
-- [ ] 1.7 `:core:registry`: matcher/scanner (RetroArch basename + ROM SHA-1, Peanuts Native title-ID folders, registry `locations` hints for other runners); synthetic-fixture tests
+- [x] 1.7 `:core:registry`: matcher/scanner (RetroArch basename + ROM SHA-1, Peanuts Native title-ID folders, registry `locations` hints for other runners); synthetic-fixture tests
 - [ ] 1.8 `:core:data`: Room schema (replaces placeholder), DAOs, repositories, schema export; instrumented DAO tests
 - [ ] 1.9 `:core:saf` (new Android module): `SafSaveTree`, fast tree listing via `DocumentsContract`, persisted-permission manager, API 29 vs 30+ folder policy; instrumented tests against a test `DocumentsProvider`
 - [ ] 1.10 `:app`: navigation + Folders/onboarding screen (grant, role, list, revoke)
@@ -44,3 +44,10 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [ ] 1.14 `tether-registry`: GitHub Actions workflow validating `games/` on every push/PR; README/CONTRIBUTING updates
 - [ ] 1.15 Docs: ADR 0002 (storage layering + SAF), ADR 0003 (registry schema ownership), `docs/dependencies.md`, README, CHANGELOG
 - [ ] 1.16 Device acceptance: instrumented byte-exact restore test on device + real-folder matching (needs maintainer's folders), API 29 coverage (see plan)
+
+### Follow-ups (not in Phase 1)
+
+- **Zipped ROMs in RetroArch setups.** Phase 1 only hashes plain ROM files; a save whose ROM is a `.zip`/`.7z`
+  is shown as an unmatched game with a note (`RetroArchScanner`). A `.zip` central directory stores a CRC32 per
+  entry, so zipped ROMs could be matched against registry `romCrc32` identities without extracting anything
+  (the registry schema would need a CRC32 identity; SPEC section 2 already lists CRC32). Revisit after Phase 1.
