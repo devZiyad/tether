@@ -5,6 +5,7 @@ package io.github.devziyad.tether.core.storage
 import io.github.devziyad.tether.core.model.ManifestFile
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import io.github.devziyad.tether.core.model.SnapshotReason
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
@@ -79,7 +80,7 @@ public class SnapshotStore(
 
     public fun get(snapshotId: String): SnapshotManifest? {
         val file = sets.resolve("$snapshotId.json")
-        return if (Files.exists(file)) SnapshotManifest.fromJson(Files.readString(file)) else null
+        return if (Files.exists(file)) readManifest(file) else null
     }
 
     /** All snapshots, newest first. If [gameId] is given only that game's snapshots are returned. */
@@ -87,9 +88,25 @@ public class SnapshotStore(
         Files
             .newDirectoryStream(sets, "*.json")
             .use { dir ->
-                dir.mapNotNull { runCatching { SnapshotManifest.fromJson(Files.readString(it)) }.getOrNull() }
+                dir.mapNotNull(::readManifestOrNull)
             }.filter { gameId == null || it.gameId == gameId }
             .sortedWith(compareByDescending<SnapshotManifest> { it.createdAt }.thenByDescending { it.snapshotId })
+
+    // Files.readString is Java 11 and missing on Android 10 (API 29); read bytes and decode instead.
+    private fun readManifest(file: Path): SnapshotManifest =
+        SnapshotManifest.fromJson(String(Files.readAllBytes(file), Charsets.UTF_8))
+
+    /** An unreadable or corrupt manifest is skipped, but real errors (e.g. missing APIs) are not hidden. */
+    private fun readManifestOrNull(file: Path): SnapshotManifest? =
+        try {
+            readManifest(file)
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: SerializationException) {
+            null
+        } catch (ignored: IllegalArgumentException) {
+            null
+        }
 
     /** Opens the stored blob with the given SHA-256. Throws [IOException] if it is missing. */
     public fun openBlob(sha256: String): InputStream = Files.newInputStream(blobPath(sha256))

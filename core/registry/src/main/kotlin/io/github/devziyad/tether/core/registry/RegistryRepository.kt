@@ -3,8 +3,10 @@
 package io.github.devziyad.tether.core.registry
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -96,15 +98,28 @@ public class RegistryRepository(
         return UpdateResult.Updated(parsed.catalog.version, parsed.warnings)
     }
 
+    // Files.readString is Java 11 and missing on Android 10 (API 29); read bytes and decode instead.
+    private fun readText(file: Path): String = String(Files.readAllBytes(file), Charsets.UTF_8)
+
+    /** Any problem with the cache (missing, unreadable, corrupt) means: use the bundled registry. */
     private fun readCache(): RegistryState? =
-        // Any problem with the cache (missing, unreadable, corrupt) means: use the bundled registry.
-        runCatching {
-            val parsed = RegistryCatalog.parse(Files.readString(docFile))
+        try {
+            val parsed = RegistryCatalog.parse(readText(docFile))
             RegistryState(parsed.catalog, RegistrySource.CACHED, readMeta()?.fetchedAtMillis, parsed.warnings)
-        }.getOrNull()
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: RegistryFormatException) {
+            null
+        }
 
     private fun readMeta(): CacheMeta? =
-        runCatching { json.decodeFromString<CacheMeta>(Files.readString(metaFile)) }.getOrNull()
+        try {
+            json.decodeFromString<CacheMeta>(readText(metaFile))
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: SerializationException) {
+            null
+        }
 
     private fun writeAtomically(
         target: Path,

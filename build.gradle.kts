@@ -45,3 +45,43 @@ val checkSpdx by tasks.registering {
 tasks.named("check") {
     dependsOn(checkSpdx)
 }
+
+// Modules that run on Android (min SDK 29) must not use Java APIs newer than Android 10 offers. The JVM compiler
+// cannot see this, so a few known offenders are rejected by pattern. Real coverage: instrumented tests on API 29.
+val checkAndroidApis by tasks.registering {
+    group = "verification"
+    description = "Fails on JDK APIs known to be missing on Android 10 (API 29) in modules that ship in the app."
+    val root = layout.projectDirectory.asFile
+    val sources =
+        fileTree(root) {
+            include(
+                "core/model/src/main/**/*.kt",
+                "core/storage/src/main/**/*.kt",
+                "core/registry/src/main/**/*.kt",
+                "core/sync/src/main/**/*.kt",
+                "backend/*/src/main/**/*.kt",
+            )
+        }
+    inputs.files(sources)
+    doLast {
+        val forbidden =
+            Regex(
+                """Files\.(readString|writeString)|\.readAllBytes\(\)|\b(List|Set|Map)\.(of|copyOf)\(|\.transferTo\(|\.readNBytes\(""",
+            )
+        val hits =
+            sources.files.flatMap { f ->
+                f.readLines().mapIndexedNotNull { i, line ->
+                    val code = line.trim()
+                    val isComment = code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")
+                    if (!isComment && forbidden.containsMatchIn(code)) "${f.relativeTo(root)}:${i + 1}: $code" else null
+                }
+            }
+        if (hits.isNotEmpty()) {
+            throw GradleException("APIs missing on Android 10 (API 29):\n" + hits.joinToString("\n"))
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(checkAndroidApis)
+}
