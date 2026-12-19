@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Phase `N` is released as `v0.N.0`.
+
+## [Unreleased]
+
+Phase 0 — Repository & foundations. Will be dated and tagged `v0.1.0` once the maintainer approves the merge.
+
+### Added
+
+- Gradle multi-module skeleton following SPEC section 3, with a version catalog and `build-logic` convention
+  plugins. Gradle 9.7.1, Kotlin 2.5, AGP 9.5, Gradle daemon pinned to JDK 17.
+- Empty single-activity Jetpack Compose (Material 3) app shell with Hilt, min SDK 29.
+- Room database baseline with a clearly marked placeholder entity (replaced in Phase 1) and schema export.
+- ktlint, detekt, an SPDX header check and a JUnit 5 unit-test setup, all run by `./gradlew build`.
+- GitHub Actions CI running build, lint and tests on every push and pull request.
+- GPL-3.0-or-later `LICENSE`, MPL-2.0 `sdk/LICENSE`, `docs/dependencies.md`, `README.md`,
+  `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
+  `docs/adr/0001-architecture.md`.
