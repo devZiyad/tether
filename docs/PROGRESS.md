@@ -35,7 +35,7 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.5 `:registry-schema`: game-profile JSON Schema + validator CLI (`validate <dir>`), synthetic valid/invalid fixtures; unit tests
 - [x] 1.6 `:core:registry`: profile/index models, strict parser, identity index, bundled (empty) registry, fetch/cache/update over OkHttp; tests with a fake HTTP server
 - [x] 1.7 `:core:registry`: matcher/scanner (RetroArch basename + ROM SHA-1, Peanuts Native title-ID folders, registry `locations` hints for other runners); synthetic-fixture tests
-- [ ] 1.8 `:core:data`: Room schema (replaces placeholder), DAOs, repositories, schema export; instrumented DAO tests
+- [x] 1.8 `:core:data`: Room schema (replaces placeholder), DAOs, repositories, schema export; instrumented DAO tests
 - [ ] 1.9 `:core:saf` (new Android module): `SafSaveTree`, fast tree listing via `DocumentsContract`, persisted-permission manager, API 29 vs 30+ folder policy; instrumented tests against a test `DocumentsProvider`
 - [ ] 1.10 `:app`: navigation + Folders/onboarding screen (grant, role, list, revoke)
 - [ ] 1.11 `:app`: scan orchestration + Library screen (grid/list, size, last modified, status badge, empty state)

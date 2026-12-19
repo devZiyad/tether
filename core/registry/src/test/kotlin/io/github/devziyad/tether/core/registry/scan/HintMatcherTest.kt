@@ -64,3 +64,23 @@ class HintMatcherTest {
         assertEquals(emptyList(), HintMatcher.scan("Android/media/<pkg>/x", files("a"), catalog))
     }
 }
+
+class LocationStatsTest {
+    @Test
+    fun countsOnlyMatchingFilesUnderTheRoot() {
+        val files =
+            listOf(
+                io.github.devziyad.tether.core.model
+                    .SaveFile("sub/a.sav", 10, 5),
+                io.github.devziyad.tether.core.model
+                    .SaveFile("sub/b.sav", 20, 9),
+                io.github.devziyad.tether.core.model
+                    .SaveFile("sub/c.txt", 99, 99),
+                io.github.devziyad.tether.core.model
+                    .SaveFile("other/d.sav", 77, 77),
+            )
+        assertEquals(LocationStats(30, 2, 9), LocationStats.of(files, "sub", listOf("*.sav")))
+        assertEquals(LocationStats(0, 0, null), LocationStats.of(files, "none", listOf("*")))
+        assertEquals(LocationStats(206, 4, 99), LocationStats.of(files, "", listOf("**")))
+    }
+}

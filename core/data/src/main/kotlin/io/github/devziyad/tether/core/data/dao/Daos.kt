@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import io.github.devziyad.tether.core.data.entity.GameEntity
+import io.github.devziyad.tether.core.data.entity.GameIdentityEntity
+import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
+import io.github.devziyad.tether.core.data.entity.RomHashCacheEntity
+import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
+import io.github.devziyad.tether.core.data.entity.SnapshotEntity
+import kotlinx.coroutines.flow.Flow
+
+/** One row of the library screen. [lastModified] is the newest save file mtime across the game's locations. */
+public data class LibraryRow(
+    val gameId: String,
+    val name: String,
+    val totalBytes: Long,
+    val lastModified: Long?,
+    val locationCount: Int,
+    val snapshotCount: Int,
+)
+
+@Dao
+public interface FolderDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    public suspend fun insert(folder: GrantedFolderEntity): Long
+
+    @Query("SELECT * FROM granted_folder ORDER BY displayName COLLATE NOCASE")
+    public fun observeAll(): Flow<List<GrantedFolderEntity>>
+
+    @Query("SELECT * FROM granted_folder ORDER BY id")
+    public suspend fun getAll(): List<GrantedFolderEntity>
+
+    @Query("SELECT * FROM granted_folder WHERE id = :id")
+    public suspend fun get(id: Long): GrantedFolderEntity?
+
+    @Query("SELECT * FROM granted_folder WHERE treeUri = :treeUri")
+    public suspend fun getByUri(treeUri: String): GrantedFolderEntity?
+
+    @Query("UPDATE granted_folder SET lastScanAt = :time WHERE id = :id")
+    public suspend fun setLastScan(
+        id: Long,
+        time: Long,
+    )
+
+    @Query("UPDATE granted_folder SET role = :role WHERE id = :id")
+    public suspend fun setRole(
+        id: Long,
+        role: io.github.devziyad.tether.core.model.FolderRole,
+    )
+
+    @Query("DELETE FROM granted_folder WHERE id = :id")
+    public suspend fun delete(id: Long)
+}
+
+@Dao
+public interface GameDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    public suspend fun insertGame(game: GameEntity): Long
+
+    @Update
+    public suspend fun updateGame(game: GameEntity)
+
+    @Query("SELECT * FROM game WHERE gameId = :gameId")
+    public suspend fun getGame(gameId: String): GameEntity?
+
+    @Query("SELECT * FROM game WHERE gameId = :gameId")
+    public fun observeGame(gameId: String): Flow<GameEntity?>
+
+    @Query("DELETE FROM game WHERE gameId = :gameId")
+    public suspend fun deleteGame(gameId: String)
+
+    /** Deletes games that have neither a location nor a snapshot (nothing of the user's would be lost). */
+    @Query(
+        "DELETE FROM game WHERE gameId NOT IN (SELECT gameId FROM save_location) " +
+            "AND gameId NOT IN (SELECT gameId FROM snapshot)",
+    )
+    public suspend fun deleteEmptyGames(): Int
+
+    @Query("DELETE FROM game_identity WHERE gameId = :gameId")
+    public suspend fun clearIdentities(gameId: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    public suspend fun insertIdentities(identities: List<GameIdentityEntity>)
+
+    @Query("SELECT * FROM game_identity WHERE gameId = :gameId ORDER BY type, value")
+    public fun observeIdentities(gameId: String): Flow<List<GameIdentityEntity>>
+
+    @Query(
+        "SELECT g.gameId AS gameId, g.name AS name, " +
+            "COALESCE((SELECT SUM(l.totalBytes) FROM save_location l WHERE l.gameId = g.gameId), 0) AS totalBytes, " +
+            "(SELECT MAX(l.newestMtime) FROM save_location l WHERE l.gameId = g.gameId) AS lastModified, " +
+            "(SELECT COUNT(*) FROM save_location l WHERE l.gameId = g.gameId) AS locationCount, " +
+            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount " +
+            "FROM game g ORDER BY g.name COLLATE NOCASE, g.gameId",
+    )
+    public fun observeLibrary(): Flow<List<LibraryRow>>
+}
+
+@Dao
+public interface LocationDao {
+    @Query("SELECT * FROM save_location WHERE folderId = :folderId")
+    public suspend fun locationsInFolder(folderId: Long): List<SaveLocationEntity>
+
+    @Query("SELECT * FROM save_location WHERE id = :id")
+    public suspend fun getLocation(id: Long): SaveLocationEntity?
+
+    @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
+    public fun observeLocations(gameId: String): Flow<List<SaveLocationEntity>>
+
+    @Insert
+    public suspend fun insertLocation(location: SaveLocationEntity): Long
+
+    @Update
+    public suspend fun updateLocation(location: SaveLocationEntity)
+
+    @Query("DELETE FROM save_location WHERE id = :id")
+    public suspend fun deleteLocation(id: Long)
+
+    @Query(
+        "UPDATE save_location SET totalBytes = :bytes, fileCount = :count, newestMtime = :newest, " +
+            "lastScanAt = :scanAt WHERE id = :id",
+    )
+    public suspend fun updateStats(
+        id: Long,
+        bytes: Long,
+        count: Int,
+        newest: Long?,
+        scanAt: Long,
+    )
+
+    /** Moves a location (and its snapshots) to another game, e.g. when a registry profile now matches it. */
+    @Query("UPDATE save_location SET gameId = :newGameId WHERE id = :locationId")
+    public suspend fun reassignLocation(
+        locationId: Long,
+        newGameId: String,
+    )
+
+    @Query("UPDATE snapshot SET gameId = :newGameId WHERE locationId = :locationId")
+    public suspend fun reassignSnapshots(
+        locationId: Long,
+        newGameId: String,
+    )
+}
+
+@Dao
+public interface SnapshotDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun insert(snapshot: SnapshotEntity)
+
+    @Query("SELECT * FROM snapshot WHERE gameId = :gameId ORDER BY createdAt DESC, snapshotId DESC")
+    public fun observeForGame(gameId: String): Flow<List<SnapshotEntity>>
+
+    @Query("SELECT * FROM snapshot WHERE snapshotId = :id")
+    public suspend fun get(id: String): SnapshotEntity?
+
+    @Query("UPDATE snapshot SET pinned = :pinned WHERE snapshotId = :id")
+    public suspend fun setPinned(
+        id: String,
+        pinned: Boolean,
+    )
+
+    @Query("SELECT snapshotId FROM snapshot WHERE gameId = :gameId AND pinned = 1")
+    public suspend fun pinnedIds(gameId: String): List<String>
+
+    @Query("SELECT snapshotId FROM snapshot WHERE gameId = :gameId")
+    public suspend fun idsForGame(gameId: String): List<String>
+
+    @Query("DELETE FROM snapshot WHERE snapshotId IN (:ids)")
+    public suspend fun delete(ids: List<String>)
+}
+
+@Dao
+public interface RomHashDao {
+    @Query("SELECT * FROM rom_hash_cache WHERE folderId = :folderId AND path = :path")
+    public suspend fun get(
+        folderId: Long,
+        path: String,
+    ): RomHashCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun put(entry: RomHashCacheEntity)
+}

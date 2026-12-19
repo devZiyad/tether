@@ -4,6 +4,7 @@ plugins {
     id("tether.android-library")
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -15,8 +16,17 @@ room {
 }
 
 dependencies {
-    implementation(project(":core:model"))
+    api(project(":core:model"))
+    implementation(project(":core:registry"))
+    api(project(":core:storage"))
+    implementation(libs.kotlinx.serialization.json)
     api(libs.room.runtime)
     api(libs.room.ktx)
     ksp(libs.room.compiler)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.kotlin.test)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }

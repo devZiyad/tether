@@ -54,6 +54,14 @@ each dependency is there.
 `android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module
 first gets JUnit 5 tests.
 
+## Instrumented tests only (`androidTest`, run on a device/emulator; never in the APK)
+
+| Dependency | License | Notes |
+|---|---|---|
+| AndroidX Test (`androidx.test:runner`, `core-ktx`, `androidx.test.ext:junit`) | Apache-2.0 | Instrumentation runner and helpers |
+| **JUnit 4** (`junit:junit`, transitive of AndroidX Test) | **EPL-1.0** | Required by AndroidX Test's runner. Approved by the maintainer for instrumented tests only; all JVM unit tests use JUnit 5 |
+| `kotlinx-coroutines-test` | Apache-2.0 | Coroutine test helpers |
+
 ## Not yet added (later phases, per SPEC)
 
 OkHttp, WorkManager, DataStore, kotlinx.serialization/coroutines in modules, JavaSteam, Chicory, rcheevos —
