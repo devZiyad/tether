@@ -44,7 +44,7 @@ stubs for later phases.
 ## License
 
 - App and all `/core`, `/backend`, `/transform` modules: **GPL-3.0-or-later** ([`LICENSE`](LICENSE))
-- `/sdk`: **MPL-2.0** ([`sdk/LICENSE`](sdk/LICENSE))
+- `/sdk` and `/sdk-sample`: **MPL-2.0** ([`sdk/LICENSE`](sdk/LICENSE), [`sdk-sample/LICENSE`](sdk-sample/LICENSE))
 - Registry profiles: CC-BY-SA-4.0; registry transform modules: MPL-2.0 (in `tether-registry`)
 
 Every source file starts with an SPDX header. Contributions are accepted under the

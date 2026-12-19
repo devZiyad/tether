@@ -17,6 +17,6 @@ Phase 0 — Repository & foundations. Will be dated and tagged `v0.1.0` once the
 - Room database baseline with a clearly marked placeholder entity (replaced in Phase 1) and schema export.
 - ktlint, detekt, an SPDX header check and a JUnit 5 unit-test setup, all run by `./gradlew build`.
 - GitHub Actions CI running build, lint and tests on every push and pull request.
-- GPL-3.0-or-later `LICENSE`, MPL-2.0 `sdk/LICENSE`, `docs/dependencies.md`, `README.md`,
+- GPL-3.0-or-later `LICENSE`, MPL-2.0 `sdk/LICENSE` and `sdk-sample/LICENSE`, `docs/dependencies.md`, `README.md`,
   `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
   `docs/adr/0001-architecture.md`.

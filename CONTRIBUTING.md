@@ -54,7 +54,7 @@ check and unit tests.
 ## Licensing rules
 
 - Every source file starts with an SPDX header: `// SPDX-License-Identifier: GPL-3.0-or-later`
-  (`MPL-2.0` inside `/sdk`). The build fails without it.
+  (`MPL-2.0` inside `/sdk` and `/sdk-sample`). The build fails without it.
 - Adding a dependency: check its license (Apache-2.0, MIT, BSD and MPL-2.0 are fine; reject anything
   GPL-incompatible or non-free) and record it in [`docs/dependencies.md`](docs/dependencies.md) in the same PR.
 

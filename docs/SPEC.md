@@ -312,7 +312,7 @@ Goal: the project is open source and stays open source. Anyone who distributes a
 | Part | License | Why |
 |---|---|---|
 | App + all `/core`, `/backend`, `/transform` modules | **GPL-3.0-or-later** | Strong copyleft: forks and redistributed builds must stay open. |
-| `/sdk` (the AAR ports embed) | **MPL-2.0** | File-level copyleft: changes to SDK files must stay open, but ports under MIT/GPL/etc. can embed it, so the SDK gets adopted. |
+| `/sdk` (the AAR ports embed) and `/sdk-sample` | **MPL-2.0** | File-level copyleft: changes to SDK files must stay open, but ports under MIT/GPL/etc. can embed it, so the SDK gets adopted. The sample app is MPL-2.0 too so port authors can copy from it freely. |
 | Registry game profiles (JSON data) | **CC-BY-SA-4.0** | Share-alike for data. |
 | Registry transform modules (source) | **MPL-2.0** | Same reasoning as the SDK. |
 

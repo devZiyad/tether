@@ -24,10 +24,11 @@ val checkSpdx by tasks.registering {
         }
     inputs.files(sources)
     doLast {
-        val sdkDir = File(root, "sdk").absolutePath
+        // /sdk and /sdk-sample are MPL-2.0 (SPEC section 9); everything else is GPL-3.0-or-later.
+        val mplDirs = listOf("sdk", "sdk-sample").map { File(root, it).absolutePath }
         val missing =
             sources.files.filter { file ->
-                val inSdk = file.absolutePath.startsWith(sdkDir + File.separator)
+                val inSdk = mplDirs.any { file.absolutePath.startsWith(it + File.separator) }
                 val expected = if (inSdk) "MPL-2.0" else "GPL-3.0-or-later"
                 val first = file.useLines { it.firstOrNull().orEmpty() }
                 first.trim() != "// SPDX-License-Identifier: $expected"

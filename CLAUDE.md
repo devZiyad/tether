@@ -30,7 +30,7 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Licensing (decided — see SPEC section 9)
 
 - App and all `/core`, `/backend`, `/transform` modules: **GPL-3.0-or-later**
-- `/sdk`: **MPL-2.0**
+- `/sdk` and `/sdk-sample`: **MPL-2.0**
 - Registry profiles (JSON data): **CC-BY-SA-4.0**; registry transform modules: **MPL-2.0**
 - Every source file starts with an SPDX header, e.g. `// SPDX-License-Identifier: GPL-3.0-or-later`.
 - Before adding any dependency, check its license is compatible (Apache-2.0, MIT, BSD, MPL-2.0 are fine) and record it in `docs/dependencies.md`. Ask me before adding anything with an unusual license.
