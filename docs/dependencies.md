@@ -25,7 +25,7 @@ each dependency is there.
 | Kotlin Gradle plugin + Compose compiler plugin | Apache-2.0 | Kotlin/Compose compilation |
 | KSP (`com.google.devtools.ksp`) | Apache-2.0 | Annotation processing for Room/Hilt |
 | Hilt compiler (Dagger), Room compiler | Apache-2.0 | Code generation |
-| `kotlin-metadata-jvm` | Apache-2.0 | Pulled in by Dagger/Room; version forced to our Kotlin version (see `app/build.gradle.kts`) |
+| `kotlin-metadata-jvm` | Apache-2.0 | Pulled in by Dagger/Room. **Temporary workaround:** `:app` overrides its version to our Kotlin version (see `app/build.gradle.kts`) because Hilt 2.61 bundles 2.4.x, which cannot read Kotlin 2.5 metadata. Remove the override once a Hilt release supports Kotlin 2.5 natively. |
 | detekt (`io.gitlab.arturbosch.detekt`) | Apache-2.0 | Static analysis |
 | ktlint-gradle plugin (`org.jlleitschuh.gradle.ktlint`) and ktlint | MIT | Code style |
 | Gradle wrapper | Apache-2.0 | Build tool |
