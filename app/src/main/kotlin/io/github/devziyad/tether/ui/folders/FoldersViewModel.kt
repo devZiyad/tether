@@ -13,6 +13,7 @@ import io.github.devziyad.tether.core.saf.SafFolders
 import io.github.devziyad.tether.core.storage.FolderAssessment
 import io.github.devziyad.tether.core.storage.FolderLevel
 import io.github.devziyad.tether.core.storage.FolderPolicy
+import io.github.devziyad.tether.scan.ScanOrchestrator
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +38,7 @@ class FoldersViewModel
     constructor(
         private val folders: FolderRepository,
         private val safFolders: SafFolders,
+        private val scanner: ScanOrchestrator,
     ) : ViewModel() {
         private val sdk = Build.VERSION.SDK_INT
 
@@ -99,6 +101,7 @@ class FoldersViewModel
                 return
             }
             folders.add(uri.toString(), safFolders.displayName(uri), role)
+            scanner.scanAll()
         }
 
         fun remove(item: FolderItem) {
@@ -106,6 +109,7 @@ class FoldersViewModel
                 val folder = folders.get(item.id) ?: return@launch
                 folders.remove(item.id)
                 safFolders.release(Uri.parse(folder.treeUri))
+                scanner.scanAll()
             }
         }
 

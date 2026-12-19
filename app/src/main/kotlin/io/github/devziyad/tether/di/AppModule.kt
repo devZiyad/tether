@@ -24,6 +24,7 @@ import io.github.devziyad.tether.data.DeviceId
 import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.SafFolderAccess
+import io.github.devziyad.tether.scan.ScanOrchestrator
 import java.io.File
 import javax.inject.Singleton
 
@@ -72,6 +73,16 @@ object AppModule {
             fetcher = OkHttpRegistryFetcher(),
         ),
     )
+
+    @Provides
+    @Singleton
+    fun scanOrchestrator(
+        folders: FolderRepository,
+        library: LibraryRepository,
+        romHashes: RomHashRepository,
+        access: FolderAccess,
+        registry: RegistryManager,
+    ) = ScanOrchestrator(folders, library, romHashes, access, registry)
 
     @Provides
     @Singleton

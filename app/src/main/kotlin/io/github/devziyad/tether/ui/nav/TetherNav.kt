@@ -7,11 +7,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.devziyad.tether.ui.folders.FoldersScreen
+import io.github.devziyad.tether.ui.library.LibraryScreen
 
 @Composable
 fun TetherNav() {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.FOLDERS) {
-        composable(Routes.FOLDERS) { FoldersScreen(onBack = null) }
+    NavHost(navController = nav, startDestination = Routes.LIBRARY) {
+        composable(Routes.LIBRARY) {
+            LibraryScreen(
+                onOpenGame = { nav.navigate(Routes.game(it)) },
+                onOpenFolders = { nav.navigate(Routes.FOLDERS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onAddGame = { nav.navigate(Routes.ADD_GAME) },
+            )
+        }
+        composable(Routes.FOLDERS) { FoldersScreen(onBack = { nav.popBackStack() }) }
     }
 }

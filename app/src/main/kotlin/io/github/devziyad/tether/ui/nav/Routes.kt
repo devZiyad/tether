@@ -3,5 +3,11 @@
 package io.github.devziyad.tether.ui.nav
 
 object Routes {
+    const val LIBRARY = "library"
     const val FOLDERS = "folders"
+    const val GAME = "game/{gameId}"
+    const val SETTINGS = "registry"
+    const val ADD_GAME = "add-game"
+
+    fun game(gameId: String) = "game/${android.net.Uri.encode(gameId)}"
 }
