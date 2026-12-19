@@ -1,0 +1,47 @@
+# Dependencies and licenses
+
+Every dependency is checked for compatibility with the project's licenses (SPEC §9) and recorded here
+**before** it is added. Apache-2.0, MIT, BSD and MPL-2.0 are compatible with GPL-3.0-or-later. Ask the
+maintainer before adding anything with another license.
+
+Versions live in `gradle/libs.versions.toml` (single source of truth); this file records licenses and why
+each dependency is there.
+
+## Shipped in the app (runtime)
+
+| Dependency | License | Used for | Since |
+|---|---|---|---|
+| Kotlin stdlib (`org.jetbrains.kotlin`) | Apache-2.0 | Language runtime | Phase 0 |
+| AndroidX core-ktx, activity-compose, lifecycle-runtime-compose, navigation-compose | Apache-2.0 | Android/Compose integration | Phase 0 |
+| Jetpack Compose (BOM, ui, material3, ui-tooling-preview) | Apache-2.0 | UI | Phase 0 |
+| Hilt (`hilt-android`) + `hilt-navigation-compose` | Apache-2.0 | Dependency injection | Phase 0 |
+| Room (`room-runtime`, `room-ktx`) | Apache-2.0 | Local database | Phase 0 |
+
+## Build-time only (not shipped)
+
+| Dependency | License | Used for |
+|---|---|---|
+| Android Gradle Plugin | Apache-2.0 | Android builds |
+| Kotlin Gradle plugin + Compose compiler plugin | Apache-2.0 | Kotlin/Compose compilation |
+| KSP (`com.google.devtools.ksp`) | Apache-2.0 | Annotation processing for Room/Hilt |
+| Hilt compiler (Dagger), Room compiler | Apache-2.0 | Code generation |
+| `kotlin-metadata-jvm` | Apache-2.0 | Pulled in by Dagger/Room. **Temporary workaround:** `:app` overrides its version to our Kotlin version (see `app/build.gradle.kts`) because Hilt 2.61 bundles 2.4.x, which cannot read Kotlin 2.5 metadata. Remove the override once a Hilt release supports Kotlin 2.5 natively. |
+| detekt (`io.gitlab.arturbosch.detekt`) | Apache-2.0 | Static analysis |
+| ktlint-gradle plugin (`org.jlleitschuh.gradle.ktlint`) and ktlint | MIT | Code style |
+| Gradle wrapper | Apache-2.0 | Build tool |
+| `compose-ui-tooling` (debug only) | Apache-2.0 | Compose previews in debug builds |
+
+## Test only
+
+| Dependency | License | Notes |
+|---|---|---|
+| `kotlin-test` | Apache-2.0 | Assertions |
+| JUnit Jupiter (JUnit 5) + `junit-platform-launcher` | EPL-2.0 | Approved by the maintainer for test-only use; not shipped in the app |
+
+`android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module
+first gets JUnit 5 tests.
+
+## Not yet added (later phases, per SPEC)
+
+OkHttp, WorkManager, DataStore, kotlinx.serialization/coroutines in modules, JavaSteam, Chicory, rcheevos —
+each gets a row here when added.

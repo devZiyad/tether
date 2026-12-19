@@ -1,0 +1,11 @@
+# Overrides on top of detekt's default config (buildUponDefaultConfig = true).
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - 'Composable'
+style:
+  MagicNumber:
+    ignoreAnnotated:
+      - 'Composable'
+  MaxLineLength:
+    maxLineLength: 120
