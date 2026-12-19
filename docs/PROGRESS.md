@@ -14,7 +14,7 @@ Acceptance (SPEC §5): clean clone → `./gradlew build` passes; CI green; empty
 - [x] 0.6 Licensing: root `LICENSE` (GPL-3.0), `sdk/LICENSE` (MPL-2.0), SPDX header check (done in 0.1), `docs/dependencies.md`
 - [x] 0.7 `README.md`, `CONTRIBUTING.md` (DCO, side-by-side clone with `tether-registry`)
 - [x] 0.8 `docs/adr/0001-architecture.md`
-- [ ] 0.9 GitHub Actions CI (build, ktlint, detekt, tests on push/PR)
+- [x] 0.9 GitHub Actions CI (build, ktlint, detekt, tests on push/PR) — written; **unverified until it runs on GitHub (needs a push)**
 - [ ] 0.10 Verify: fresh clone builds; app installs/launches (emulator or device)
 - [ ] 0.11 `CHANGELOG.md` (Keep a Changelog) for Phase 0
 - [ ] 0.R Registry repo skeleton (`../tether-registry`, separate commits): README, `LICENSE` (CC-BY-SA-4.0, profiles), `LICENSE-transforms` (MPL-2.0), `games/` and `transforms/` placeholders, CONTRIBUTING pointer
