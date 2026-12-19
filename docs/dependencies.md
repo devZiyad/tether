@@ -16,6 +16,8 @@ each dependency is there.
 | Jetpack Compose (BOM, ui, material3, ui-tooling-preview) | Apache-2.0 | UI | Phase 0 |
 | Hilt (`hilt-android`) + `hilt-navigation-compose` | Apache-2.0 | Dependency injection | Phase 0 |
 | Room (`room-runtime`, `room-ktx`) | Apache-2.0 | Local database | Phase 0 |
+| kotlinx.serialization (`kotlinx-serialization-json`) | Apache-2.0 | Snapshot manifests, registry parsing | Phase 1 |
+| OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
 
 ## Build-time only (not shipped)
 
@@ -46,6 +48,7 @@ each dependency is there.
 | Dependency | License | Notes |
 |---|---|---|
 | `kotlin-test` | Apache-2.0 | Assertions |
+| `com.squareup.okhttp3:mockwebserver3` | Apache-2.0 | Fake HTTP server for the registry fetcher tests |
 | JUnit Jupiter (JUnit 5) + `junit-platform-launcher` | EPL-2.0 | Approved by the maintainer for test-only use; not shipped in the app |
 
 `android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module
