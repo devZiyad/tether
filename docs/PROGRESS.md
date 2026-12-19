@@ -32,7 +32,7 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.2 `:core:storage` (made plain JVM): `SaveTree` abstraction, canonical save-set hashing (sorted paths + SHA-256); unit tests
 - [x] 1.3 `:core:storage`: content-addressed snapshot store (`objects/`, `sets/`), dedup, pinning, retention (last N=20, never drop pinned/sync-base), object GC; unit tests
 - [x] 1.4 `:core:storage`: restore engine (pre-restore snapshot, write, verify hash, rollback on failure); byte-exactness + fault-injection unit tests
-- [ ] 1.5 `:registry-schema`: game-profile JSON Schema + validator CLI (`validate <dir>`), synthetic valid/invalid fixtures; unit tests
+- [x] 1.5 `:registry-schema`: game-profile JSON Schema + validator CLI (`validate <dir>`), synthetic valid/invalid fixtures; unit tests
 - [ ] 1.6 `:core:registry`: profile/index models, strict parser, identity index, bundled (empty) registry, fetch/cache/update over OkHttp; tests with a fake HTTP server
 - [ ] 1.7 `:core:registry`: matcher/scanner (RetroArch basename + ROM SHA-1, Peanuts Native title-ID folders, registry `locations` hints for other runners); synthetic-fixture tests
 - [ ] 1.8 `:core:data`: Room schema (replaces placeholder), DAOs, repositories, schema export; instrumented DAO tests

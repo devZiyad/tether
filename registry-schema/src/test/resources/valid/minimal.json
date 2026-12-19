@@ -1,0 +1,6 @@
+{
+  "gameId": "minimal",
+  "name": "Minimal (synthetic test fixture)",
+  "identities": {},
+  "locations": [ { "runner": "com.example.minimal", "format": "fmt", "files": ["*"] } ]
+}

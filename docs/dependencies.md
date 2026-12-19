@@ -31,6 +31,16 @@ each dependency is there.
 | Gradle wrapper | Apache-2.0 | Build tool |
 | `compose-ui-tooling` (debug only) | Apache-2.0 | Compose previews in debug builds |
 
+## Registry validator tooling (`:registry-schema`, not shipped in the APK)
+
+| Dependency | License | Notes |
+|---|---|---|
+| `com.networknt:json-schema-validator` | Apache-2.0 | JSON Schema (draft 2020-12) validation; used by the CLI and the registry's CI |
+| Jackson 3 (`tools.jackson.core:jackson-databind`, `jackson-core`, `jackson-dataformat-yaml`), `jackson-annotations` | Apache-2.0 | Transitive of the validator |
+| `com.ethlo.time:itu` | Apache-2.0 | Transitive of the validator (date-time formats) |
+| `org.snakeyaml:snakeyaml-engine` | Apache-2.0 | Transitive of the validator |
+| `slf4j-simple` | MIT | Logging backend for the CLI (runtime only) |
+
 ## Test only
 
 | Dependency | License | Notes |

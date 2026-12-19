@@ -1,0 +1,1 @@
+{"gameId":"bad-transform-module","name":"x","identities":{},"locations":[{"runner":"r","format":"f","files":["*"]}],"transforms":[{"from":"a","to":"b","module":"no-version"}]}

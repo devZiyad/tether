@@ -1,0 +1,18 @@
+{
+  "gameId": "example-game",
+  "name": "Example Game (synthetic test fixture)",
+  "identities": {
+    "romSha1": ["0123456789abcdef0123456789abcdef01234567"],
+    "steamAppId": null,
+    "switchTitleId": "0123456789abcdef"
+  },
+  "locations": [
+    { "runner": "retroarch", "core": "example_core", "format": "example-fmt", "hint": "saves/<rom-basename>.srm", "files": ["*.srm"] },
+    { "runner": "com.example.port", "format": "example-port", "hint": "Android/media/com.example.port/save/", "files": ["save/*", "slot?.bin"] }
+  ],
+  "transforms": [
+    { "from": "example-port", "to": "example-fmt", "module": "example-transform@1.0.0" }
+  ],
+  "steamCloud": { "appId": 1, "format": "steam-pc", "root": "%GameInstall%", "files": ["win64_save/*"] },
+  "notes": "EXAMPLE ONLY - synthetic data for tests. Not a real game, hash or title ID."
+}

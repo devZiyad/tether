@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/devZiyad/tether/main/registry-schema/src/main/resources/schemas/game-profile.schema.json",
+  "title": "Tether game profile",
+  "description": "One game in the Tether community registry (games/<gameId>.json). See docs/SPEC.md section 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gameId", "name", "identities", "locations"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "gameId": {
+      "description": "Stable slug; must equal the file name without .json.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 100
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "identities": {
+      "description": "Ways to recognise the game. Use null or omit what does not apply; only verified values.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "romSha1": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" }
+        },
+        "steamAppId": { "type": ["integer", "null"], "minimum": 1 },
+        "switchTitleId": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{16}$" }
+      }
+    },
+    "locations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/location" }
+    },
+    "transforms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/transformRef" }
+    },
+    "steamCloud": {
+      "description": "Phase 3. Validated structurally only.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["appId", "format", "root", "files"],
+          "properties": {
+            "appId": { "type": "integer", "minimum": 1 },
+            "format": { "$ref": "#/$defs/formatTag" },
+            "root": { "type": "string", "minLength": 1 },
+            "files": { "$ref": "#/$defs/fileGlobs" }
+          }
+        }
+      ]
+    },
+    "notes": { "type": "string", "maxLength": 2000 }
+  },
+  "$defs": {
+    "formatTag": {
+      "description": "Save format tag, e.g. switch, steam-pc, n64-eep.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 64
+    },
+    "fileGlobs": {
+      "description": "Globs relative to the location root: * and ? stay inside a directory, ** crosses directories. No absolute paths or '..'.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$"
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runner", "format", "files"],
+      "properties": {
+        "runner": {
+          "description": "Android package name, or the well-known id 'retroarch'.",
+          "type": "string",
+          "minLength": 1
+        },
+        "core": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/$defs/formatTag" },
+        "hint": {
+          "description": "Informational path hint, e.g. Android/media/<package>/save/.",
+          "type": "string"
+        },
+        "files": { "$ref": "#/$defs/fileGlobs" }
+      }
+    },
+    "transformRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "module"],
+      "properties": {
+        "from": { "$ref": "#/$defs/formatTag" },
+        "to": { "$ref": "#/$defs/formatTag" },
+        "module": {
+          "description": "name@semver",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*@\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+        }
+      }
+    }
+  }
+}
