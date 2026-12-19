@@ -1,6 +1,6 @@
 # ADR 0001: Architecture and build foundations
 
-- Status: accepted
+- Status: accepted (point 1 amended by [ADR 0002](0002-storage-layering-and-saf.md): `:core:storage` is plain JVM)
 - Date: 2026-12-20
 - Phase: 0
 

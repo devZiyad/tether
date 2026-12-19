@@ -4,7 +4,8 @@ Tether is an open-source Android app that handles **saves, playtime and achievem
 handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Game knowledge (save
 locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game.
 
-> **Status: Phase 0 (foundations).** The app is an empty shell. There is nothing to use yet.
+> **Status: Phase 1 (local save library) in progress.** The app can scan granted save folders, list games,
+> snapshot and restore their saves locally. There is no sync yet.
 > The full specification is in [`docs/SPEC.md`](docs/SPEC.md); progress is tracked in
 > [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
@@ -15,8 +16,11 @@ Tether is split over two repositories that **must be cloned side by side**:
 ```
 workspace/
 ├── tether/            # this repo: Android app + SDK
-└── tether-registry/   # community game profiles, transforms, JSON Schemas
+└── tether-registry/   # community game profiles and transforms
 ```
+
+The registry's JSON Schema and validator live in **this** repo (`registry-schema`). The registry repo's CI runs
+them from a pinned tag of this repo, bumped deliberately (see ADR 0003).
 
 ```sh
 git clone https://github.com/devZiyad/tether.git
@@ -37,9 +41,8 @@ Requirements:
 
 ## Modules
 
-See SPEC section 3 for the full layout. In Phase 0 only `:app`, `:core:*`, `:backend:webdav` and
-`:registry-schema` exist as real modules; `:backend:steam`, `:transform`, `:sdk` and `:sdk-sample` are empty
-stubs for later phases.
+See SPEC section 3 for the full layout. `:core:session` and `:backend:webdav` are still stubs, as are
+`:core:sync`, `:backend:steam`, `:transform`, `:sdk` and `:sdk-sample`; each is filled in by its own phase.
 
 ## License
 

@@ -5,7 +5,7 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Repositories
 
 - **This repo (`tether`)**: the Android app + SDK.
-- **Registry repo**: `../tether-registry` (community game profiles, transforms, JSON Schemas). It is a separate Git repo with its own commits, branches and `CLAUDE.md`-style rules below.
+- **Registry repo**: `../tether-registry` (community game profiles and transforms). It is a separate Git repo with its own commits, branches and `CLAUDE.md`-style rules below. The JSON Schema and validator live **only in this repo** (`/registry-schema`); the registry's CI checks out this repo at a **pinned tag** to run them, and bumping that pin is a deliberate commit in the registry repo (ADR 0003).
 
 ## Working rules
 

@@ -41,8 +41,8 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.11 `:app`: scan orchestration + Library screen (grid/list, size, last modified, status badge, empty state)
 - [x] 1.12 `:app`: Game screen (identities, locations, files, total size, snapshot history, Snapshot now, Restore, pin)
 - [x] 1.13 `:app`: manual add game + Registry settings screen (version, update now)
-- [ ] 1.14 `tether-registry`: GitHub Actions workflow validating `games/` on every push/PR; README/CONTRIBUTING updates
-- [ ] 1.15 Docs: ADR 0002 (storage layering + SAF), ADR 0003 (registry schema ownership), `docs/dependencies.md`, README, CHANGELOG
+- [x] 1.14 `tether-registry`: GitHub Actions workflow validating `games/` on every push/PR; README/CONTRIBUTING updates
+- [x] 1.15 Docs: ADR 0002 (storage layering + SAF), ADR 0003 (registry schema ownership), `docs/dependencies.md`, README, CHANGELOG
 - [ ] 1.16 Device acceptance: instrumented byte-exact restore test on device + real-folder matching (needs maintainer's folders), API 29 coverage (see plan)
 
 ### Follow-ups (not in Phase 1)

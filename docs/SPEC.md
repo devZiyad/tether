@@ -78,7 +78,8 @@ All hashing is over the *canonical* save set (sorted relative paths + file SHA-2
 /app                 Compose UI, navigation, DI wiring
 /core/model          Pure Kotlin domain types (no Android deps)
 /core/data           Room DB, repositories, DataStore
-/core/storage        SAF access, canonical save-set hashing, snapshot store
+/core/storage        Plain JVM: SaveTree interface, canonical save-set hashing, snapshot store, restore engine, folder policy
+/core/saf            Android adapter: SaveTree over the Storage Access Framework, persisted folder grants
 /core/sync           Sync engine, conflict detection, Backend interface
 /core/registry       Registry fetch/cache/parse/validate
 /core/session        Session detection (UsageStats), playtime
@@ -87,11 +88,14 @@ All hashing is over the *canonical* save set (sorted relative paths + file SHA-2
 /transform           WASM host, sandbox limits, round-trip verifier (Phase 4)
 /sdk                 Client library ports embed (AIDL client + rcheevos + overlay) (Phase 5)
 /sdk-sample          Minimal sample "port" app using the SDK (Phase 5)
-/registry-schema     JSON Schema files + validator CLI (Kotlin/JVM)
+/registry-schema     JSON Schema files + validator CLI (Kotlin/JVM). The single home of the schema; the registry
+                     repo's CI runs it from a pinned tag of this repo (see ADR 0003)
 /docs                Architecture notes, ADRs, SDK guide
 ```
 
-`/core/model`, `/core/sync` logic and `/registry-schema` must be plain JVM-testable (no Android framework in the logic).
+`/core/model`, `/core/storage`, `/core/sync`, `/core/registry` logic and `/registry-schema` must be plain JVM-testable
+(no Android framework in the logic). Android access sits behind interfaces implemented in thin adapter modules such as
+`/core/saf` (see ADR 0002).
 
 ### Local snapshot store
 

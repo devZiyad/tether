@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Phase 1 — Local save library (in progress).
+
+### Added
+
+- Granted-folder management through the Storage Access Framework, with separate guidance for Android 10 and 11+.
+- Library of games found in RetroArch saves folders, Peanuts Native "Saves folder" and other folders; matching by
+  ROM SHA-1, Switch title ID and registry path hints, with unmatched content kept as local games.
+- Game screen with save locations, file list, snapshot history, "Snapshot now", pin and byte-exact restore that
+  always snapshots the current state first and rolls back on failure.
+- Manual "add a game" and a Registry screen (offline-first, update on demand, configurable URL).
+- `:core:saf`, `:registry-schema` (JSON Schema + validator CLI), registry client and Room schema v1.
+- ADR 0002 (storage layering and SAF) and ADR 0003 (registry schema ownership, pinned-tag CI).
+
+### Changed
+
+- `:core:storage` is now plain JVM; Android access moved to the new `:core:saf` adapter.
+
 ## [0.1.0] - 2026-12-20
 
 Phase 0 — Repository & foundations.
