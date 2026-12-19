@@ -30,9 +30,12 @@ public fun interface RegistryFetcher {
 }
 
 /** [RegistryFetcher] on OkHttp: conditional GET (ETag), size-capped, never throws. */
-public class OkHttpRegistryFetcher(
-    private val client: OkHttpClient = OkHttpClient(),
+public class OkHttpRegistryFetcher private constructor(
+    private val client: OkHttpClient,
 ) : RegistryFetcher {
+    /** Uses a default OkHttp client (keeps OkHttp types out of callers' signatures). */
+    public constructor() : this(OkHttpClient())
+
     override fun fetch(
         url: String,
         etag: String?,

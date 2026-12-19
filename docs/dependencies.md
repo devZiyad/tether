@@ -17,6 +17,8 @@ each dependency is there.
 | Hilt (`hilt-android`) + `hilt-navigation-compose` | Apache-2.0 | Dependency injection | Phase 0 |
 | Room (`room-runtime`, `room-ktx`) | Apache-2.0 | Local database | Phase 0 |
 | kotlinx.serialization (`kotlinx-serialization-json`) | Apache-2.0 | Snapshot manifests, registry parsing | Phase 1 |
+| AndroidX DataStore (`datastore-preferences`), `lifecycle-viewmodel-compose`, Compose `material-icons-core` | Apache-2.0 | App settings, ViewModels, basic icons | Phase 1 |
+| kotlinx.coroutines (`-core`, `-android`) | Apache-2.0 | Async work in the app and data layer | Phase 1 |
 | OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
 
 ## Build-time only (not shipped)

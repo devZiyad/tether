@@ -4,6 +4,11 @@ naming:
     ignoreAnnotated:
       - 'Composable'
 complexity:
+  LongMethod:
+    ignoreAnnotated:
+      - 'Composable'
+  LongParameterList:
+    ignoreDefaultParameters: true
   TooManyFunctions:
     thresholdInClasses: 15
     thresholdInObjects: 15

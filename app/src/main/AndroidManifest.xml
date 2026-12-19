@@ -2,6 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Only used to download the community registry (registry.json). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".TetherApp"
         android:allowBackup="false"
