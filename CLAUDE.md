@@ -1,0 +1,53 @@
+# CLAUDE.md — Tether
+
+Tether is an open-source Android app that handles saves, playtime and achievements for games on Android handhelds (emulators, native/recompiled ports, games also on Steam). Full specification: **`docs/SPEC.md`** — read it before starting any work, and treat it as the source of truth.
+
+## Repositories
+
+- **This repo (`tether`)**: the Android app + SDK.
+- **Registry repo**: `../tether-registry` (community game profiles, transforms, JSON Schemas). It is a separate Git repo with its own commits, branches and `CLAUDE.md`-style rules below.
+
+## Working rules
+
+- Work **one phase at a time**, in order (see SPEC section 5). Within a phase, break work into small tasks and finish each before starting the next. Track tasks in `docs/PROGRESS.md`.
+- **Before running any command that installs software, touches files outside these two repos, uses the network beyond Gradle/dependency resolution, or deletes anything: say what it will do and wait for my approval.** Routine `./gradlew` builds, tests and lint inside the repo are fine without asking.
+- Don't add features beyond the current phase. If the spec is unclear or something seems missing, ask instead of guessing.
+- Fix bugs you find even if the spec doesn't mention them.
+- Don't invent game save formats, hashes or registry data. Mark examples clearly as examples.
+- Never use real user saves, credentials or Steam/RA accounts in tests; fixtures must be synthetic.
+
+## Git
+
+- Default branch `main`. One branch per phase: `phase-0-foundations`, `phase-1-save-library`, `phase-2-sync`, `phase-3-steam`, `phase-4-transforms`, `phase-5-sdk`.
+- Merge to `main` only when the phase's acceptance criteria (SPEC section 5) pass, then tag `v0.N.0`.
+- **Conventional Commits**: `feat(sync): add base-hash conflict detection`, `fix(storage): …`, `test(…)`, `docs(…)`, `chore(build): …`, `refactor(…)`.
+- Every commit uses DCO sign-off: `git commit -s`.
+- Small, atomic commits: each one builds and passes tests. No "WIP" / "misc fixes" commits on `main`.
+- Never commit secrets, keystores, `local.properties`, credentials or real saves.
+- Don't push, force-push, rewrite published history or create releases without asking me first.
+- Update `CHANGELOG.md` (Keep a Changelog format) at the end of each phase.
+
+## Licensing (decided — see SPEC section 9)
+
+- App and all `/core`, `/backend`, `/transform` modules: **GPL-3.0-or-later**
+- `/sdk`: **MPL-2.0**
+- Registry profiles (JSON data): **CC-BY-SA-4.0**; registry transform modules: **MPL-2.0**
+- Every source file starts with an SPDX header, e.g. `// SPDX-License-Identifier: GPL-3.0-or-later`.
+- Before adding any dependency, check its license is compatible (Apache-2.0, MIT, BSD, MPL-2.0 are fine) and record it in `docs/dependencies.md`. Ask me before adding anything with an unusual license.
+
+## Project defaults
+
+- Package / applicationId: `io.github.devziyad.tether`
+- Kotlin, Jetpack Compose (Material 3), Gradle Kotlin DSL with version catalog, Hilt, Room, WorkManager. Min SDK 29.
+- Module layout as in SPEC section 3.
+
+## Code quality
+
+- Kotlin official style; `ktlint` and `detekt` clean before each commit.
+- Domain logic in pure Kotlin modules with unit tests; Android-specific code kept thin.
+- Public APIs (`/sdk`, `Backend`, transform ABI) documented with KDoc and a doc in `/docs`.
+- Record significant decisions as ADRs in `docs/adr/`.
+
+## Definition of done (per task)
+
+Builds, lints clean, tests added and passing, committed with a signed-off Conventional Commit message, relevant docs updated, `docs/PROGRESS.md` updated.

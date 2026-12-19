@@ -1,0 +1,329 @@
+# Tether — Specification (v0.1)
+
+> Working title. Rename freely; update `applicationId`, package names and this file together.
+
+## 1. What this is
+
+An Android app that becomes the **single place that handles saves, playtime and achievements** for games played on Android handhelds, whatever runs them:
+
+- **Emulators** (RetroArch, standalone emulators)
+- **Native/recompiled ports** (e.g. Peanuts Native Switch ports, SM64 / N64 recomps, PC-game ports like FF7/FF9 recomps)
+- **Games that also exist on Steam**, so progress can continue on PC
+
+Today every port author re-implements Steam login and cloud saves, and players glue things together with Syncthing. Tether does it once, with a clean per-game UI, and offers ports a small SDK so they don't have to.
+
+### Design principles
+
+1. **The engine is ours; the game knowledge is the community's.** Game profiles, save locations and save transforms live in a separate Git registry that anyone can contribute to via PR. The app never hard-codes a game.
+2. **Never lose a save.** Every write is preceded by a versioned snapshot. Uncertain situations become a conflict prompt, never a silent overwrite.
+3. **Session-aware sync, not continuous file sync.** Pull before a game runs, push after it exits, never touch saves mid-session.
+4. **Works without anyone's cooperation, better with it.** Shared folders + recipes work for any app today; the SDK upgrades the experience for ports that adopt it.
+5. **Least privilege.** Storage Access Framework (SAF) grants, no root, no broad storage permission. Credentials stay in the app and are never exposed to other apps or transforms.
+
+### Explicit non-goals
+
+- No custom/save-file-derived achievements for ports that don't adopt the SDK. Those ports get saves + playtime only.
+- No RetroAchievements **hardcore** for ports (RA allows recomps/decomps/unofficial ports in **casual mode only**).
+- No reading other apps' memory, no root features.
+- No PC desktop client in this spec (PC side is covered by Steam Cloud or the remote backend; desktop client is future work).
+
+---
+
+## 2. Core concepts (domain model)
+
+| Concept | Description |
+|---|---|
+| **Game** | One logical game, independent of platform. Has a stable `gameId` (slug, e.g. `monster-hunter-rise`) from the registry, or a local ID for user-created entries. |
+| **Identity** | Ways to recognise a Game: Steam `appId`, Switch `titleId` (`0100…`), ROM hash (SHA-1/CRC32, No-Intro style), Android package name, port ID. A Game can have many. |
+| **Runner** | Something that runs a game: an emulator core, a port app, Peanuts Native. Identified by package name (+ core name for RetroArch). |
+| **Save Location** | Where a specific Runner on this device keeps saves for a Game: a SAF tree URI + relative path + file glob(s). |
+| **Save Format** | A named format tag, e.g. `switch`, `steam-pc`, `n64-eep`, `sm64ex`. Two locations with different formats need a Transform to sync. |
+| **Snapshot** | Immutable, content-addressed copy of a save set (all files for one Game in one format) + metadata (device, time, runner, format, playtime, hashes). |
+| **Backend** | Where snapshots sync to: WebDAV (Phase 2), Steam Cloud (Phase 3), later rclone/Drive. |
+| **Transform** | Sandboxed WASM module converting a save set from format A to format B. |
+| **Session** | One play period: start/end time, runner, game. Drives playtime and sync timing. |
+
+### Sync state (per Game × Location)
+
+Store the **base hash** = hash of the save set at the last successful sync. On each sync:
+
+- local == base, remote == base → nothing to do
+- local ≠ base, remote == base → push
+- local == base, remote ≠ base → pull
+- local ≠ base, remote ≠ base → **conflict** → prompt (show device, time, size, session playtime for both; options: keep local / keep remote / keep both as snapshots)
+
+All hashing is over the *canonical* save set (sorted relative paths + file SHA-256).
+
+---
+
+## 3. Architecture
+
+### Tech stack
+
+- **Kotlin**, **Jetpack Compose** (Material 3), single-activity
+- **Gradle Kotlin DSL** with a version catalog (`gradle/libs.versions.toml`)
+- **Room** for local DB, **DataStore** for settings
+- **WorkManager** + a short-lived foreground service for sync jobs
+- **Hilt** for DI
+- **kotlinx.serialization** for JSON/YAML-ish registry parsing (use JSON in the registry to avoid a YAML dependency)
+- **OkHttp** for networking
+- **JavaSteam** for Steam login / cloud / presence (Phase 3)
+- **Chicory** (pure-JVM WASM runtime) for transforms (Phase 4); verify Android compatibility in a spike first
+- **rcheevos** via JNI in the SDK (Phase 5)
+- Min SDK 29 (Android 10), target latest stable
+
+### Module layout
+
+```
+/app                 Compose UI, navigation, DI wiring
+/core/model          Pure Kotlin domain types (no Android deps)
+/core/data           Room DB, repositories, DataStore
+/core/storage        SAF access, canonical save-set hashing, snapshot store
+/core/sync           Sync engine, conflict detection, Backend interface
+/core/registry       Registry fetch/cache/parse/validate
+/core/session        Session detection (UsageStats), playtime
+/backend/webdav      WebDAV backend
+/backend/steam       Steam Cloud + presence (Phase 3)
+/transform           WASM host, sandbox limits, round-trip verifier (Phase 4)
+/sdk                 Client library ports embed (AIDL client + rcheevos + overlay) (Phase 5)
+/sdk-sample          Minimal sample "port" app using the SDK (Phase 5)
+/registry-schema     JSON Schema files + validator CLI (Kotlin/JVM)
+/docs                Architecture notes, ADRs, SDK guide
+```
+
+`/core/model`, `/core/sync` logic and `/registry-schema` must be plain JVM-testable (no Android framework in the logic).
+
+### Local snapshot store
+
+App-private storage, content-addressed:
+
+```
+snapshots/
+  objects/<sha256>            raw file blobs (deduplicated)
+  sets/<snapshotId>.json      manifest: gameId, format, device, createdAt, runner,
+                              sessionId?, files: [{path, sha256, size, mtime}]
+```
+
+Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by the user. Never delete the snapshot referenced as a sync base.
+
+### Remote layout (WebDAV and future generic backends)
+
+```
+/<root>/Tether/v1/
+  games/<gameId>/<format>/
+    head.json               {snapshotId, setHash, device, updatedAt}
+    sets/<snapshotId>.json
+    objects/<sha256>
+  devices/<deviceId>.json
+  sessions/<yyyy-mm>.jsonl  (playtime log, append-only per device file to avoid write races)
+```
+
+`head.json` is updated last, using conditional writes (ETag / `If-Match`) so two devices can't clobber each other; a failed precondition becomes a re-sync / conflict.
+
+---
+
+## 4. Community registry
+
+A separate Git repo (e.g. `tether-registry`), fetched by the app as a release artifact (single `registry.json` + `transforms/*.wasm` with SHA-256 pins), cached offline.
+
+### Game profile (`games/<gameId>.json`)
+
+```json
+{
+  "gameId": "super-mario-64",
+  "name": "Super Mario 64",
+  "identities": {
+    "romSha1": ["9bef1128717f958171a4afac3ed78ee2bb4e86ce"],
+    "steamAppId": null,
+    "switchTitleId": null
+  },
+  "locations": [
+    {
+      "runner": "retroarch",
+      "core": "mupen64plus_next",
+      "format": "n64-eep",
+      "hint": "RetroArch/saves/<rom-basename>.srm",
+      "files": ["*.srm"]
+    },
+    {
+      "runner": "com.example.sm64port",
+      "format": "sm64ex",
+      "hint": "Android/media/com.example.sm64port/save/",
+      "files": ["sm64_save_file.bin"]
+    }
+  ],
+  "transforms": [
+    { "from": "sm64ex", "to": "n64-eep", "module": "sm64ex-eep@1.0.0" },
+    { "from": "n64-eep", "to": "sm64ex", "module": "sm64ex-eep@1.0.0" }
+  ],
+  "steamCloud": null,
+  "notes": "Example only — verify real formats before publishing."
+}
+```
+
+`steamCloud` (Phase 3) example: `{ "appId": 1446780, "format": "steam-pc", "root": "%GameInstall%", "files": ["win64_save/*"] }`.
+
+Rules:
+- Every profile validated against JSON Schema in CI.
+- Transforms referenced by `name@semver`, pinned by SHA-256 in the built index.
+- Users can create **local profiles** in-app (manual folder pick) and export them as a ready-to-PR JSON file.
+
+---
+
+## 5. Phases
+
+Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance criteria before the next starts.
+
+### Phase 0 — Repository & foundations
+
+- Gradle multi-module skeleton as above, version catalog, Hilt, Compose, Room wired.
+- `ktlint` + `detekt` + unit test task; GitHub Actions CI running build, lint, tests on every push/PR.
+- `README.md`, `LICENSE`, `CONTRIBUTING.md`, `docs/adr/0001-architecture.md`. Licensing is decided — see section 9; add SPDX headers to every source file.
+- `.gitignore` covering build outputs, `local.properties`, keystores, `.idea` noise.
+
+**Acceptance:** clean clone → `./gradlew build` passes; CI green; empty app launches.
+
+### Phase 1 — Local save library (no network)
+
+- Onboarding: grant SAF access to folders (RetroArch saves dir, Peanuts Native shared "Saves folder", port save folders, etc.). Persist URI permissions.
+- Scan granted folders and match to Games:
+  - RetroArch: map `.srm`/`.state`-excluded saves to ROMs by basename; when ROM folder is granted too, hash ROMs (SHA-1) and match against registry identities.
+  - Peanuts Native: subfolders named by Switch title ID → match `switchTitleId`.
+  - Anything else: registry `locations` + manual add.
+- Per-game screen: identity, locations, file list with sizes and mtimes, total size, snapshot history, "snapshot now", "restore snapshot" (restore itself snapshots current state first).
+- Library screen: grid/list of games, last played, total size, sync status badge.
+- Bundled minimal registry for offline use + fetch/update from remote registry.
+
+**Acceptance:** with a real RetroArch saves folder and a Peanuts Native saves folder granted, games appear correctly matched; snapshot → modify file → restore works and is byte-exact (verified by test).
+
+### Phase 2 — Session-aware sync between devices (WebDAV)
+
+- `Backend` interface: `listHeads`, `getHead`, `putObject`, `getObject`, `putSet`, `compareAndSetHead`.
+- WebDAV implementation (works with Nextcloud, `rclone serve webdav`, a home server). Credentials in Android Keystore-backed encrypted storage.
+- Session detection: `UsageStatsManager` (user grants usage access). Runner enters foreground → session start → **pull** if remote is newer; runner leaves foreground (debounced, e.g. 10 s) → session end → snapshot → **push**.
+- Manual "sync now" per game and global.
+- Conflict UI per section 2.
+- Playtime: per game per runner, shown in the library; synced via session log.
+- Sync log screen (what moved, when, bytes).
+
+**Acceptance:** two Android devices + one WebDAV server: play on A, exit, launch on B → B has A's save before the game starts. Simultaneous edits produce a conflict prompt, never data loss. Interrupted network mid-push leaves remote `head` unchanged.
+
+### Phase 3 — Steam Cloud, presence, playtime
+
+- Steam login via JavaSteam with Steam Guard support; store only refresh tokens, never the password.
+- Ownership check from account licenses; show "on Steam" badge for games whose registry `steamCloud.appId` the user owns.
+- Steam Cloud as a Backend for games with `steamCloud` profiles: map cloud root tokens/paths to the local save set; same base-hash conflict logic.
+- Presence: report "playing <appId>" during sessions for owned games (toggle per game, off by default); playtime accrues on Steam as a side effect.
+- Handle "game running on another device" gracefully (don't fight the PC client; end presence when the session ends).
+- Clear in-app disclosure that this uses an unofficial client protocol.
+
+**Acceptance:** a save pushed from Android appears in Steam Cloud and loads on PC for a game where formats match natively (pick a test game with identical formats); presence visible to a friend account during a session.
+
+### Phase 4 — Transforms
+
+- WASM host using Chicory: no WASI filesystem/network/clock; memory cap (e.g. 64 MB) and instruction/time limit (e.g. 5 s).
+- ABI: input is a save set serialized as a simple archive (JSON header + concatenated blobs, spec in `docs/transform-abi.md`); output same format. Export `transform(ptr, len) -> (ptr, len)` plus `abi_version()`.
+- Sync pipeline: when source and target formats differ, look up a transform chain (max length 2), run it, then **round-trip check**: A→B→A must equal the original set hash; otherwise refuse, keep both, and surface an error.
+- Always snapshot the target before writing transformed output.
+- Transform authoring kit in the registry repo: Rust template crate + test harness that runs round-trip tests on sample saves in CI.
+- First reference transform: a simple, well-understood pair (e.g. a byte-order/wrapper difference) to prove the pipeline.
+
+**Acceptance:** reference transform syncs a save between two runners with different formats; a deliberately broken transform is rejected by the round-trip check with no files changed.
+
+### Phase 5 — Developer SDK + RetroAchievements
+
+- **AIDL bound service** exported by the app, guarded by a signature-agnostic custom permission + per-app user approval (allowlist UI: which app may sync which games).
+- SDK (`/sdk`, published as an AAR) API, all no-ops if Tether isn't installed:
+  - `sessionStart(gameRef)`, `sessionEnd()`
+  - `syncBeforeLaunch(gameRef, saveDirUri, timeoutMs)`, `syncAfterExit(...)`
+  - `gameRef` = registry `gameId` or an identity (Steam appId / titleId / ROM hash).
+- **RetroAchievements (casual mode only):**
+  - SDK embeds rcheevos (JNI). The port provides a memory-read callback exposing console-layout memory (recomps usually can directly; decomps supply an address map).
+  - RA login is done once in the Tether app; SDK gets a scoped token over AIDL, never the password.
+  - In-process overlay for unlock toasts and a pause-menu achievement list (Compose overlay or a lightweight View the host attaches).
+  - Hardcore permanently disabled in the SDK.
+- `/sdk-sample`: a tiny fake "port" demonstrating sessions, sync and a test achievement set.
+- `docs/sdk-guide.md` for port developers.
+
+**Acceptance:** sample app syncs and reports sessions through the SDK; an unapproved app is refused; RA casual unlock fires in the sample against a test set.
+
+### Future (not scheduled)
+
+- rclone/Google Drive backend; Syncthing interoperability
+- Desktop companion (or OpenSave/Ludusavi interop) for non-Steam PC sync
+- Registry web viewer
+
+---
+
+## 6. Security & privacy requirements
+
+- Steam/RA/WebDAV credentials: encrypted at rest (Keystore), never logged, never sent over AIDL except scoped tokens.
+- Transforms: sandboxed, no I/O, resource-limited, SHA-256 pinned.
+- Exported components: only the AIDL service, permission-protected, with per-caller approval.
+- No analytics by default. If added later: opt-in, documented.
+- Logs redact tokens, account names and full URIs.
+
+## 7. Testing
+
+- Unit tests for: canonical hashing, sync state machine (all four cases + interrupted push), snapshot retention, registry validation, transform round-trip verifier.
+- Fake `Backend` (in-memory) for sync engine tests.
+- Instrumented tests for SAF snapshot/restore byte-exactness.
+- CI must stay green; no merging with failing tests.
+
+---
+
+## 8. Instructions for Claude Code
+
+Copy this section into `CLAUDE.md` at the repo root.
+
+### Working rules
+
+- Work **one phase at a time**, in order. Within a phase, break work into small tasks and finish each before starting the next.
+- **Before running any command that installs software, touches files outside the repo, or deletes anything, say what it will do and wait for approval.** Routine `./gradlew` builds/tests inside the repo are fine.
+- Don't add features beyond the current phase. If something seems missing from the spec, ask instead of guessing. Fix bugs you find even if the spec doesn't mention them.
+- Don't invent game save formats or registry data. Mark examples clearly as examples.
+
+### Git
+
+- Initialise the repo in Phase 0; default branch `main`.
+- One branch per phase: `phase-0-foundations`, `phase-1-save-library`, … Merge to `main` when the phase's acceptance criteria pass, then tag `v0.N.0`.
+- **Conventional Commits**: `feat(sync): add base-hash conflict detection`, `fix(storage): …`, `test(…)`, `docs(…)`, `chore(build): …`, `refactor(…)`.
+- Small, atomic commits: each one builds and passes tests. No "WIP" or "misc fixes" commits on `main`.
+- Never commit secrets, keystores, `local.properties`, credentials or real user saves. Test fixtures must be synthetic.
+- Update `CHANGELOG.md` (Keep a Changelog format) at the end of each phase.
+
+### Code quality
+
+- Kotlin official style; `ktlint` and `detekt` clean before each commit.
+- Domain logic in pure Kotlin modules with unit tests; Android-specific code thin.
+- Public APIs (`/sdk`, `Backend`, transform ABI) documented with KDoc and a doc in `/docs`.
+- Record significant decisions as ADRs in `docs/adr/`.
+
+### Definition of done (per task)
+
+Builds, lints clean, tests added/passing, committed with a Conventional Commit message, and the relevant doc updated.
+
+---
+
+## 9. Licensing (decided)
+
+Goal: the project is open source and stays open source. Anyone who distributes a modified version must publish their source under the same terms.
+
+| Part | License | Why |
+|---|---|---|
+| App + all `/core`, `/backend`, `/transform` modules | **GPL-3.0-or-later** | Strong copyleft: forks and redistributed builds must stay open. |
+| `/sdk` (the AAR ports embed) | **MPL-2.0** | File-level copyleft: changes to SDK files must stay open, but ports under MIT/GPL/etc. can embed it, so the SDK gets adopted. |
+| Registry game profiles (JSON data) | **CC-BY-SA-4.0** | Share-alike for data. |
+| Registry transform modules (source) | **MPL-2.0** | Same reasoning as the SDK. |
+
+Rules:
+- Use **DCO sign-off** (`git commit -s`), **not a CLA**. Contributors keep their copyright, so no single party (including the maintainer) can ever relicense the project as closed source.
+- Every source file starts with an SPDX header, e.g. `// SPDX-License-Identifier: GPL-3.0-or-later`.
+- Check every new dependency for license compatibility before adding it (Apache-2.0, MIT, BSD, MPL-2.0 are fine with GPL-3.0; reject anything GPL-incompatible or non-free) and record it in `docs/dependencies.md`.
+
+## 10. Project defaults (decided)
+
+- Name: **Tether**. Package / applicationId: `io.github.devziyad.tether`.
+- Repos: `devZiyad/tether` (app + SDK) and `devZiyad/tether-registry`.
+- Min SDK 29; distribution via GitHub Releases first, F-Droid later.
+- Test devices: an Android handheld + a phone; WebDAV test server via `rclone serve webdav` in Docker on the owner's home server (ask before running anything there).
