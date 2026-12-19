@@ -11,7 +11,7 @@ Acceptance (SPEC §5): clean clone → `./gradlew build` passes; CI green; empty
 - [x] 0.3 `ktlint` + `detekt` configured and clean across all modules
 - [x] 0.4 `/app`: Hilt, Compose (Material 3), single activity, empty screen, Room wired (empty DB), min SDK 29
 - [x] 0.5 Unit test setup (JUnit5/kotlin.test) with one smoke test in `core/model`; `./gradlew build` green
-- [ ] 0.6 Licensing: root `LICENSE` (GPL-3.0), `sdk/LICENSE` (MPL-2.0), SPDX header check, `docs/dependencies.md`
+- [~] 0.6 Licensing: root `LICENSE` (GPL-3.0), `sdk/LICENSE` (MPL-2.0), SPDX header check (done in 0.1), `docs/dependencies.md`
 - [ ] 0.7 `README.md`, `CONTRIBUTING.md` (DCO, side-by-side clone with `tether-registry`)
 - [ ] 0.8 `docs/adr/0001-architecture.md`
 - [ ] 0.9 GitHub Actions CI (build, ktlint, detekt, tests on push/PR)
