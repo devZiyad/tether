@@ -3,6 +3,10 @@ naming:
   FunctionNaming:
     ignoreAnnotated:
       - 'Composable'
+complexity:
+  TooManyFunctions:
+    thresholdInClasses: 15
+    thresholdInObjects: 15
 style:
   MagicNumber:
     ignoreAnnotated:

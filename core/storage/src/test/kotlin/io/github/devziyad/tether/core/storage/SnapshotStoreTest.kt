@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.storage
+
+import io.github.devziyad.tether.core.model.SnapshotReason
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.listDirectoryEntries
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(kotlin.io.path.ExperimentalPathApi::class)
+class SnapshotStoreTest {
+    private lateinit var dir: Path
+    private var now = 1_000L
+    private var counter = 0
+    private lateinit var store: SnapshotStore
+
+    @BeforeTest
+    fun setUp() {
+        dir = createTempDirectory("tether-store")
+        now = 1_000L
+        counter = 0
+        store = SnapshotStore(dir, "device-a", clock = { now++ }, newId = { "snap-${counter++}" })
+    }
+
+    @AfterTest
+    fun tearDown() {
+        dir.deleteRecursively()
+    }
+
+    private fun tree(vararg files: Pair<String, String>) =
+        InMemorySaveTree(files.associate { it.first to it.second.toByteArray() })
+
+    private fun snap(
+        t: InMemorySaveTree,
+        game: String = "g",
+    ) = store.create(t, game, "fmt", SnapshotReason.MANUAL, "runner")
+
+    private fun objectCount() = dir.resolve("objects").listDirectoryEntries().size
+
+    @Test
+    fun createRecordsManifestAndBlobs() {
+        val t = tree("a.bin" to "hello", "d/b.bin" to "world")
+        val m = snap(t)
+        assertEquals("snap-0", m.snapshotId)
+        assertEquals(listOf("a.bin", "d/b.bin"), m.files.map { it.path })
+        assertEquals(SaveSetHasher.hash(t).setHash, m.setHash)
+        assertEquals(10, m.totalBytes)
+        assertEquals(m, store.get("snap-0"))
+        assertContentEquals("hello".toByteArray(), store.openBlob(m.files[0].sha256).use(InputStream::readBytes))
+        assertEquals(emptyList(), store.verify(m))
+    }
+
+    @Test
+    fun identicalContentIsStoredOnce() {
+        val a = snap(tree("x" to "same", "y" to "same"))
+        snap(tree("z" to "same"))
+        assertEquals(1, objectCount())
+        assertEquals(a.files[0].sha256, a.files[1].sha256)
+    }
+
+    @Test
+    fun emptyTreeAndEmptyFileWork() {
+        val empty = snap(InMemorySaveTree())
+        assertEquals(0, empty.files.size)
+        val withEmptyFile = snap(InMemorySaveTree(mapOf("e" to ByteArray(0))))
+        assertEquals(0, withEmptyFile.files.single().size)
+        assertEquals(emptyList(), store.verify(withEmptyFile))
+    }
+
+    @Test
+    fun listIsNewestFirstAndFilteredByGame() {
+        snap(tree("a" to "1"), "g1")
+        snap(tree("a" to "2"), "g2")
+        snap(tree("a" to "3"), "g1")
+        assertEquals(listOf("snap-2", "snap-0"), store.list("g1").map { it.snapshotId })
+        assertEquals(3, store.list().size)
+        assertNull(store.get("nope"))
+    }
+
+    @Test
+    fun deleteThenGcKeepsSharedBlobs() {
+        snap(tree("a" to "shared", "b" to "only-first"))
+        snap(tree("a" to "shared"))
+        assertEquals(2, objectCount())
+        assertTrue(store.delete("snap-0"))
+        assertEquals(1, store.gc())
+        assertEquals(1, objectCount())
+        assertEquals(emptyList(), store.verify(store.get("snap-1")!!))
+    }
+
+    @Test
+    fun retentionKeepsNewestAndProtected() {
+        repeat(6) { snap(tree("a" to "v$it")) } // snap-0 .. snap-5
+        val deleted = store.retain("g", keepLast = 2, protectedIds = setOf("snap-1"))
+        assertEquals(setOf("snap-0", "snap-2", "snap-3"), deleted.toSet())
+        assertEquals(setOf("snap-5", "snap-4", "snap-1"), store.list("g").map { it.snapshotId }.toSet())
+        assertEquals(3, objectCount()) // blobs of deleted snapshots are collected
+    }
+
+    @Test
+    fun retentionOnlyTouchesTheGivenGame() {
+        repeat(3) { snap(tree("a" to "v$it"), "g1") }
+        snap(tree("a" to "other"), "g2")
+        store.retain("g1", keepLast = 1, protectedIds = emptySet())
+        assertEquals(1, store.list("g1").size)
+        assertEquals(1, store.list("g2").size)
+    }
+
+    @Test
+    fun retentionNeverDeletesProtectedEvenWithZeroKeep() {
+        snap(tree("a" to "1"))
+        val deleted = store.retain("g", keepLast = 0, protectedIds = setOf("snap-0"))
+        assertEquals(emptyList(), deleted)
+        assertNotNull(store.get("snap-0"))
+    }
+
+    @Test
+    fun failureWhileReadingLeavesNoSnapshotAndNoPartialFiles() {
+        val failing =
+            object : SaveTree by tree("a" to "ok", "b" to "boom") {
+                override fun openRead(path: String): InputStream =
+                    if (path == "b") {
+                        object : InputStream() {
+                            override fun read(): Int = throw IOException("disk error")
+                        }
+                    } else {
+                        tree("a" to "ok").openRead(path)
+                    }
+            }
+        assertFailsWith<IOException> { store.create(failing, "g", "fmt", SnapshotReason.MANUAL) }
+        assertEquals(0, store.list().size)
+        assertEquals(0, dir.resolve("tmp").listDirectoryEntries().size)
+        store.gc() // blob of "a" was orphaned by the failed attempt
+        assertEquals(0, objectCount())
+    }
+
+    @Test
+    fun verifyDetectsCorruptAndMissingBlobs() {
+        val m = snap(tree("a" to "aaaa", "b" to "bbbb", "c" to "cccc"))
+        Files.write(dir.resolve("objects").resolve(m.files[0].sha256), "XXXX".toByteArray()) // corrupt, same size
+        Files.delete(dir.resolve("objects").resolve(m.files[1].sha256)) // missing
+        assertEquals(listOf("a", "b"), store.verify(m))
+    }
+
+    @Test
+    fun blobIdsAreValidated() {
+        assertFailsWith<IllegalArgumentException> { store.openBlob("../../etc/passwd") }
+    }
+
+    @Test
+    fun snapshotIsIndependentOfLaterSourceChanges() {
+        val t = tree("a" to "original")
+        val m = snap(t)
+        t.openWrite("a").use { it.write("changed".toByteArray()) }
+        assertContentEquals("original".toByteArray(), store.openBlob(m.files[0].sha256).use(InputStream::readBytes))
+    }
+}
