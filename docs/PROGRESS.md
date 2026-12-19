@@ -9,7 +9,7 @@ Acceptance (SPEC §5): clean clone → `./gradlew build` passes; CI green; empty
 - [x] 0.1 Gradle wrapper, settings, version catalog (`gradle/libs.versions.toml`), root build config
 - [x] 0.2 Module skeleton (all modules below, empty but compiling, SPDX headers)
 - [x] 0.3 `ktlint` + `detekt` configured and clean across all modules
-- [ ] 0.4 `/app`: Hilt, Compose (Material 3), single activity, empty screen, Room wired (empty DB), min SDK 29
+- [x] 0.4 `/app`: Hilt, Compose (Material 3), single activity, empty screen, Room wired (empty DB), min SDK 29
 - [x] 0.5 Unit test setup (JUnit5/kotlin.test) with one smoke test in `core/model`; `./gradlew build` green
 - [ ] 0.6 Licensing: root `LICENSE` (GPL-3.0), `sdk/LICENSE` (MPL-2.0), SPDX header check, `docs/dependencies.md`
 - [ ] 0.7 `README.md`, `CONTRIBUTING.md` (DCO, side-by-side clone with `tether-registry`)

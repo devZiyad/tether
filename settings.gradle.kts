@@ -32,7 +32,9 @@ dependencyResolutionManagement {
 rootProject.name = "tether"
 
 include(
+    ":app",
     ":core:model",
+    ":core:data",
     ":core:storage",
     ":core:sync",
     ":core:registry",
