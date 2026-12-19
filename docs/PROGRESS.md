@@ -19,4 +19,4 @@ Acceptance (SPEC §5): clean clone → `./gradlew build` passes; CI green; empty
 - [x] 0.11 `CHANGELOG.md` (Keep a Changelog) for Phase 0
 - [x] 0.R Registry repo skeleton (`../tether-registry`, separate commits): README, `LICENSE` (CC-BY-SA-4.0, profiles), `LICENSE-transforms` (MPL-2.0), `games/` and `transforms/` placeholders, CONTRIBUTING pointer
 
-Not done without approval: merge to `main`, tag `v0.1.0`, any push.
+Phase 0 complete: CI green on `phase-0-foundations`; merged to `main` and tagged `v0.1.0`.

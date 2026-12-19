@@ -7,7 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Phase 0 — Repository & foundations. Will be dated and tagged `v0.1.0` once the maintainer approves the merge.
+## [0.1.0] - 2026-12-20
+
+Phase 0 — Repository & foundations.
 
 ### Added
 
@@ -20,3 +22,6 @@ Phase 0 — Repository & foundations. Will be dated and tagged `v0.1.0` once the
 - GPL-3.0-or-later `LICENSE`, MPL-2.0 `sdk/LICENSE` and `sdk-sample/LICENSE`, `docs/dependencies.md`, `README.md`,
   `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
   `docs/adr/0001-architecture.md`.
+
+[Unreleased]: https://github.com/devZiyad/tether/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/devZiyad/tether/releases/tag/v0.1.0
