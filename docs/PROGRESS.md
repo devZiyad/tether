@@ -357,7 +357,8 @@ natively); presence is visible to a friend account during a session.
       callback) does not exist yet; V9 is still untested
 - [~] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. `docs/steam.md`, the README status and the CHANGELOG
       "Unreleased" entry are written (everything not proven against Steam is marked unverified). The CHANGELOG entry
-      is final only at the phase end (the adapter and 3.11 may add to it); the handoff section is still to write
+      is final only at the phase end (the adapter and 3.11 may add to it); the handoff is written (end of the
+      Phase 3 section)
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
@@ -385,3 +386,32 @@ flags for new files · V4 whether uploads need the original auth session's `clie
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
 and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after the read-only session
 (2026-12-20): V1, V2, V8 resolved; V3 and V6 partly; open: V4, the V3 write test, V5, V7, V9.**
+
+### Handoff (Phase 3 so far, for a fresh session)
+
+**Where things stand.** Branch `phase-3-steam` is pushed and CI is green at `fba4c03`. Nothing is merged or tagged.
+Every Phase 3 task that does not need a real Steam connection is done and tested against fakes: 3.1 to 3.4 (engine,
+decider, cloud port), 3.6 (login state machine, QR), 3.7 (ownership), 3.8 (app wiring, vault, screens, opt-in, explicit
+removal), 3.9 (presence), and 3.10 apart from the final CHANGELOG pass. The new screens compile and the vault and
+presence logic pass on the emulator, but **nobody has looked at the new screens on a display yet**.
+
+**What is left, and why it stops here.**
+1. **The JavaSteam adapter (3.5)**: an implementation of `SteamServices` (`auth`, `cloud()`, `ownership()`,
+   `presence()`). It cannot be checked without a real Steam session, so none of it is written. Write only what the
+   read-only trial proved (QR login with reconnect while polling the same session, the cloud change list, licenses and
+   package to app mapping, `quota`/`maxnumfiles` into `CloudLimits`). Download decoding, upload (needs the auth
+   `clientId`, which `SteamSession` already carries) and token revocation have no evidence yet. The spike code is in
+   git history (`956cc98`, removed in `d2a6342`). Bind it in `SyncModule.steamServices()` in place of
+   `UnavailableSteamServices`.
+2. **R8 before the first release that ships Steam** (the item above), which only means something once JavaSteam is in.
+3. **3.11 acceptance and V3 to V9**: manual, alt account, every write on the alt needs the maintainer's approval.
+4. The final CHANGELOG pass at the phase end.
+
+**Decisions made without the maintainer that deserve a look.** (a) Presence attribution: a Play press naming a game
+decides alone, even over a runner's single enabled game (see 3.9). (b) `RegionRestrictionExpired` does not take a
+license away (ADR 0007, unverified). (c) The Steam screen's wording (the notice follows ADR 0007 section 6 and should be
+read by the maintainer). (d) `SteamSession` now carries the auth `clientId` (V4).
+
+**Seen once.** CI failed once on `fba4c03` with "Could not find com.google.zxing:core:3.5.3" from both repositories
+(the same dependency had passed on earlier pushes); a re-run of the failed job passed. It looks like a transient
+fetch problem, not a repo problem. If it recurs, look at it.
