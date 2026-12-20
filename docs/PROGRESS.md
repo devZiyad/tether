@@ -199,16 +199,33 @@ stay on the server (harmless).
 backend (Syncthing), launch template for opening the game directly, status indicator, auto-detecting the runner,
 real "in use" detection, zipped ROMs.
 
+### Bug-fix release v0.3.1 (branch `fix/v0.3.1`)
+
+Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
+
+- [x] Stale Game screen file list after a sync: `SyncCoordinator.finished` counts finished batches and resolutions; the
+      Game screen reads its files on every increment. Tests: coordinator JVM test, `GameViewModelTest` on the emulator.
+      (A counter, not the `running` flag: a flag that flips before a collector wakes is never seen. The first version
+      used the flag and the emulator test showed it.)
+- [x] Manual syncs labelled `SESSION_END`: pushes now record `SESSION_END`, `MANUAL_SYNC` or `AUTO_SYNC` by trigger; the
+      history screen names every reason; unknown reasons from newer versions read as `UNKNOWN` (also through WebDAV).
+- [x] HTTP 423: `DavClient` retries three times with back-off, then throws `BackendBusyException` (retryable, clear
+      message). Tests: temporary lock, permanent lock (heads unchanged), locked download.
+- [~] Flaky `lintAnalyzeDebugAndroidTest`: **root cause not found, not quarantined.** Tried to reproduce with 3 forced
+      runs of the lint tasks, 2 full `build --rerun-tasks` and 2 overlapping full builds on one checkout: every run
+      passed, so there is no error text to analyse and no evidence the flake is outside our control. The pre-push hook
+      now runs `./gradlew build --stacktrace`, so the next occurrence records its cause. Left open: if it appears again,
+      read that output first (parallel execution, build cache and memory with `-Xmx3g` are the unproven suspects).
+
 ### Follow-ups (not in Phase 2)
 
 - **Per-game sync on/off switch.** Syncing is per runner today, so one game's save in a shared runner folder cannot be
   kept off the server (found in acceptance: Mario Kart 8 uploaded because Hollow Knight shares the Peanuts folder).
   Add a per-game "Sync this game" setting, off by default for games the user has not chosen, and make the sync log
   and the library badge show it.
-- **Fix or quarantine the flaky `lintAnalyzeDebugAndroidTest`.** The Gradle task occasionally fails once and passes on
-  an immediate re-run with no change (seen twice during Phase 2). Find the cause (daemon or configuration-cache
-  interaction?) or exclude it from `./gradlew build` and run it in CI only, so the pre-push hook and local builds are
-  not blocked by a flake.
+- **Flaky `lintAnalyzeDebugAndroidTest` (still open, see "Bug-fix release v0.3.1").** It occasionally fails once and
+  passes on an immediate re-run (seen twice during Phase 2) and could not be reproduced in 7 runs. The pre-push hook
+  now prints the stack trace; read it the next time it fails, then fix the cause (or quarantine it with the reason).
 
 - **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
   device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
@@ -224,13 +241,6 @@ real "in use" detection, zipped ROMs.
   indicator with "checking for newer save…", "up to date", "newer save available", "uploading…" and "sync failed,
   tap for details". Decide where it lives (notification, Library header, quick-settings tile) and how it stays quiet
   when nothing is happening.
-- **A 423 (Locked) from the server should be a retryable failure with back-off.** Found in acceptance: after a
-  connection was cut mid-upload, `rclone serve webdav` answered 423 until restarted. Check how it is classified and
-  that the user is told to wait or check the server.
-- **Game screen file list is stale after a sync or restore** (shows the old modified time until the screen is
-  reopened); re-read the files when a sync finishes.
-- **Manual "Sync now" snapshots are labelled `SESSION_END`**; give pushes triggered by other reasons their own label.
-
 - **Runner-native sync awareness.** Optional runner-profile field (for example `"nativeSync": ["webdav", "steamcloud",
   "icloud"]`) and a per-runner setting: *Tether manages* / *runner manages* (Tether only displays and snapshots) /
   *off*, so Tether never fights a runner's own sync (RetroArch has built-in cloud sync).

@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
+Bug-fix release for Phase 2. No new features.
+
+### Fixed
+
+- The Game screen's file list is read again whenever a sync or a conflict resolution finishes; it used to show the old
+  sizes and times until the screen was reopened.
+- A snapshot pushed by "Sync now", the periodic sync, the network-back sync or the sync before a launch is no longer
+  recorded as `SESSION_END` (new reasons `MANUAL_SYNC` and `AUTO_SYNC`). The snapshot history now names every reason
+  (it showed everything except "before a restore" as "Manual").
+- A WebDAV server that answers HTTP 423 (Locked), as `rclone serve webdav` can after a cut upload, is retried three
+  times (1 s, 2 s, 4 s apart) and then reported as a busy server with advice to wait or check it. It is a retryable
+  failure that WorkManager backs off from, and nothing is written, so heads stay unchanged.
+- A snapshot reason that this version does not know now reads as `UNKNOWN` instead of making the whole manifest
+  unreadable (which showed as "another device is still uploading").
+
+### Compatibility
+
+- Update every device together. A 0.3.0 device cannot read a snapshot that 0.3.1 pushed with one of the new reasons;
+  it treats that save as "not visible yet" and does not pull it until it is updated. Nothing is lost or overwritten.
+  From 0.3.1 on, unknown reasons are tolerated, so this does not recur.
+
+### Changed
+
+- The pre-push hook runs `./gradlew build --stacktrace`, so an occasional `lintAnalyzeDebugAndroidTest` failure
+  leaves its real cause in the output (see `docs/PROGRESS.md`; the cause is not found yet).
+
 ## [0.3.0] - 2026-12-20
 
 Phase 2 — Session-aware sync (WebDAV).
