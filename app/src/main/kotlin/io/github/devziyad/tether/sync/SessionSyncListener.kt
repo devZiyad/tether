@@ -35,7 +35,7 @@ class SessionSyncListener(
     private val active: ActiveRunners,
     private val db: TetherDatabase,
     private val scope: CoroutineScope,
-    private val retryWhenOnline: () -> Unit,
+    private val effects: SessionEffects,
 ) : SessionListener {
     private val before = ConcurrentHashMap<String, Map<GameKey, String>>()
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -61,7 +61,10 @@ class SessionSyncListener(
         active.started(session.runnerId)
         queue.send {
             before[session.runnerId] = hashes(session.runnerId)
-            scope.launch { coordinator.preview(session.runnerId) }
+            scope.launch {
+                val newer = coordinator.preview(session.runnerId)
+                if (newer.isNotEmpty()) effects.newerSaveOnServer(session.runnerId, newer.map { it.name })
+            }
         }
     }
 
@@ -74,7 +77,7 @@ class SessionSyncListener(
         queue.send {
             attribute(session, rowId)
             val results = coordinator.syncRunner(session.runnerId, SyncTrigger.SESSION_END)
-            if (results.any { it is UnitResult.Failed && it.retryable }) retryWhenOnline()
+            if (results.any { it is UnitResult.Failed && it.retryable }) effects.retryWhenOnline()
         }
     }
 

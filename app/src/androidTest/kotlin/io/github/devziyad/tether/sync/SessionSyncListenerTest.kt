@@ -102,7 +102,7 @@ class SessionSyncListenerTest {
                 active = active,
                 db = db,
                 scope = scope,
-                retryWhenOnline = {},
+                effects = SessionEffects.None,
             )
         val row = db.playSessionDao().insert(PlaySessionEntity(0, "runner-x", "example.pkg", null, 1_000, null))
         listener.onStarted(session)

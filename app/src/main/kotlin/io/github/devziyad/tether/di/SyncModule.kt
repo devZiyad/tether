@@ -26,6 +26,7 @@ import io.github.devziyad.tether.session.UsageStatsSource
 import io.github.devziyad.tether.sync.ActiveRunners
 import io.github.devziyad.tether.sync.AppSyncPorts
 import io.github.devziyad.tether.sync.ConflictDetails
+import io.github.devziyad.tether.sync.NewerSaveNotifier
 import io.github.devziyad.tether.sync.SessionSyncListener
 import io.github.devziyad.tether.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -101,5 +102,6 @@ object SyncModule {
             active,
             db,
             CoroutineScope(SupervisorJob() + Dispatchers.IO),
-        ) { SyncWorker.retryWhenOnline(context) }
+            NewerSaveNotifier(context) { SyncWorker.retryWhenOnline(context) },
+        )
 }
