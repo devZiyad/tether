@@ -103,11 +103,14 @@ compare-and-set cannot work there.
       platform level (Android cannot express CIDR ranges), so the policy is the enforcement; the registry downloader is
       now https-only so that change does not widen it. Vault tests on the API 29 emulator found and fixed a crash on a
       fresh install. Follow-up: retiring a device could offer to keep its unmerged snapshots as local ones.
-- [~] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);
+- [x] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);
       registry CI pinned to the exact tether commit SHA until `v0.3.0`.
-      Tether side done (schema, model, duplicate-package rule, tests). Peanuts Native package
+      Schema, model, duplicate-package rule and tests are in tether (`a874948`). Peanuts Native package
       `dev.nxnative.android.peanuts` confirmed with a read-only `pm list packages` (filtered) on the S23. RetroArch's
-      packages are deliberately not listed: not verified on a device.
+      packages are deliberately not listed: not verified on a device. Registry repo (local branch `phase-2-sync`,
+      not pushed): profile `ee0d6ab`, CI pinned to tether `a874948` in `6afcd92`; the bundled registry and
+      `registry-pin.txt` here point at `6afcd92`. **Push order matters:** tether `phase-2-sync` first (the registry CI
+      checks out that commit), then the registry branch. At release, switch the registry pin to `v0.3.0`.
 - [ ] 2.10 `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
       limits, cheap polling), permission flow; ADR 0006 (incl. per-game attribution comes from the Phase 5 SDK)
 - [ ] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
