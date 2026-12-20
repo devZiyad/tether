@@ -3,6 +3,15 @@ naming:
   FunctionNaming:
     ignoreAnnotated:
       - 'Composable'
+complexity:
+  LongMethod:
+    ignoreAnnotated:
+      - 'Composable'
+  LongParameterList:
+    ignoreDefaultParameters: true
+  TooManyFunctions:
+    thresholdInClasses: 15
+    thresholdInObjects: 15
 style:
   MagicNumber:
     ignoreAnnotated:

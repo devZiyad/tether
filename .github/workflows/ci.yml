@@ -40,3 +40,33 @@ jobs:
             **/build/reports/
             **/build/test-results/
           if-no-files-found: ignore
+
+  # The registry bundled in the app (app/src/main/assets/registry.json) is a committed copy of what `build-index`
+  # produces for tether-registry. This job fails if the copy drifts from the registry commit pinned in
+  # registry-pin.txt. Bumping the pin is a deliberate commit that also regenerates the bundled file.
+  bundled-registry:
+    name: Bundled registry matches the pinned registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the pinned registry commit
+        id: pin
+        run: echo "ref=$(tr -d '[:space:]' < registry-pin.txt)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: devZiyad/tether-registry
+          ref: ${{ steps.pin.outputs.ref }}
+          path: tether-registry
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Compare bundled registry.json with build-index output
+        run: ./gradlew --quiet :registry-schema:verifyBundledRegistry -PregistryDir="$GITHUB_WORKSPACE/tether-registry"

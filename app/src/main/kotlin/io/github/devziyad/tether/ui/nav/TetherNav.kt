@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.ui.nav
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.devziyad.tether.ui.addgame.AddGameScreen
+import io.github.devziyad.tether.ui.folders.FoldersScreen
+import io.github.devziyad.tether.ui.game.GameScreen
+import io.github.devziyad.tether.ui.library.LibraryScreen
+import io.github.devziyad.tether.ui.registry.RegistryScreen
+
+@Composable
+fun TetherNav() {
+    val nav = rememberNavController()
+    NavHost(navController = nav, startDestination = Routes.LIBRARY) {
+        composable(Routes.LIBRARY) {
+            LibraryScreen(
+                onOpenGame = { nav.navigate(Routes.game(it)) },
+                onOpenFolders = { nav.navigate(Routes.FOLDERS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onAddGame = { nav.navigate(Routes.ADD_GAME) },
+            )
+        }
+        composable(Routes.GAME, arguments = listOf(navArgument("gameId") { type = NavType.StringType })) {
+            GameScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Routes.SETTINGS) { RegistryScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.ADD_GAME) {
+            AddGameScreen(
+                onBack = { nav.popBackStack() },
+                onAdded = { id -> nav.navigate(Routes.game(id)) { popUpTo(Routes.LIBRARY) } },
+            )
+        }
+        composable(Routes.FOLDERS) { FoldersScreen(onBack = { nav.popBackStack() }) }
+    }
+}

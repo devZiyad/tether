@@ -2,8 +2,13 @@
 
 plugins {
     id("tether.jvm-library")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {
-    implementation(project(":core:model"))
+    api(project(":core:model"))
+    implementation(libs.okhttp)
+    implementation(libs.re2j)
+
+    testImplementation(libs.okhttp.mockwebserver)
 }

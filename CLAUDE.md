@@ -5,12 +5,14 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Repositories
 
 - **This repo (`tether`)**: the Android app + SDK.
-- **Registry repo**: `../tether-registry` (community game profiles, transforms, JSON Schemas). It is a separate Git repo with its own commits, branches and `CLAUDE.md`-style rules below.
+- **Registry repo**: `../tether-registry` (community game profiles and transforms). It is a separate Git repo with its own commits, branches and `CLAUDE.md`-style rules below. The JSON Schema and validator live **only in this repo** (`/registry-schema`); the registry's CI checks out this repo at a **pinned tag** to run them, and bumping that pin is a deliberate commit in the registry repo (ADR 0003).
 
 ## Working rules
 
 - Work **one phase at a time**, in order (see SPEC section 5). Within a phase, break work into small tasks and finish each before starting the next. Track tasks in `docs/PROGRESS.md`.
 - **Before running any command that installs software, touches files outside these two repos, uses the network beyond Gradle/dependency resolution, or deletes anything: say what it will do and wait for my approval.** Routine `./gradlew` builds, tests and lint inside the repo are fine without asking.
+- **Never edit files with python, sed or other scripts. Use the Edit/Write tools only. No exceptions for docs.**
+- **Instrumented tests on my phone uninstall Tether and wipe its data. Warn me and wait for my OK before running them on the phone; prefer the emulator.**
 - Don't add features beyond the current phase. If the spec is unclear or something seems missing, ask instead of guessing.
 - Fix bugs you find even if the spec doesn't mention them.
 - Don't invent game save formats, hashes or registry data. Mark examples clearly as examples.
@@ -51,3 +53,11 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Definition of done (per task)
 
 Builds, lints clean, tests added and passing, committed with a signed-off Conventional Commit message, relevant docs updated, `docs/PROGRESS.md` updated.
+
+## Emulator rules
+
+- Always run the emulator headless with software rendering, never with host GPU:
+  `emulator -avd <name> -no-window -gpu swiftshader_indirect -memory 2048 -no-snapshot -no-audio`
+- Never run the emulator and a full `./gradlew build` at the same time.
+- Shut the emulator down (`adb emu kill`) as soon as instrumented tests finish.
+- If the emulator or a build hangs, stop and report; don't retry in a loop.

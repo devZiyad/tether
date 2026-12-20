@@ -16,6 +16,11 @@ each dependency is there.
 | Jetpack Compose (BOM, ui, material3, ui-tooling-preview) | Apache-2.0 | UI | Phase 0 |
 | Hilt (`hilt-android`) + `hilt-navigation-compose` | Apache-2.0 | Dependency injection | Phase 0 |
 | Room (`room-runtime`, `room-ktx`) | Apache-2.0 | Local database | Phase 0 |
+| kotlinx.serialization (`kotlinx-serialization-json`) | Apache-2.0 | Snapshot manifests, registry parsing | Phase 1 |
+| AndroidX DataStore (`datastore-preferences`), `lifecycle-viewmodel-compose`, Compose `material-icons-core` | Apache-2.0 | App settings, ViewModels, basic icons | Phase 1 |
+| kotlinx.coroutines (`-core`, `-android`) | Apache-2.0 | Async work in the app and data layer | Phase 1 |
+| OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
+| RE2/J (`com.google.re2j:re2j` 1.8) | BSD-3-Clause | **All regular expressions that come from registry data** (runner-profile `match` rules, templates, globs): linear-time matching, no backreferences or lookaround, so community data cannot cause catastrophic backtracking (ReDoS). `java.util.regex` / `kotlin.text.Regex` must not be used on registry-supplied patterns (ADR 0004). Pure Java, also runs on Android. | Phase 1 |
 
 ## Build-time only (not shipped)
 
@@ -31,15 +36,34 @@ each dependency is there.
 | Gradle wrapper | Apache-2.0 | Build tool |
 | `compose-ui-tooling` (debug only) | Apache-2.0 | Compose previews in debug builds |
 
+## Registry validator tooling (`:registry-schema`, not shipped in the APK)
+
+| Dependency | License | Notes |
+|---|---|---|
+| `com.networknt:json-schema-validator` | Apache-2.0 | JSON Schema (draft 2020-12) validation; used by the CLI and the registry's CI |
+| Jackson 3 (`tools.jackson.core:jackson-databind`, `jackson-core`, `jackson-dataformat-yaml`), `jackson-annotations` | Apache-2.0 | Transitive of the validator |
+| `com.ethlo.time:itu` | Apache-2.0 | Transitive of the validator (date-time formats) |
+| `org.snakeyaml:snakeyaml-engine` | Apache-2.0 | Transitive of the validator |
+| `slf4j-simple` | MIT | Logging backend for the CLI (runtime only) |
+
 ## Test only
 
 | Dependency | License | Notes |
 |---|---|---|
 | `kotlin-test` | Apache-2.0 | Assertions |
+| `com.squareup.okhttp3:mockwebserver3` | Apache-2.0 | Fake HTTP server for the registry fetcher tests |
 | JUnit Jupiter (JUnit 5) + `junit-platform-launcher` | EPL-2.0 | Approved by the maintainer for test-only use; not shipped in the app |
 
 `android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module
 first gets JUnit 5 tests.
+
+## Instrumented tests only (`androidTest`, run on a device/emulator; never in the APK)
+
+| Dependency | License | Notes |
+|---|---|---|
+| AndroidX Test (`androidx.test:runner`, `core-ktx`, `androidx.test.ext:junit`) | Apache-2.0 | Instrumentation runner and helpers |
+| **JUnit 4** (`junit:junit`, transitive of AndroidX Test) | **EPL-1.0** | Required by AndroidX Test's runner. Approved by the maintainer for instrumented tests only; all JVM unit tests use JUnit 5 |
+| `kotlinx-coroutines-test` | Apache-2.0 | Coroutine test helpers |
 
 ## Not yet added (later phases, per SPEC)
 

@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.storage
+
+import io.github.devziyad.tether.core.model.ManifestFile
+import io.github.devziyad.tether.core.model.SnapshotManifest
+import io.github.devziyad.tether.core.model.SnapshotReason
+import kotlinx.serialization.SerializationException
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * Content-addressed local snapshot store (SPEC section 3):
+ *
+ * ```
+ * <root>/objects/<sha256>          raw file blobs, deduplicated across snapshots
+ * <root>/sets/<snapshotId>.json    immutable manifests
+ * <root>/tmp/                      in-flight writes
+ * ```
+ *
+ * Writes are crash-safe: blobs and manifests are written to `tmp/` and atomically moved into place, and a
+ * snapshot only exists once its manifest does. A crash can leave unreferenced blobs, which [gc] removes.
+ * All mutating operations are serialised by one lock.
+ *
+ * Mutable per-snapshot state such as "pinned" is **not** stored here (manifests are immutable); callers pass
+ * the protected snapshot IDs to [retain].
+ */
+public class SnapshotStore(
+    private val root: Path,
+    private val deviceId: String,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+    private val objects = root.resolve("objects")
+    private val sets = root.resolve("sets")
+    private val tmp = root.resolve("tmp")
+    private val lock = ReentrantLock()
+
+    init {
+        Files.createDirectories(objects)
+        Files.createDirectories(sets)
+        Files.createDirectories(tmp)
+    }
+
+    /**
+     * Snapshots every file of [tree]. Each file is read exactly once, and the manifest records what was actually
+     * read, so the stored set is internally consistent even if the source changes while copying.
+     */
+    public fun create(
+        tree: SaveTree,
+        gameId: String,
+        format: String,
+        reason: SnapshotReason,
+        runner: String? = null,
+    ): SnapshotManifest =
+        lock.withLock {
+            val files = tree.list().sortedBy { it.path }.map { f -> storeBlob(tree, f.path, f.mtime) }
+            val manifest =
+                SnapshotManifest(
+                    snapshotId = newId(),
+                    gameId = gameId,
+                    format = format,
+                    device = deviceId,
+                    createdAt = clock(),
+                    runner = runner,
+                    reason = reason,
+                    setHash = CanonicalHash.setHash(files.associate { it.path to it.sha256 }),
+                    files = files,
+                )
+            writeAtomically(sets.resolve("${manifest.snapshotId}.json"), manifest.toJson().toByteArray())
+            manifest
+        }
+
+    public fun get(snapshotId: String): SnapshotManifest? {
+        val file = sets.resolve("$snapshotId.json")
+        return if (Files.exists(file)) readManifest(file) else null
+    }
+
+    /** All snapshots, newest first. If [gameId] is given only that game's snapshots are returned. */
+    public fun list(gameId: String? = null): List<SnapshotManifest> =
+        Files
+            .newDirectoryStream(sets, "*.json")
+            .use { dir ->
+                dir.mapNotNull(::readManifestOrNull)
+            }.filter { gameId == null || it.gameId == gameId }
+            .sortedWith(compareByDescending<SnapshotManifest> { it.createdAt }.thenByDescending { it.snapshotId })
+
+    // Files.readString is Java 11 and missing on Android 10 (API 29); read bytes and decode instead.
+    private fun readManifest(file: Path): SnapshotManifest =
+        SnapshotManifest.fromJson(String(Files.readAllBytes(file), Charsets.UTF_8))
+
+    /** An unreadable or corrupt manifest is skipped, but real errors (e.g. missing APIs) are not hidden. */
+    private fun readManifestOrNull(file: Path): SnapshotManifest? =
+        try {
+            readManifest(file)
+        } catch (ignored: IOException) {
+            null
+        } catch (ignored: SerializationException) {
+            null
+        } catch (ignored: IllegalArgumentException) {
+            null
+        }
+
+    /** Opens the stored blob with the given SHA-256. Throws [IOException] if it is missing. */
+    public fun openBlob(sha256: String): InputStream = Files.newInputStream(blobPath(sha256))
+
+    /**
+     * Re-hashes every blob of [manifest]. Returns the paths of files whose blob is missing or corrupt
+     * (empty list = the snapshot can be restored faithfully).
+     */
+    public fun verify(manifest: SnapshotManifest): List<String> =
+        manifest.files
+            .filter { f ->
+                val p = blobPath(f.sha256)
+                !Files.isRegularFile(p) ||
+                    Files.size(p) != f.size ||
+                    runCatching { Files.newInputStream(p).use(CanonicalHash::sha256) }.getOrNull() != f.sha256
+            }.map { it.path }
+
+    /** Deletes one snapshot's manifest (blobs are only removed by [gc]). Returns true if it existed. */
+    public fun delete(snapshotId: String): Boolean =
+        lock.withLock { Files.deleteIfExists(sets.resolve("$snapshotId.json")) }
+
+    /**
+     * Applies the retention policy to [gameId]: keeps the newest [keepLast] snapshots plus every snapshot in
+     * [protectedIds] (user-pinned snapshots and the snapshot used as a sync base), deletes the rest and then
+     * runs [gc]. Returns the deleted snapshot IDs.
+     */
+    public fun retain(
+        gameId: String,
+        keepLast: Int,
+        protectedIds: Set<String>,
+    ): List<String> =
+        lock.withLock {
+            require(keepLast >= 0) { "keepLast must be >= 0" }
+            val doomed =
+                list(gameId).drop(keepLast).filter { it.snapshotId !in protectedIds }.map { it.snapshotId }
+            doomed.forEach(::delete)
+            gc()
+            doomed
+        }
+
+    /** Removes blobs and temp files that no manifest references. Returns the number of blobs removed. */
+    public fun gc(): Int =
+        lock.withLock {
+            val live = list().flatMap { m -> m.files.map(ManifestFile::sha256) }.toSet()
+            var removed = 0
+            Files.newDirectoryStream(objects).use { dir ->
+                for (p in dir) {
+                    if (p.fileName.toString() !in live) {
+                        Files.deleteIfExists(p)
+                        removed++
+                    }
+                }
+            }
+            Files.newDirectoryStream(tmp).use { dir -> dir.forEach { Files.deleteIfExists(it) } }
+            removed
+        }
+
+    private fun storeBlob(
+        tree: SaveTree,
+        path: String,
+        mtime: Long,
+    ): ManifestFile {
+        val temp = Files.createTempFile(tmp, "blob", ".part")
+        try {
+            val (sha, size) = copyHashing(tree, path, temp)
+            val target = blobPath(sha)
+            if (!Files.exists(target)) Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+            return ManifestFile(path, sha, size, mtime)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+
+    /** Copies [path] from [tree] into [temp], returning the SHA-256 and byte count of what was read. */
+    private fun copyHashing(
+        tree: SaveTree,
+        path: String,
+        temp: Path,
+    ): Pair<String, Long> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        tree.openRead(path).use { input ->
+            Files.newOutputStream(temp).use { out ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                var n = input.read(buffer)
+                while (n >= 0) {
+                    digest.update(buffer, 0, n)
+                    out.write(buffer, 0, n)
+                    size += n
+                    n = input.read(buffer)
+                }
+            }
+        }
+        return digest.digest().toHex() to size
+    }
+
+    private fun blobPath(sha256: String): Path {
+        require(sha256.length == SHA256_HEX_LENGTH && sha256.all { it in "0123456789abcdef" }) { "Bad blob id" }
+        return objects.resolve(sha256)
+    }
+
+    private fun writeAtomically(
+        target: Path,
+        bytes: ByteArray,
+    ) {
+        val temp = Files.createTempFile(tmp, "set", ".part")
+        try {
+            Files.write(temp, bytes)
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+
+    private companion object {
+        const val BUFFER_SIZE = 64 * 1024
+        const val SHA256_HEX_LENGTH = 64
+    }
+}

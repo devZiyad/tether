@@ -19,7 +19,20 @@ git clone https://github.com/devZiyad/tether.git
 git clone https://github.com/devZiyad/tether-registry.git
 ```
 
-Game profiles and transforms are contributed to `tether-registry`; app and SDK changes go to `tether`.
+Runner profiles, game profiles and transforms are contributed to `tether-registry`; app and SDK changes go to `tether`.
+
+The registry's JSON Schema and validator are owned by **this** repo (`registry-schema`) and there is no copy in
+`tether-registry`. The registry's CI checks out this repo at a **pinned tag** (`TETHER_REF` in its
+`.github/workflows/validate.yml`). After a schema change here, a new tag is cut, and the registry bumps the pin in a
+separate, deliberate commit.
+
+Regular expressions in runner profiles are RE2 (no backreferences or lookaround) so a profile can never hang the app;
+the validator rejects anything else (ADR 0004). The app bundles a registry built from the commit in
+`registry-pin.txt`; after the registry changes, regenerate it with `build-index` (see the ADR) or CI fails.
+
+Android 10 (API 29) is the minimum, and scoped storage differs from Android 11+. Code in the JVM modules must not use
+Java APIs newer than Android 10 offers (`./gradlew check` has a guard for the common ones), and storage-related
+changes should be run as instrumented tests on API 29 and on a current device.
 
 ## Developer Certificate of Origin (DCO)
 

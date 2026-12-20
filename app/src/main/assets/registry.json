@@ -1,0 +1,82 @@
+{
+  "schemaVersion" : 1,
+  "version" : "bundled-6905f4bc6b35",
+  "runners" : [ {
+    "runnerId" : "peanuts-native",
+    "name" : "Peanuts Native",
+    "suggestedFolder" : "Penuts/Saves",
+    "format" : "peanuts-native",
+    "unit" : {
+      "key" : "{id|lower}",
+      "name" : "Switch title {id|lower}",
+      "identity" : [ {
+        "type" : "switchTitleId",
+        "value" : "{id}"
+      } ]
+    },
+    "rules" : [ {
+      "match" : "^(?<id>[0-9A-Fa-f]{16})(\\.work|_device\\.work)/",
+      "as" : "ignore"
+    }, {
+      "match" : "^(?<id>[0-9A-Fa-f]{16})\\.lock$",
+      "as" : "ignore"
+    }, {
+      "match" : "^(?<id>[0-9A-Fa-f]{16})_device/",
+      "as" : "save",
+      "include" : "{id}_device/**"
+    }, {
+      "match" : "^(?<id>[0-9A-Fa-f]{16})/",
+      "as" : "save",
+      "include" : "{id}/**"
+    } ],
+    "notes" : "Layout of the Peanuts Native \"Saves folder\" per game, as observed on one device by the maintainer: <titleID>/ is the committed save; <titleID>.work/ and <titleID>_device.work/ are working copies and are never part of the save set; <titleID>_device/ is the device-save area (a game only gets a pattern for it once it contains files). <titleID>.lock is a 0-byte file that exists even when the game is fully closed, so its presence does NOT mean the game is in use (likely a persistent lock file); it is ignored. Real in-use detection belongs to session detection in the app, not to this profile. The format tag 'peanuts-native' is opaque: whatever this runner writes, not a claim about other Switch emulators."
+  }, {
+    "runnerId" : "retroarch",
+    "name" : "RetroArch",
+    "needs" : [ "roms" ],
+    "unit" : {
+      "key" : "{dir}{base}",
+      "name" : "{base}",
+      "identity" : [ {
+        "type" : "romSha1",
+        "romWithBasename" : "{base}"
+      } ]
+    },
+    "rules" : [ {
+      "match" : "(^|/)\\.",
+      "as" : "ignore"
+    }, {
+      "match" : "(?i)\\.state\\d*(\\.auto)?(\\.png)?$",
+      "as" : "ignore"
+    }, {
+      "match" : "^(?<dir>[^/]+/)?(?<base>[^/]+?)(\\.[^./]*)?$",
+      "as" : "save"
+    } ],
+    "notes" : "RetroArch names saves after the content file (<content name>.srm and friends), optionally in one level of subfolders (sort saves by core / content directory). Save states and hidden files are ignored. A game is recognised by the SHA-1 of the ROM with the same file name in a granted ROM folder. NOT verified on a device yet: covered by synthetic tests only. No save format is claimed; game profiles name it per core."
+  } ],
+  "games" : [ {
+    "gameId" : "hollow-knight",
+    "name" : "Hollow Knight",
+    "identities" : {
+      "switchTitleId" : "0100633007D48000"
+    },
+    "locations" : [ {
+      "runner" : "peanuts-native",
+      "format" : "peanuts-native",
+      "files" : [ "user1.dat", "shared.dat" ]
+    } ],
+    "notes" : "Title ID and save file names verified by the maintainer on a device running Peanuts Native. `files` is diagnostic only; what is synced is decided by the runner profile."
+  }, {
+    "gameId" : "mario-kart-8-deluxe",
+    "name" : "Mario Kart 8 Deluxe",
+    "identities" : {
+      "switchTitleId" : "0100152000022000"
+    },
+    "locations" : [ {
+      "runner" : "peanuts-native",
+      "format" : "peanuts-native",
+      "files" : [ "userdata.dat" ]
+    } ],
+    "notes" : "Title ID and save file name verified by the maintainer on a device running Peanuts Native. `files` is diagnostic only; what is synced is decided by the runner profile."
+  } ]
+}

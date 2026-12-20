@@ -39,6 +39,7 @@ include(
     ":core:sync",
     ":core:registry",
     ":core:session",
+    ":core:saf",
     ":backend:webdav",
     ":backend:steam",
     ":transform",

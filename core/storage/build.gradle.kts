@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 plugins {
-    id("tether.android-library")
-}
-
-android {
-    namespace = "io.github.devziyad.tether.core.storage"
+    id("tether.jvm-library")
 }
 
 dependencies {
-    implementation(project(":core:model"))
+    api(project(":core:model"))
 }
