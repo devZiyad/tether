@@ -219,22 +219,12 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
 
 ### Phase 5 design input: port launchers (not scheduled; Phase 3 scope is unchanged)
 
-Port launchers such as Recompa (`github.com/kalasyan/recompa`) and PORTAL (`github.com/montotech/PORTAL`), both
-GPL-3.0 Android launchers that install and launch native ports (named by the maintainer; their code has not been
-reviewed here), are a **fourth integration tier** between "the port adopts the SDK" and "manual setup" (SPEC section 1,
-"Who Tether serves"). To design alongside the Phase 5 SDK:
-
-- Launchers start ports through Tether's existing `SYNC_THEN_LAUNCH` intent (`docs/integration/frontends.md`).
-- A **register port** API: the launcher tells Tether the port's package, `gameId` or identity, and save location.
-  Tether sets up the runner and game; the user only confirms a folder grant, and the picker opens pre-pointed at the
-  right folder. It needs the same custom permission and per-app approval as the SDK's AIDL service, and must not let a
-  launcher read or write saves of games it did not register.
-- Optionally a `tether` field in a launcher's catalog that references a registry runner profile, so a catalog entry and
-  a runner profile describe the same port once.
-
-Open questions for that design: what a launcher may register without the user's approval, how a registered port that
-has no registry profile is shown and shared (the local-profile export), and how this relates to the "auto-detect the
-runner" follow-up in Phase 1.
+Port launchers (Recompa, PORTAL, DroidDeck's Recomps tab, Decomp Buddy's catalog) are integration tiers between "the
+port adopts the SDK" and "manual setup": `SYNC_THEN_LAUNCH`, a **register port** API, a status query, and a small SDK
+client library that delivers them. The full design input, the integration targets, the catalog idea (read at runtime,
+never copy GPL data into the CC-BY-SA registry), the open questions and the parked `steam_api` shim are in
+[`docs/integration/roadmap.md`](integration/roadmap.md). Design it alongside the Phase 5 SDK; it changes nothing in
+Phases 3 and 4.
 
 ### Follow-ups (not in Phase 2)
 
