@@ -36,6 +36,8 @@ class SessionSyncListener(
     private val db: TetherDatabase,
     private val scope: CoroutineScope,
     private val effects: SessionEffects,
+    /** Tells Steam what is being played, for games with presence switched on. Never delays anything here. */
+    private val presence: SessionPresence = NoPresence,
 ) : SessionListener {
     private val before = ConcurrentHashMap<String, Map<GameKey, String>>()
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -59,6 +61,7 @@ class SessionSyncListener(
 
     override suspend fun onStarted(session: ActiveSession) {
         active.started(session.runnerId)
+        presence.started(session.runnerId)
         queue.send {
             // The server look starts first: hashing the save folder must not delay the "newer save" notice.
             checkServer(session.runnerId)
@@ -70,6 +73,7 @@ class SessionSyncListener(
     // the runner is open and the user should still be told about a newer save.
     override suspend fun onResumed(session: ActiveSession) {
         active.started(session.runnerId)
+        presence.started(session.runnerId)
         queue.send { checkServer(session.runnerId) }
     }
 
@@ -86,6 +90,7 @@ class SessionSyncListener(
         rowId: Long,
     ) {
         active.ended(session.runnerId)
+        scope.launch { presence.ended(session.runnerId) }
         queue.send {
             attribute(session, rowId)
             val results = coordinator.syncRunner(session.runnerId, SyncTrigger.SESSION_END)

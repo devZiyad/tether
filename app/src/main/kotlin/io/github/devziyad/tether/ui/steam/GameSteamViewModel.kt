@@ -30,6 +30,8 @@ data class GameSteamUi(
     val appId: Long,
     /** Steam Cloud sync is switched on for this game (off by default). */
     val enabled: Boolean,
+    /** Reporting "playing" to Steam during sessions is switched on for this game (off by default). */
+    val presence: Boolean,
     /** How the signed-in account can use the game, or null if unknown (not signed in, or Steam not reachable). */
     val access: SteamAccess?,
 )
@@ -63,7 +65,7 @@ class GameSteamViewModel
                 saved,
                 access,
                 ->
-                cloud?.let { GameSteamUi(it.appId, saved?.cloudSync == true, access) }
+                cloud?.let { GameSteamUi(it.appId, saved?.cloudSync == true, saved?.presence == true, access) }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
         val message: StateFlow<String?> = _message.asStateFlow()
@@ -91,6 +93,16 @@ class GameSteamViewModel
 
         fun dismissMessage() {
             _message.value = null
+        }
+
+        /** Presence is only ever switched on for a game the account owns (borrowed ones wait for V9, ADR 0007). */
+        fun setPresence(on: Boolean) {
+            val cloud = profile.value ?: return
+            if (on && access.value != SteamAccess.OWNED) return
+            viewModelScope.launch {
+                val saved = db.steamDao().game(gameId)
+                db.steamDao().putGame(SteamGameEntity(gameId, cloud.appId, saved?.cloudSync ?: false, on))
+            }
         }
 
         fun setEnabled(on: Boolean) {

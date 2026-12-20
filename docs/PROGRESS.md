@@ -340,7 +340,21 @@ natively); presence is visible to a friend account during a session.
       off-by-default switch and "Remove files from Steam Cloud…" (pick files, confirm, snapshot first). The real
       connection still returns "unavailable" until the JavaSteam adapter exists. The screens were compiled and the
       vault tested on the emulator, but **the new screens were not yet looked at on a screen**
-- [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
+- [x] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9.
+      Done against fakes. `PresenceAttribution` (pure), `PresenceController` over a `SteamPresencePort`, and
+      `SteamSessionPresence` in the app, hooked into `SessionSyncListener` (start, resume, end) and fed by the Play
+      button through `PlayRequests` (2-minute window, used once). Rules as built: only OWNED apps (borrowed and not
+      owned are refused); not started if Steam says the account is playing elsewhere; if that appears mid-session
+      the controller yields and sends nothing more, not even the final "stopped" message (a games-played message
+      while blocked logs the session off); the connection is closed at the end; every failure is swallowed so
+      presence can never delay playing or syncing; one connection per session, no polling. The game page has a
+      separate presence switch, off by default and disabled unless the account owns the game.
+      **Interpretation to confirm:** the spec says presence runs "only when the session was started with Tether's
+      Play button for that game, or the runner hosts exactly one presence-enabled game". I read it as: if the Play
+      button named a game, that game alone decides (so Play on game A with presence off reports nothing, even if
+      game B on the same runner has presence on); the one-enabled-game rule applies only when the runner was opened
+      some other way. Tested both ways. The real `SteamPresencePort` (JavaSteam `notifyGamesPlayed`, blocked-state
+      callback) does not exist yet; V9 is still untested
 - [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no

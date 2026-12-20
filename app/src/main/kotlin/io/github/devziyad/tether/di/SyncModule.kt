@@ -32,7 +32,10 @@ import io.github.devziyad.tether.sync.ActiveRunners
 import io.github.devziyad.tether.sync.AppSyncPorts
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.NewerSaveNotifier
+import io.github.devziyad.tether.sync.PlayRequests
+import io.github.devziyad.tether.sync.SessionPresence
 import io.github.devziyad.tether.sync.SessionSyncListener
+import io.github.devziyad.tether.sync.SteamSessionPresence
 import io.github.devziyad.tether.sync.SteamSyncPorts
 import io.github.devziyad.tether.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -119,6 +122,8 @@ object SyncModule {
         steam: SteamSyncPorts,
     ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), SyncCoordinator(steam)))
 
+    // A Hilt provider: each parameter is one injected dependency, there is nothing to group.
+    @Suppress("LongParameterList")
     @Provides
     @Singleton
     fun sessionListener(
@@ -127,6 +132,7 @@ object SyncModule {
         coordinator: Syncer,
         active: ActiveRunners,
         db: TetherDatabase,
+        presence: SessionPresence,
     ): SessionListener =
         SessionSyncListener(
             ports::hashes,
@@ -135,5 +141,32 @@ object SyncModule {
             db,
             CoroutineScope(SupervisorJob() + Dispatchers.IO),
             NewerSaveNotifier(context) { SyncWorker.retryWhenOnline(context) },
+            presence,
+        )
+
+    @Provides
+    @Singleton
+    fun playRequests() = PlayRequests()
+
+    @Provides
+    @Singleton
+    fun sessionPresence(
+        services: SteamServices,
+        db: TetherDatabase,
+        ports: AppSyncPorts,
+        requests: PlayRequests,
+    ): SessionPresence =
+        SteamSessionPresence(
+            services,
+            db,
+            { runnerId ->
+                ports
+                    .units()
+                    .filter { it.runner == runnerId }
+                    .map { it.game.gameId }
+                    .toSet()
+            },
+            requests,
+            CoroutineScope(SupervisorJob() + Dispatchers.IO),
         )
 }

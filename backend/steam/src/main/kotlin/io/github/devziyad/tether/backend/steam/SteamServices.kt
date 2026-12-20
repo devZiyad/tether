@@ -15,6 +15,12 @@ public interface SteamServices {
 
     /** What the signed-in account's licenses say about each app, or null if unknown right now. */
     public suspend fun ownership(): SteamOwnership?
+
+    /**
+     * A fresh presence connection for one play session, or null if nobody is signed in or Steam cannot be reached.
+     * The caller ends it with [SteamPresencePort.disconnect].
+     */
+    public suspend fun presence(): SteamPresencePort?
 }
 
 /** Used while no Steam connection is built in: login fails with [SteamAuthFailure.UNAVAILABLE], nothing syncs. */
@@ -37,4 +43,6 @@ public object UnavailableSteamServices : SteamServices {
     override suspend fun cloud(): SteamCloudPort? = null
 
     override suspend fun ownership(): SteamOwnership? = null
+
+    override suspend fun presence(): SteamPresencePort? = null
 }

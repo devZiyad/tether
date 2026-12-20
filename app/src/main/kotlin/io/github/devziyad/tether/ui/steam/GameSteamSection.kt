@@ -71,6 +71,19 @@ fun GameSteamSection(
                     "never deletes it in Steam Cloud.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            val canReport = steam.access == SteamAccess.OWNED
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(steam.presence && canReport, viewModel::setPresence, enabled = canReport)
+                Text("Show on Steam that I'm playing this game")
+            }
+            Text(
+                when (steam.access) {
+                    SteamAccess.OWNED -> "Off by default. Reported only while a session that Tether started runs."
+                    SteamAccess.BORROWED -> "Not for family-shared games: the effect on the owner is untested."
+                    else -> "Needs a Steam sign-in with an account that owns this game."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
             OutlinedButton(viewModel::loadCloudFiles, enabled = !busy) { Text("Remove files from Steam Cloud…") }
         }
     }

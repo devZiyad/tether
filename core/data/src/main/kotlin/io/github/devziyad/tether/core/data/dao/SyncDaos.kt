@@ -91,6 +91,8 @@ public interface DeviceDao {
     public suspend fun deleteAllExcept(keep: List<String>)
 }
 
+// One DAO for the one Steam account, its games and their sync base: splitting it would only scatter one concern.
+@Suppress("TooManyFunctions")
 @Dao
 public interface SteamDao {
     @Query("SELECT * FROM steam_account LIMIT 1")
@@ -115,6 +117,10 @@ public interface SteamDao {
     /** The games the user chose to sync with Steam Cloud (off by default, SPEC section 2). */
     @Query("SELECT * FROM steam_game WHERE cloudSync = 1 AND appId IS NOT NULL")
     public suspend fun cloudSyncGames(): List<SteamGameEntity>
+
+    /** The games the user chose to report to Steam while playing (off by default, ADR 0007). */
+    @Query("SELECT * FROM steam_game WHERE presence = 1 AND appId IS NOT NULL")
+    public suspend fun presenceGames(): List<SteamGameEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun putGame(game: SteamGameEntity)
