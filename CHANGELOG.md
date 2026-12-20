@@ -7,7 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Phase 2 — Session-aware sync (WebDAV). Becomes `0.3.0` when released.
+## [0.3.0] - 2026-12-20
+
+Phase 2 — Session-aware sync (WebDAV).
 
 ### Added
 
@@ -84,6 +86,7 @@ Phase 0 — Repository & foundations.
   `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
   `docs/adr/0001-architecture.md`.
 
-[Unreleased]: https://github.com/devZiyad/tether/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/devZiyad/tether/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/devZiyad/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/devZiyad/tether/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/devZiyad/tether/releases/tag/v0.1.0

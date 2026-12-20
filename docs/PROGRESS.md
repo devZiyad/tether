@@ -152,12 +152,15 @@ compare-and-set cannot work there.
       (e) opening Peanuts directly: detected within ~4 s and a "Newer save on your server" notification, then the
       session-end sync pulls it. Repeat with a real second device: see the follow-ups.
 
-### Handoff (Phase 2, written before the merge, for a fresh session)
+### Handoff (end of Phase 2, for a fresh session)
 
-**Where things stand.** Branch `phase-2-sync` in both repos (`tether`, `tether-registry`), pushed. Nothing is merged to
-`main` and nothing is tagged for Phase 2. Tags so far: `v0.1.0`, `v0.2.0`. All tasks 2.1–2.15 are done. 2.16
-(acceptance) was run with the S23 Ultra (device A, real Peanuts Native + Hollow Knight) and the emulator (device B, a
-copy of the Hollow Knight save layout); the Odin 3 is a follow-up. Tests (a) to (e) all passed.
+**Where things stand.** Phase 2 is done and released as `v0.3.0`: `phase-2-sync` was merged to `main` (merge commit
+`merge: phase 2 — session-aware sync`) and tagged `v0.3.0` in both repos (`tether`, `tether-registry`); the phase
+branches were deleted. The registry's CI pin (`TETHER_REF`) now points at the tether tag `v0.3.0` instead of a commit
+SHA. Tags: `v0.1.0`, `v0.2.0`, `v0.3.0`. All tasks 2.1–2.16 are done. 2.16 (acceptance) was run with the S23 Ultra
+(device A, real Peanuts Native + Hollow Knight) and the emulator (device B, a copy of the Hollow Knight save layout);
+the Odin 3 is a follow-up. Tests (a) to (e) all passed. **Next: Phase 3 (Steam), branch `phase-3-steam`** from `main`;
+read `docs/SPEC.md` section 5 first and ask before starting, as for every phase.
 
 **What acceptance found and fixed (all committed):** resolving a conflict from the UI crashed with
 `NetworkOnMainThreadException` (sync now always runs on `Dispatchers.IO`); a newer save on the server was only logged,
@@ -166,15 +169,15 @@ mid-session silently dropped the runner (`onResumed`). Passed on the real device
 on B, push, Play on A pulls the older save and the game loads it; (c) offline edits on both give a conflict prompt,
 and both "keep this one" and "keep both" resolve to one head; (d) a network cut mid-push leaves the heads unchanged.
 
-**Still open before the merge (needs the user):**
-1. Merge `phase-2-sync` to `main` (asks first), tag `v0.3.0`, rename CHANGELOG `[Unreleased]` to `0.3.0`, and switch
-   the registry CI pin (`TETHER_REF` in `tether-registry/.github/workflows/validate.yml`, currently a tether commit
-   SHA) to `v0.3.0` in a separate registry commit. Never push `main` or tags without asking.
+**Still open (needs the user):** nothing blocks Phase 3. Open follow-ups are listed below (the main ones: the status
+indicator, a per-game sync switch, the launch template, the Odin 3 repeat, the flaky lint task). Never push `main` or
+tags without asking; each release was approved explicitly.
 
 **How to work here.**
 - Commit only through `./gradlew build && git commit -s ...` (the `&&` matters: a `;` once committed past a failed
   build). Run `./gradlew ktlintFormat` first. Every commit ends with the `Co-Authored-By` line given by the session.
-- `.githooks/pre-push` runs the full build before a push; enable it with `git config core.hooksPath .githooks`.
+- `.githooks/pre-push` runs the full build before a push (so every push, including `main` and tags, takes about a
+  minute). Enable it once per clone with `git config core.hooksPath .githooks` (done in the maintainer's clone).
 - Edit files only with the Edit/Write tools (no python/sed). Instrumented tests wipe Tether's data: on the emulator
   only, unless the user agrees. Emulator: `~/Android/Sdk/emulator/emulator -avd tether-api29 -no-window -gpu
   swiftshader_indirect -memory 2048 -no-snapshot -no-audio`; with a window for UI walkthroughs; always
@@ -185,17 +188,27 @@ and both "keep this one" and "keep both" resolve to one head; (d) a network cut 
   in-memory backend and the in-process JDK WebDAV server (`TwoDeviceAcceptanceTest`).
 - Phone serial `R5CW91Y0P0N` (S23). Real saves: only touch them with the user's approval, after Tether snapshots.
 
-**Known quirks.** `lintAnalyzeDebugAndroidTest` occasionally fails once and passes on a re-run (seen twice; look into
-it). After an app update the session service stays stopped until Tether is opened once (an update-restart receiver
+**Known quirks.** `lintAnalyzeDebugAndroidTest` occasionally fails once and passes on a re-run (seen twice; follow-up
+below). After an app update the session service stays stopped until Tether is opened once (an update-restart receiver
 may not be allowed to start a `specialUse` service; check). The acceptance left test data on the user's server
 (including a Mario Kart 8 upload, because syncing is per runner) and a test edit in the S23's Hollow Knight save; the
-user knows and said the Hollow Knight save is disposable.
+user knows and chose to leave the save as it is. The emulator device was retired in the Sync screen; its old objects
+stay on the server (harmless).
 
 **Deferred on purpose (not Phase 2):** see the follow-ups below and in Phase 1: runner-native sync awareness, folder
 backend (Syncthing), launch template for opening the game directly, status indicator, auto-detecting the runner,
 real "in use" detection, zipped ROMs.
 
 ### Follow-ups (not in Phase 2)
+
+- **Per-game sync on/off switch.** Syncing is per runner today, so one game's save in a shared runner folder cannot be
+  kept off the server (found in acceptance: Mario Kart 8 uploaded because Hollow Knight shares the Peanuts folder).
+  Add a per-game "Sync this game" setting, off by default for games the user has not chosen, and make the sync log
+  and the library badge show it.
+- **Fix or quarantine the flaky `lintAnalyzeDebugAndroidTest`.** The Gradle task occasionally fails once and passes on
+  an immediate re-run with no change (seen twice during Phase 2). Find the cause (daemon or configuration-cache
+  interaction?) or exclude it from `./gradlew build` and run it in CI only, so the pre-push hook and local builds are
+  not blocked by a flake.
 
 - **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
   device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
