@@ -32,6 +32,13 @@ public data class LinkCheck(
 ) {
     /** False while there is an error: the link cannot be saved. */
     public val canSave: Boolean get() = issues.none { it is LinkIssue.Error }
+
+    /**
+     * [neverTouched] for display: names inside the link's [root] folder are shown relative to it (as in
+     * [willSync]); anything outside it keeps its full cloud path, so it can still be told apart.
+     */
+    public fun neverTouchedRelativeTo(root: String): List<String> =
+        neverTouched.map { if (root.isNotEmpty() && it.startsWith(root)) it.removePrefix(root) else it }
 }
 
 public object CloudLinkCheck {

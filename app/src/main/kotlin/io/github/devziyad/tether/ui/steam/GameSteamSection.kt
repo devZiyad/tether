@@ -34,12 +34,15 @@ import io.github.devziyad.tether.backend.steam.LinkIssue
 import io.github.devziyad.tether.backend.steam.SteamAccess
 
 /** The "On Steam" label for how the signed-in account can use a game. Null means nothing to say. */
-fun steamBadge(access: SteamAccess?): String? =
+fun steamBadge(
+    access: SteamAccess?,
+    problem: String? = null,
+): String? =
     when (access) {
         SteamAccess.OWNED -> "On Steam: you own this game"
         SteamAccess.BORROWED -> "On Steam: available through family sharing"
         SteamAccess.NOT_OWNED -> "This game is on Steam, but your account does not have it"
-        null -> null
+        null -> problem?.let { "Could not check whether you own this game: $it" }
     }
 
 /**
@@ -72,7 +75,7 @@ fun GameSteamSection(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Steam Cloud", style = MaterialTheme.typography.titleMedium)
-            steamBadge(steam.access)?.let { Text(it) }
+            steamBadge(steam.access, steam.accessProblem)?.let { Text(it) }
             if (steam.manual) ManualLinkInfo(steam, onEdit = { editing = true }, onUnlink = { unlinking = true })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Switch(steam.enabled, viewModel::setEnabled)
@@ -252,11 +255,12 @@ private fun LinkPreviewBlock(
     onDone: () -> Unit,
 ) {
     val check = shown.check
-    steamBadge(shown.access)?.let { Text(it) }
-    Text("Will sync:", style = MaterialTheme.typography.titleSmall)
+    steamBadge(shown.access, shown.accessProblem)?.let { Text(it) }
+    Text("Will sync (inside ${shown.root}):", style = MaterialTheme.typography.titleSmall)
     Text(if (check.willSync.isEmpty()) "nothing" else check.willSync.joinToString("\n"))
     Text("Never touched:", style = MaterialTheme.typography.titleSmall)
-    Text(if (check.neverTouched.isEmpty()) "nothing else" else check.neverTouched.joinToString("\n"))
+    val untouched = check.neverTouchedRelativeTo(shown.root)
+    Text(if (untouched.isEmpty()) "nothing else" else untouched.joinToString("\n"))
     check.issues.forEach {
         val error = it is LinkIssue.Error
         Text(

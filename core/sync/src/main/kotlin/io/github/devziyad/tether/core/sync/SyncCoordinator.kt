@@ -50,6 +50,9 @@ public class JournalEntry(
 /** Where the coordinator finds what it needs. The app implements these over Room, the registry and the Keystore. */
 @Suppress("TooManyFunctions") // one cohesive port; the remote-agnostic entry points have defaults
 public interface SyncPorts {
+    /** What this remote is called in messages ("your server", "Steam Cloud"), so a result says where it happened. */
+    public val remoteName: String get() = DEFAULT_REMOTE_NAME
+
     /** The backend, or null if no server is set up. Remotes that are not a [Backend] (Steam Cloud) leave this null. */
     public suspend fun backend(): Backend? = null
 
@@ -94,10 +97,13 @@ public interface SyncPorts {
     )
 }
 
-/** A conflict waiting for the user (SPEC section 2). */
+private const val DEFAULT_REMOTE_NAME = "your server"
+
+/** A conflict waiting for the user (SPEC section 2). [remote] is the name of the remote it is with. */
 public class PendingConflict(
     public val unit: SyncUnit,
     public val conflict: Decision.Conflict,
+    public val remote: String = DEFAULT_REMOTE_NAME,
 )
 
 public sealed interface UnitResult {
@@ -106,6 +112,8 @@ public sealed interface UnitResult {
     public data class Done(
         override val unit: SyncUnit,
         val outcome: SyncOutcome,
+        /** The remote this happened with, in words for the user. */
+        val remote: String = DEFAULT_REMOTE_NAME,
     ) : UnitResult
 
     public data class Skipped(
@@ -223,7 +231,7 @@ public class SyncCoordinator(
             val result =
                 engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner, trigger.pushReason))
             record(unit, result, trigger)
-            UnitResult.Done(unit, result.outcome)
+            UnitResult.Done(unit, result.outcome, ports.remoteName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -243,7 +251,7 @@ public class SyncCoordinator(
         val moved = outcome !is SyncOutcome.NeedsResolution && outcome !is SyncOutcome.Waiting
         if (moved) ports.saveBase(unit.game, result.base, clock(), detail)
         if (outcome is SyncOutcome.NeedsResolution) {
-            _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict)) }
+            _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict, ports.remoteName)) }
         } else {
             _conflicts.update { it - unit.game }
         }
@@ -359,7 +367,7 @@ public class SyncCoordinator(
                 val result =
                     engine.resolve(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner), resolution)
                 record(unit, result, SyncTrigger.MANUAL)
-                UnitResult.Done(unit, result.outcome)
+                UnitResult.Done(unit, result.outcome, ports.remoteName)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {

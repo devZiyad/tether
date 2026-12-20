@@ -32,6 +32,16 @@ class CloudLinkCheckTest {
     }
 
     @Test
+    fun neverTouchedFilesAreShownRelativeToTheFolderWhenTheyShareIt() {
+        val elsewhere = "%ExampleRoot%Other Studio/"
+        val cloud = CloudListing(2, listOf(file("user1.dat"), file("shared.dat"), file("x.dat", elsewhere)))
+        val check = CloudLinkCheck.check(root, listOf("user?.dat"), cloud)
+        assertEquals(listOf("shared.dat", elsewhere + "x.dat"), check.neverTouchedRelativeTo(root))
+        // The check's own list keeps full cloud paths, which are what the sync decides on.
+        assertEquals(listOf(root + "shared.dat", elsewhere + "x.dat"), check.neverTouched)
+    }
+
+    @Test
     fun aBroadPatternIsWarnedAboutWhenItTakesEveryFile() {
         val check = CloudLinkCheck.check(root, listOf("**"), listing)
         assertEquals(3, check.willSync.size)

@@ -148,6 +148,9 @@ public interface SteamDao {
     @Query("SELECT * FROM steam_sync_state WHERE gameId = :gameId")
     public suspend fun syncState(gameId: String): SteamSyncStateEntity?
 
+    @Query("SELECT * FROM steam_sync_state WHERE gameId = :gameId")
+    public fun observeSyncState(gameId: String): Flow<SteamSyncStateEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun putSyncState(state: SteamSyncStateEntity)
 }

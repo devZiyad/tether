@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.devziyad.tether.core.data.TetherDatabase
+import io.github.devziyad.tether.core.data.entity.SteamSyncStateEntity
 import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 import io.github.devziyad.tether.core.sync.PendingConflict
 import io.github.devziyad.tether.core.sync.Resolution
-import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
@@ -39,11 +39,19 @@ class GameSyncViewModel
     ) : ViewModel() {
         private val gameId: String = checkNotNull(savedState["gameId"])
 
+        /** What the last sync with the server did for this game, or null if it never ran. */
         val status: StateFlow<SyncStateEntity?> =
             db
                 .syncStateDao()
                 .observeAll()
                 .map { all -> all.filter { it.gameId == gameId }.maxByOrNull { it.lastSyncAt ?: 0 } }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+
+        /** What the last sync with Steam Cloud did for this game, or null if it never ran. */
+        val steamStatus: StateFlow<SteamSyncStateEntity?> =
+            db
+                .steamDao()
+                .observeSyncState(gameId)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
         val conflict: StateFlow<PendingConflict?> =
@@ -103,18 +111,8 @@ class GameSyncViewModel
                 when (it) {
                     is UnitResult.Failed -> "Could not sync: ${it.message}"
                     is UnitResult.Skipped -> it.reason.replaceFirstChar { c -> c.uppercase() } + "."
-                    is UnitResult.Done -> outcomeText(it.outcome)
+                    is UnitResult.Done -> SyncText.outcome(it.outcome, it.remote)
                 }
-            }
-
-        private fun outcomeText(outcome: SyncOutcome): String =
-            when (outcome) {
-                SyncOutcome.UpToDate -> "Already in sync."
-                is SyncOutcome.Pushed -> "Saved to your server."
-                is SyncOutcome.Pulled -> "Got the newer save from your server."
-                is SyncOutcome.NeedsResolution -> "The saves differ: choose which to keep."
-                is SyncOutcome.Waiting -> "Another device is still uploading; try again soon."
-                is SyncOutcome.Merged -> "Conflict resolved."
             }
 
         private companion object {

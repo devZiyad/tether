@@ -92,6 +92,8 @@ class SteamSyncPorts(
         patterns: List<String>,
     ): LinkCheck? = services.cloud()?.list(appId)?.let { CloudLinkCheck.check(root, patterns, it) }
 
+    override val remoteName: String = "Steam Cloud"
+
     /** Null (nothing syncs, no error) while nobody is signed in to Steam. */
     override suspend fun runner(): SyncRunner? = engine(enabledOnly = true)
 

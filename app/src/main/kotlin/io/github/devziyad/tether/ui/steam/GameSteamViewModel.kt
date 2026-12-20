@@ -45,6 +45,8 @@ data class GameSteamUi(
     /** The manual link's cloud folder and file patterns (one per line), as saved. */
     val root: String? = null,
     val files: String? = null,
+    /** Why the ownership read failed, if it did (shown instead of a silent empty badge). */
+    val accessProblem: String? = null,
 )
 
 /** The result of looking at Steam with the entered link: what it would sync and what it would never touch. */
@@ -54,6 +56,7 @@ data class LinkPreview(
     val patterns: List<String>,
     val check: LinkCheck,
     val access: SteamAccess?,
+    val accessProblem: String? = null,
 )
 
 @HiltViewModel
@@ -70,6 +73,7 @@ class GameSteamViewModel
         private val profile = MutableStateFlow<SteamCloud?>(null)
         private val isManual = MutableStateFlow(false)
         private val access = MutableStateFlow<SteamAccess?>(null)
+        private val accessProblem = MutableStateFlow<String?>(null)
         private val _message = MutableStateFlow<String?>(null)
         private val _cloudFiles = MutableStateFlow<List<String>?>(null)
         private val _busy = MutableStateFlow(false)
@@ -81,10 +85,18 @@ class GameSteamViewModel
                 isManual,
                 db.steamDao().observeGames().map { list -> list.firstOrNull { it.gameId == gameId } },
                 access,
-            ) { cloud, manual, saved, access ->
+                accessProblem,
+            ) { cloud, manual, saved, access, problem ->
                 when {
                     cloud != null ->
-                        GameSteamUi(cloud.appId, saved?.cloudSync == true, saved?.presence == true, access, false)
+                        GameSteamUi(
+                            cloud.appId,
+                            saved?.cloudSync == true,
+                            saved?.presence == true,
+                            access,
+                            false,
+                            accessProblem = problem,
+                        )
                     manual ->
                         GameSteamUi(
                             appId = saved?.appId?.takeIf { saved.cloudRoot != null },
@@ -94,6 +106,7 @@ class GameSteamViewModel
                             manual = true,
                             root = saved?.cloudRoot,
                             files = saved?.cloudFiles,
+                            accessProblem = problem,
                         )
                     else -> null
                 }
@@ -128,15 +141,19 @@ class GameSteamViewModel
             }
         }
 
+        /**
+         * How the signed-in account can use the game, or null. A failed read is not hidden: its reason is kept in
+         * [accessProblem] and shown where the badge would be. Not signed in is not a failure and says nothing.
+         */
+        @Suppress("TooGenericExceptionCaught") // any failure means "unknown", and the reason is shown
         private suspend fun accessTo(appId: Long): SteamAccess? =
             try {
-                services.ownership()?.accessTo(appId)
+                services.ownership()?.accessTo(appId).also { accessProblem.value = null }
             } catch (e: CancellationException) {
                 throw e
-            } catch (
-                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
-            ) {
-                null // the badge is a convenience: unknown is shown as nothing
+            } catch (e: Exception) {
+                accessProblem.value = e.message ?: e.javaClass.simpleName
+                null
             }
 
         fun dismissMessage() {
@@ -172,7 +189,8 @@ class GameSteamViewModel
                     if (check == null) {
                         _message.value = "Sign in to Steam first (Sync, then Steam account)."
                     } else {
-                        _preview.value = LinkPreview(appId, root, patterns, check, accessTo(appId))
+                        val owned = accessTo(appId)
+                        _preview.value = LinkPreview(appId, root, patterns, check, owned, accessProblem.value)
                     }
                 } catch (e: IOException) {
                     _message.value = e.message ?: "Steam Cloud could not be reached."
