@@ -19,9 +19,9 @@ import java.util.Date
  * What is proven: listing the cloud (the read-only session of ADR 0007: names, one-string path prefixes, SHA-1s,
  * platform flags, change number). What is not, and so how it behaves:
  *
- * - **download** is written from the message layout, but the body's encoding is unverified. The bytes are accepted
- *   only if their SHA-1 equals the one Steam listed; anything else (compressed, encrypted, a wrong guess) fails with
- *   a clear message instead of ever reaching a save folder.
+ * - **download**: a file arrives as is or, when larger, as a one-entry zip ([CloudBody], observed on a real account).
+ *   The bytes are accepted only if their SHA-1 equals the one Steam listed; anything else fails with a clear message
+ *   instead of ever reaching a save folder.
  * - **apply** (upload) is refused. It needs the platform flags of new files (V3) and the auth client id (V4) proven
  *   against Steam first, and Tether does not write to someone's Steam Cloud on a guess.
  * - **hasPendingRemoteOperations** answers "no": the call that would tell is not part of the verified set. It is only
@@ -74,13 +74,11 @@ internal class JavaSteamCloud(
                 )
                 body
             }
-        if (sha1Hex(bytes) != file.sha1) {
-            throw SteamUnavailableException(
-                "Steam sent ${file.path} in a form Tether cannot read yet (its checksum does not match); " +
+        return CloudBody.decode(bytes, file.sha1, file.size)
+            ?: throw SteamUnavailableException(
+                "Steam sent ${file.path} in a form Tether cannot read (its checksum does not match); " +
                     "nothing was saved",
             )
-        }
-        return bytes
     }
 
     override suspend fun hasPendingRemoteOperations(appId: Long): Boolean = false
@@ -274,9 +272,6 @@ internal class JavaSteamCloud(
                 connection.disconnect()
             }
         }
-
-    private fun sha1Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val MILLIS_PER_SECOND = 1000L
