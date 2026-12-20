@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.backend.steam
+
+import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
+import `in`.dragonbra.javasteam.steam.handlers.steamcloud.SteamCloud
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
+import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
+import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
+import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
+import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
+import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import java.io.Closeable
+import java.util.concurrent.CompletableFuture
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** The `loginID` Tether logs on with, so it never collides with another JavaSteam session behind the same router. */
+internal const val TETHER_LOGIN_ID: Int = 0x54455448 // "TETH"
+
+internal const val CONNECT_TIMEOUT_MS: Long = 20_000L
+internal const val LOGON_TIMEOUT_MS: Long = 30_000L
+private const val PUMP_WAIT_MS: Long = 250L
+
+/** Waits for a Java future without blocking a thread. */
+internal suspend fun <T> CompletableFuture<T>.awaitFuture(): T =
+    suspendCancellableCoroutine { cont ->
+        whenComplete { value, error ->
+            when {
+                error != null -> cont.resumeWithException(error.cause ?: error)
+                else -> cont.resume(value)
+            }
+        }
+        cont.invokeOnCancellation { cancel(false) }
+    }
+
+/**
+ * One connection to Steam for one piece of work: connect, log on, work, log off (ADR 0007, decision 5). It owns the
+ * `SteamClient`, runs its callback pump on a background coroutine, and is always closed by the caller.
+ *
+ * The adapter is written from JavaSteam's API and the read-only session of ADR 0007. The parts that session did not
+ * exercise (marked "unverified" where they are used) are not proven against Steam.
+ */
+internal class SteamLink : Closeable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val client = SteamClient()
+    val manager = CallbackManager(client)
+    val user: SteamUser = checkNotNull(client.getHandler(SteamUser::class.java))
+    val apps: SteamApps = checkNotNull(client.getHandler(SteamApps::class.java))
+    val cloud: SteamCloud = checkNotNull(client.getHandler(SteamCloud::class.java))
+    private var pump: Job? = null
+
+    /** Becomes true while Steam is disconnected; the QR login uses it to reconnect (Steam drops idle sessions). */
+    @Volatile var dropped: Boolean = false
+        private set
+
+    private val subscriptions = mutableListOf<Closeable>()
+
+    /** Connects and starts the callback pump. Throws [SteamUnavailableException] if Steam cannot be reached. */
+    suspend fun connect() {
+        val connected = CompletableDeferred<Unit>()
+        subscriptions += manager.subscribe(ConnectedCallback::class.java) { connected.complete(Unit) }
+        subscriptions +=
+            manager.subscribe(DisconnectedCallback::class.java) {
+                dropped = true
+                connected.completeExceptionally(SteamUnavailableException("Could not connect to Steam"))
+            }
+        startPump()
+        dropped = false
+        client.connect()
+        awaitOrUnavailable(CONNECT_TIMEOUT_MS, "Steam did not answer in time") { connected.await() }
+    }
+
+    /** Connects again after Steam dropped the connection, on the same client. */
+    suspend fun reconnect() {
+        val connected = CompletableDeferred<Unit>()
+        val sub = manager.subscribe(ConnectedCallback::class.java) { connected.complete(Unit) }
+        try {
+            dropped = false
+            client.connect()
+            awaitOrUnavailable(CONNECT_TIMEOUT_MS, "Steam did not answer in time") { connected.await() }
+        } finally {
+            sub.close()
+        }
+    }
+
+    /** Logs on with a refresh token. Maps Steam's refusals to the exceptions the sync layer understands. */
+    suspend fun logOn(session: SteamSession) {
+        val result = CompletableDeferred<LoggedOnCallback>()
+        val sub = manager.subscribe(LoggedOnCallback::class.java) { result.complete(it) }
+        try {
+            user.logOn(
+                LogOnDetails(
+                    username = session.accountName,
+                    accessToken = session.refreshToken,
+                    loginID = TETHER_LOGIN_ID,
+                    shouldRememberPassword = false,
+                ),
+            )
+            val answer = awaitOrUnavailable(LOGON_TIMEOUT_MS, "Steam did not answer the logon") { result.await() }
+            throwUnlessOk(answer.result)
+        } finally {
+            sub.close()
+        }
+    }
+
+    private suspend fun <T> awaitOrUnavailable(
+        timeoutMs: Long,
+        message: String,
+        block: suspend () -> T,
+    ): T =
+        try {
+            withTimeout(timeoutMs) { block() }
+        } catch (e: TimeoutCancellationException) {
+            throw SteamUnavailableException(message, e)
+        }
+
+    private fun startPump() {
+        if (pump != null) return
+        pump =
+            scope.launch {
+                while (isActive) manager.runWaitCallbacks(PUMP_WAIT_MS)
+            }
+    }
+
+    /** Subscribes to a callback for as long as this link lives. */
+    inline fun <reified T : `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackMsg> listen(
+        crossinline action: (T) -> Unit,
+    ) {
+        track(manager.subscribe(T::class.java) { action(it) })
+    }
+
+    fun track(subscription: Closeable) {
+        subscriptions += subscription
+    }
+
+    /** Logs off if logged on and always disconnects and stops the pump. Safe to call twice. */
+    override fun close() {
+        try {
+            if (client.isConnected) user.logOff()
+        } finally {
+            subscriptions.forEach { closeQuietly(it) }
+            subscriptions.clear()
+            client.disconnect()
+            scope.cancel()
+        }
+    }
+
+    // Closing is cleanup: a failure to unsubscribe must not hide the real outcome of the work.
+    @Suppress("SwallowedException")
+    private fun closeQuietly(subscription: Closeable) {
+        try {
+            subscription.close()
+        } catch (e: java.io.IOException) {
+            return
+        }
+    }
+
+    private fun throwUnlessOk(result: EResult) {
+        refusal(result)?.let { throw it }
+    }
+
+    private fun refusal(result: EResult): SteamUnavailableException? =
+        when (result) {
+            EResult.OK -> null
+            EResult.RateLimitExceeded, EResult.AccountLoginDeniedThrottle ->
+                SteamThrottledException("Steam asked Tether to slow down ($result)")
+            EResult.LoggedInElsewhere -> SteamSessionTakenException("The account is logged on elsewhere")
+            else -> SteamUnavailableException("Steam refused the logon ($result)")
+        }
+}

@@ -8,8 +8,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.github.devziyad.tether.backend.steam.JavaSteamServices
 import io.github.devziyad.tether.backend.steam.SteamServices
-import io.github.devziyad.tether.backend.steam.UnavailableSteamServices
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.repo.SnapshotService
 import io.github.devziyad.tether.core.session.SessionListener
@@ -99,10 +99,13 @@ object SyncModule {
         db: TetherDatabase,
     ) = SteamVault(context, SecretCipher { KeystoreKey.get() }, db.steamDao())
 
-    /** The JavaSteam connection is not built in yet (task 3.5): login fails cleanly and nothing syncs with Steam. */
+    /**
+     * The JavaSteam adapter. It connects to Steam only when the user signs in on the Steam screen, or when a game the
+     * user switched on for Steam syncs or reports presence; with nobody signed in every call returns null.
+     */
     @Provides
     @Singleton
-    fun steamServices(): SteamServices = UnavailableSteamServices
+    fun steamServices(vault: SteamVault): SteamServices = JavaSteamServices(vault)
 
     @Provides
     @Singleton

@@ -2,10 +2,12 @@
 
 # Steam: Steam Cloud sync and presence
 
-> **Status (Phase 3, not released):** everything below is built and tested against fakes. The connection to Steam
-> itself (the JavaSteam adapter) and the tests against a real account are still open, so a build today shows the
-> screens but cannot sign in. Anything marked **unverified** has not been tried against Steam. Design and evidence:
-> [ADR 0007](adr/0007-steam-client-and-cloud.md).
+> **Status (Phase 3, not released):** the sync, ownership, login and presence logic is built and tested against
+> fakes, and the JavaSteam adapter is written and bound, but **it has not been run against Steam** beyond the
+> read-only trial of [ADR 0007](adr/0007-steam-client-and-cloud.md). Anything marked **unverified** has not been tried.
+> Two things are deliberately switched off until they are checked with a real account: **uploading** to Steam Cloud
+> and **cancelling the token** on sign-out. Pulling saves from Steam Cloud works only if the downloaded file's
+> checksum matches Steam's; otherwise nothing is saved.
 
 ## What it does
 
@@ -30,7 +32,7 @@ app shows this text and asks you to accept it before the first sign-in.
 How the design limits the risk: you sign in rarely and only when you ask; there is no polling and no permanent
 connection (connect, work, log off); Tether backs off at once when Steam throttles it and never loops; it says
 honestly what it is (it never claims to be Windows, Linux, a Steam Deck or the Steam client); the password is never
-stored; sign-out revokes the token.
+stored; sign-out deletes the token here (cancelling it on Steam's side is not built in yet, see below).
 
 ## Signing in
 
@@ -41,8 +43,8 @@ stored; sign-out revokes the token.
 3. Or **account name and password**: Steam may ask for a Steam Guard code (email or mobile app). The password is sent
    to Steam and not kept.
 4. Tether stores only a sign-in token, the account name and Steam's session ids, encrypted with a key in the Android
-   Keystore. **Sign out** forgets them and asks Steam to revoke the token. If Steam cannot be reached the token is
-   still forgotten here, and you are told to remove the device in Steam's account security page.
+   Keystore. **Sign out** deletes them here. It **cannot yet cancel the token on Steam's side** (JavaSteam has no
+   call for it, V7), so the screen tells you to remove the device in Steam's account security settings.
 
 ## Steam Cloud sync, per game
 
@@ -85,10 +87,11 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 
 | Item | State |
 | --- | --- |
-| Sign-in through JavaSteam (QR, password, Guard) | adapter not written; the read-only trial worked (ADR 0007) |
-| Downloading and uploading cloud files | download decoding and upload (needs the auth client id) untested |
-| Token revocation on sign-out | JavaSteam has no call for it; needs a raw Steam message (V7) |
-| Presence on a family-shared game | untested, so disabled (V9) |
+| Sign-in through JavaSteam | QR was exercised by the read-only trial; the adapter code itself has not run. Password and Steam Guard: untested |
+| Downloading cloud files | written, accepted only if the checksum matches; encoding untested |
+| Uploading cloud files | **switched off** until the platform flags (V3) and the auth client id (V4) are checked |
+| Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7) |
+| Presence | written, never sent to Steam; on a family-shared game, untested and disabled (V9) |
 | Release build size and R8 | to do before the first release that ships Steam |
 
 ## For developers

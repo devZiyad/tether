@@ -87,6 +87,9 @@ first gets JUnit 5 tests.
 | **JUnit 4** (`junit:junit`, transitive of AndroidX Test) | **EPL-1.0** | Required by AndroidX Test's runner. Approved by the maintainer for instrumented tests only; all JVM unit tests use JUnit 5 |
 | `kotlinx-coroutines-test` | Apache-2.0 | Coroutine test helpers |
 
+(JavaSteam and protobuf-java above are `implementation` dependencies of `:backend:steam` again since the adapter in
+task 3.5; the app gets them through that module.)
+
 ## Not yet added (later phases, per SPEC)
 
 Chicory and rcheevos: each gets a row here when added.

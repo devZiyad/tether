@@ -58,8 +58,9 @@ internal const val DISCLOSURE =
         "community, trade or market restrictions, and in the worst case Valve restricting the account. Games are not " +
         "run, so VAC is not involved. Use an account you can afford to risk, and read Steam's Subscriber Agreement. " +
         "Tether never stores your password: it keeps only a sign-in token on this device, encrypted with a key in " +
-        "the Android Keystore, and Sign out revokes that token on Steam. Everything is off until you switch it on " +
-        "for a game."
+        "the Android Keystore. Sign out deletes it here but cannot yet tell Steam to cancel it, so to be sure, " +
+        "remove this device in Steam's account security settings afterwards. Everything is off until you switch it " +
+        "on for a game."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,9 +100,10 @@ fun SteamScreen(
             title = { Text("Sign out of Steam?") },
             text = {
                 Text(
-                    "Tether forgets the sign-in and asks Steam to revoke it, so this device disappears from the " +
-                        "account's device list. Games stop syncing with Steam Cloud until you sign in again. " +
-                        "Nothing is deleted from Steam Cloud or from this device.",
+                    "Tether deletes the sign-in from this device. It cannot yet tell Steam to cancel it, so remove " +
+                        "this device in Steam's account security settings if you want it gone there too. Games stop " +
+                        "syncing with Steam Cloud until you sign in again. Nothing is deleted from Steam Cloud or " +
+                        "from this device.",
                 )
             },
             confirmButton = {
@@ -150,7 +152,7 @@ private fun SignedOut(
     if (state is LoginState.SignedOut && state.revokeFailed) {
         Card(Modifier.fillMaxWidth()) {
             Text(
-                "Signed out here, but Steam could not be reached to revoke the sign-in. Remove this device in " +
+                "Signed out here, but the sign-in was not cancelled on Steam's side. Remove this device in " +
                     "Steam's account security settings to be sure.",
                 Modifier.padding(16.dp),
             )

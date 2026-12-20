@@ -70,6 +70,7 @@ class SteamSessionPresence(
 ) : SessionPresence {
     private val running = ConcurrentHashMap<String, Job>()
     private val controllers = ConcurrentHashMap<String, PresenceController>()
+    private val watchers = ConcurrentHashMap<String, Job>()
 
     // Runs off the session queue: Steam can be slow, and the session listener must not wait for it.
     override suspend fun started(runnerId: String) {
@@ -82,6 +83,7 @@ class SteamSessionPresence(
 
     override suspend fun ended(runnerId: String) {
         running.remove(runnerId)?.join()
+        watchers.remove(runnerId)?.cancel()
         val controller = controllers.remove(runnerId) ?: return
         runCatchingPresence { controller.end() }
     }
@@ -98,6 +100,8 @@ class SteamSessionPresence(
         if (appId != null && port != null) {
             val controller = PresenceController(port) { services.ownership() }
             controllers[runnerId] = controller
+            // Steam can say "playing elsewhere" mid-session: the controller then goes quiet (see PresenceController).
+            watchers[runnerId] = scope.launch { port.blockedChanges.collect(controller::onBlockedChanged) }
             controller.begin(appId)
         }
     }

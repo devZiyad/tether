@@ -7,8 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Phase 3 — Steam Cloud, presence, playtime (in progress; not released). Built and tested against fakes; the connection
-to Steam is not built in yet, so sign-in reports Steam as unavailable. See [`docs/steam.md`](docs/steam.md).
+Phase 3 — Steam Cloud, presence, playtime (in progress; not released). Built and tested against fakes. The JavaSteam
+adapter is written and bound but has not been run against Steam beyond a read-only trial; uploading to Steam Cloud
+and cancelling the token on sign-out are switched off until they are checked with a real account. See
+[`docs/steam.md`](docs/steam.md).
 
 ### Added
 

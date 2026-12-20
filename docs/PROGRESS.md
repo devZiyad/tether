@@ -298,7 +298,19 @@ natively); presence is visible to a friend account during a session.
       Decisions worth knowing: an empty side never overwrites a non-empty one (an emptied cloud is refilled from the
       phone, an emptied folder is refilled from Steam); "keep both" keeps the local copy as a pinned local snapshot
       because Steam has no place for it. Not wired into the app yet (3.8)
-- [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. The read-only session on the alt account is
+- [~] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Written and compiled, not run against
+      Steam** (`JavaSteamServices`, `JavaSteamAuth`, `JavaSteamCloud`, `JavaSteamLibrary`, `JavaSteamPresence`, over
+      `SteamLink`, which connects, logs on, works and logs off; JavaSteam 1.8.0 and protobuf-java are `implementation`
+      of `:backend:steam`; bound in `SyncModule.steamServices()`). What each part rests on: **QR login** (reconnects
+      and polls the same session when Steam drops the connection), **cloud listing**, **license list** and **package to
+      apps** follow what the read-only session exercised. **Unverified, so written defensively:** the password and
+      Steam Guard path; extracting the SteamID64 from the refresh token's `sub` claim; **download**, which accepts the
+      bytes only if their SHA-1 equals the one Steam listed (so an unknown encoding fails loudly instead of ever
+      reaching a save folder); **presence** (games-played message, playing-session-state callback). **Deliberately
+      not enabled:** **upload** (`apply` refuses, waiting for V3 and V4: a write to someone's Steam Cloud on a guess
+      is not acceptable), **revoke** on sign-out (JavaSteam has no call, V7: the sign-out screen says to remove the
+      device in Steam), and reading `quota`/`maxnumfiles` into `CloudLimits` (the app passes none yet). Only
+      `steamIdOf` has a unit test; everything else needs the real session of 3.11. The read-only session on the alt account is
       done (2026-12-20): V1, V2 and V8 are resolved and V3 and V6 partly (ADR 0007, "Results of the read-only
       session"). **Still open: V4** (does an upload need the auth session's `clientID`) and the V3 write test, both of
       which need a write on the alt account and the maintainer's approval. Done against the fake: a push beyond the
@@ -353,12 +365,12 @@ natively); presence is visible to a friend account during a session.
       Play button for that game, or the runner hosts exactly one presence-enabled game". I read it as: if the Play
       button named a game, that game alone decides (so Play on game A with presence off reports nothing, even if
       game B on the same runner has presence on); the one-enabled-game rule applies only when the runner was opened
-      some other way. Tested both ways. The real `SteamPresencePort` (JavaSteam `notifyGamesPlayed`, blocked-state
-      callback) does not exist yet; V9 is still untested
-- [~] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. `docs/steam.md`, the README status and the CHANGELOG
-      "Unreleased" entry are written (everything not proven against Steam is marked unverified). The CHANGELOG entry
-      is final only at the phase end (the adapter and 3.11 may add to it); the handoff is written (end of the
-      Phase 3 section)
+      some other way. Tested both ways. The real `SteamPresencePort` is `JavaSteamPresence` (3.5), written but never
+      sent to Steam; V9 is still untested. `SteamSessionPresence` also watches the port's blocked-state changes so a
+      block that appears mid-session silences the controller
+- [x] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. All four are written and say what the adapter does and
+      does not do; everything not proven against Steam is marked unverified. The CHANGELOG "Unreleased" entry is
+      re-read once more when 3.11 is done, as for every phase
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
@@ -396,16 +408,14 @@ removal), 3.9 (presence), and 3.10 apart from the final CHANGELOG pass. The new 
 presence logic pass on the emulator, but **nobody has looked at the new screens on a display yet**.
 
 **What is left, and why it stops here.**
-1. **The JavaSteam adapter (3.5)**: an implementation of `SteamServices` (`auth`, `cloud()`, `ownership()`,
-   `presence()`). It cannot be checked without a real Steam session, so none of it is written. Write only what the
-   read-only trial proved (QR login with reconnect while polling the same session, the cloud change list, licenses and
-   package to app mapping, `quota`/`maxnumfiles` into `CloudLimits`). Download decoding, upload (needs the auth
-   `clientId`, which `SteamSession` already carries) and token revocation have no evidence yet. The spike code is in
-   git history (`956cc98`, removed in `d2a6342`). Bind it in `SyncModule.steamServices()` in place of
-   `UnavailableSteamServices`.
-2. **R8 before the first release that ships Steam** (the item above), which only means something once JavaSteam is in.
+1. **Prove the JavaSteam adapter (3.5) against Steam.** It is written, compiled and bound (see 3.5), but nothing in
+   it has run against Steam in this session's code, and three things are deliberately off: **upload** (`apply`
+   refuses until V3/V4 are checked), **revoke** (V7) and reading the **quota** into `CloudLimits`. The first real
+   run is the maintainer's QR login in the app (the Steam screen) on the alt account, then 3.11.
+2. **R8 before the first release that ships Steam** (the item above). JavaSteam is now in, so this can be done;
+   the debug APK is 72.5 MB with it.
 3. **3.11 acceptance and V3 to V9**: manual, alt account, every write on the alt needs the maintainer's approval.
-4. The final CHANGELOG pass at the phase end.
+4. A last CHANGELOG pass when 3.11 is done (the entry exists and reflects the adapter as it stands).
 
 **Decisions made without the maintainer that deserve a look.** (a) Presence attribution: a Play press naming a game
 decides alone, even over a runner's single enabled game (see 3.9). (b) `RegionRestrictionExpired` does not take a
