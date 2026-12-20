@@ -447,13 +447,36 @@ days and audience `client, web, renew, derive`. **Likely cause, fixed in code, n
 for a persistent one (`JavaSteamAuth.newDetails`, with a test). To verify: sign in again, then log on again 25 minutes
 later. Stage 2 stays blocked until a saved sign-in has survived that wait.
 
+**Stage 2 and 3 results (alt, 2026-12-21, real phone and PC).** All passed.
+- *Download:* a small file (`shared.dat`, 88 bytes) arrives as is; a larger one (`user1.dat`, 64,454 bytes) arrives as a
+  one-entry zip (46,148 bytes on the wire; the response's `fileSize` is the zip, `rawFileSize` the file). Steam decides
+  per file, so nothing per game is needed in the registry. `CloudBody` unzips (capped at the listed size) and the listed
+  SHA-1 must still match.
+- *Check (read-only):* three files, all platform flags -1, change number 2; all downloaded and SHA-verified; snapshot
+  kept in History; format check passed (same size and first bytes as the PC file).
+- *Upload (V3, V4):* one batch, one file, accepted; change number 2 to 3; only `user1.dat` changed, flags stayed -1;
+  `clientId` from the auth session and the build id from Steam's app info (never guessed) were enough. The PC client then
+  launched with no cloud conflict and loaded the uploaded save.
+- *Stage 3 (PC to Android):* after playing on the PC, the real sync path (Steam Cloud switch on, Sync now) asked which
+  copy to keep on the first run (no common starting point yet), pulled the PC's version into the bridge folder after
+  snapshotting the local file, touched only `user1.dat`, and the port loaded it.
+- *Session lapse (open):* with `persistentSession` a saved sign-in survived 29 minutes, then was refused after 2 h 18 min
+  and once after 288 s following an app reinstall. Logons now also set `shouldRememberPassword` (as the real client
+  does); through 28+ minutes and a Wi-Fi drop they were accepted. Still to verify over hours. **If it still lapses,
+  renewing the token (audience `renew`) is the next step: this would annoy users.**
+- The temporary upload gate and the debug trial card are deleted. `JavaSteamCloud.apply` uploads every file of a batch;
+  removals are refused (never tried against Steam).
+- Display gaps found: the Sync card's status line reads only the WebDAV record ("Not synced yet on this device" after a
+  Steam sync) and the conflict prompt uses WebDAV wording ("your server"). Add a Steam status line and neutral wording.
+
 ### Phase 3 open verification items (ADR 0007 section 4)
 
 V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
-and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after the read-only session
-(2026-12-20): V1, V2, V8 resolved; V3 and V6 partly; open: V4, the V3 write test, V5, V7, V9.**
+and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 partly (session lapse under test); open: V5, V7, V9, and removing
+files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)
 

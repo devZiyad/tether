@@ -5,8 +5,9 @@
 > **Status (Phase 3, not released):** the sync, ownership, login and presence logic is built and tested against
 > fakes, and the JavaSteam adapter is written and bound, but **it has not been run against Steam** beyond the
 > read-only trial of [ADR 0007](adr/0007-steam-client-and-cloud.md). Anything marked **unverified** has not been tried.
-> Two things are deliberately switched off until they are checked with a real account: **uploading** to Steam Cloud
-> and **cancelling the token** on sign-out. Pulling saves from Steam Cloud works only if the downloaded file's
+> Pulling and uploading saves was then checked with one account on a phone and a PC (Hollow Knight, family sharing).
+> Two things are deliberately switched off until they are checked: **removing files from Steam Cloud** and
+> **cancelling the token** on sign-out. A downloaded file (Steam sends larger ones zipped) is saved only if its
 > checksum matches Steam's; otherwise nothing is saved.
 
 ## What it does
@@ -108,8 +109,9 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Item | State |
 | --- | --- |
 | Sign-in through JavaSteam | QR was exercised by the read-only trial; the adapter code itself has not run. Password and Steam Guard: untested |
-| Downloading cloud files | written, accepted only if the checksum matches; encoding untested |
-| Uploading cloud files | **switched off** until the platform flags (V3) and the auth client id (V4) are checked |
+| Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
+| Uploading cloud files | **verified** (V3, V4): new files keep the platform flags of the file they replace |
+| Removing cloud files | **switched off**: never tried against Steam |
 | Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7) |
 | Presence | written, never sent to Steam; on a family-shared game, untested and disabled (V9) |
 | Release build size and R8 | to do before the first release that ships Steam |

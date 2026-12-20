@@ -22,10 +22,10 @@ import java.util.Date
  * - **download**: a file arrives as is or, when larger, as a one-entry zip ([CloudBody], observed on a real account).
  *   The bytes are accepted only if their SHA-1 equals the one Steam listed; anything else fails with a clear message
  *   instead of ever reaching a save folder.
- * - **apply** (upload) is refused. It needs the platform flags of new files (V3) and the auth client id (V4) proven
- *   against Steam first, and Tether does not write to someone's Steam Cloud on a guess.
- * - **hasPendingRemoteOperations** answers "no": the call that would tell is not part of the verified set. It is only
- *   asked before a write, and writes are refused above.
+ * - **apply** uploads: one batch, each file begun, sent and committed, the batch always closed. Verified on a real
+ *   account (Stage 2, ADR 0007: the client id, the build id from Steam's app info, platform flags kept from the file
+ *   being replaced). Removals are refused: they have never been tried against Steam.
+ * - **hasPendingRemoteOperations** answers "no": the call that would tell is not part of the verified set.
  */
 internal class JavaSteamCloud(
     private val session: SteamSession,
@@ -87,31 +87,29 @@ internal class JavaSteamCloud(
         appId: Long,
         batch: CloudBatch,
     ): Long {
-        // TEMPORARY (Stage 2): refused unless the gate was armed for exactly this one upload.
-        if (!SteamUploadGate.allows(appId, batch)) {
-            throw SteamUnavailableException(
-                "Uploading to Steam Cloud is not enabled yet: it is waiting for the checks in ADR 0007 (V3, V4)",
-            )
+        if (batch.removals.isNotEmpty()) {
+            // Never tried against Steam, so never sent: removing files from Steam Cloud stays unavailable.
+            throw SteamUnavailableException("Removing files from Steam Cloud is not verified yet, so Tether refuses")
         }
-        val upload = batch.uploads.single()
         return withSteam { link ->
-            val name = upload.root + upload.path
-            val sha = MessageDigest.getInstance("SHA-1").digest(upload.bytes)
             val build = buildIdOf(link, appId)
-            SteamDiagnostics.note("upload: batch for 1 file, ${upload.bytes.size} bytes, build $build")
+            SteamDiagnostics.note("upload: batch for ${batch.uploads.size} file(s), build $build")
             val begin =
                 link.cloud
                     .beginAppUploadBatch(
                         appId = appId.toInt(),
                         machineName = UPLOAD_MACHINE_NAME,
-                        filesToUpload = listOf(name),
+                        filesToUpload = batch.uploads.map { it.root + it.path },
                         filesToDelete = emptyList(),
                         clientId = session.clientId,
                         appBuildId = build,
                     ).awaitFuture()
             var committed = false
             try {
-                sendFile(link, appId, begin.batchID, name, upload, sha)
+                for (upload in batch.uploads) {
+                    val sha = MessageDigest.getInstance("SHA-1").digest(upload.bytes)
+                    sendFile(link, appId, begin.batchID, upload.root + upload.path, upload, sha)
+                }
                 committed = true
             } finally {
                 // Always close the batch, as failed if the file was not committed: an open batch would show on the

@@ -87,7 +87,6 @@ fun GameSteamSection(
             OutlinedButton(viewModel::loadCloudFiles, enabled = !busy) { Text("Remove files from Steam Cloud…") }
         }
     }
-    if (steam.manual && steam.appId != null) Stage2Card() // TEMPORARY (Stage 2): debug builds only, delete afterwards
     if (unlinking) {
         UnlinkDialog(onDismiss = { unlinking = false }) {
             unlinking = false

@@ -154,11 +154,15 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   and maps the prefix to the folder the user granted. Windows and Linux PCs therefore read the same cloud names.
   The definition also has a quota (10,000,000 bytes) and `maxnumfiles = 16`: the engine must refuse a push that would
   exceed either (follow-up in 3.5, with a test).
-- **V3 partly resolved.** The game lists no platform restriction and its PC-written files carry -1, so the plan
-  stands: keep an existing file's flags, give a new file -1 when the definition lists no platforms. That Steam accepts
-  an Android-made upload with -1, and that a PC then downloads it, needs a write test: **still open (3.5, 3.11)**.
-- **V4 open.** No upload was made. The QR session's `clientID` exists in memory during login; whether uploads need it
-  is untested.
+- **V3 resolved (Stage 2, 2026-12-21).** The game lists no platform restriction and its PC-written files carry -1, so
+  the plan stood: keep an existing file's flags. An Android-made upload of `user1.dat` with the file's own flags (-1) was
+  accepted, no other file or flag changed, and the PC client then launched with no cloud conflict and loaded the save.
+  A brand-new file (no old flags) gets -1; that case was not exercised.
+- **V4 resolved.** The upload needed the `clientId` of the auth session (stored with the refresh token) and the app's
+  current public build id, read from Steam's app info (PICS `depots/branches/public/buildid`), and was accepted.
+- **Downloads (found in Stage 2).** A cloud file arrives plain when small and as a one-entry zip when larger (the
+  response's `fileSize` is the zip's size, `rawFileSize` the file's). Not per game: handled by the adapter, with the
+  listed SHA-1 as the gate.
 - **V5 not tested** (the PC client was closed on purpose). **V6 partly:** logging on with `LogOnDetails.accessToken`
   (the refresh token) worked, so a stored token can log on without the original QR session; its lifetime and a logon
   on a later day are untested.
