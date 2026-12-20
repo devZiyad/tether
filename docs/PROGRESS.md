@@ -149,6 +149,53 @@ compare-and-set cannot work there.
       edits give a conflict and resolve to one head; an interrupted push leaves heads unchanged), plus 34 emulator
       tests. **Part 2 waits for the user:** the real S23 Ultra and Odin 3 Portal run (touches real devices and saves).
 
+### Handoff (Phase 2, written before the merge, for a fresh session)
+
+**Where things stand.** Branch `phase-2-sync` in both repos (`tether`, `tether-registry`), pushed. Nothing is merged to
+`main` and nothing is tagged for Phase 2. Tags so far: `v0.1.0`, `v0.2.0`. All tasks 2.1–2.15 are done. 2.16
+(acceptance) was run with the S23 Ultra (device A, real Peanuts Native + Hollow Knight) and the emulator (device B, a
+copy of the Hollow Knight save layout); the Odin 3 is a follow-up. Test (e) ("newer save available" when a runner
+opens) is the last one open; see "Still open before the merge".
+
+**What acceptance found and fixed (all committed):** resolving a conflict from the UI crashed with
+`NetworkOnMainThreadException` (sync now always runs on `Dispatchers.IO`); a newer save on the server was only logged,
+so a notification was added; idle polling took ~15 s on average to notice a runner (ceiling now 5 s); a service restart
+mid-session silently dropped the runner (`onResumed`). Passed on the real devices: (a) play on A, B pulls; (b) restore
+on B, push, Play on A pulls the older save and the game loads it; (c) offline edits on both give a conflict prompt,
+and both "keep this one" and "keep both" resolve to one head; (d) a network cut mid-push leaves the heads unchanged.
+
+**Still open before the merge (needs the user):**
+1. Re-run test (e) with the server ahead of the S23 at the moment Peanuts opens (the earlier runs found nothing newer
+   because the S23 had already pulled it after the previous session). Expect a "Newer save on your server"
+   notification within ~5 s.
+2. Merge `phase-2-sync` to `main` (asks first), tag `v0.3.0`, rename CHANGELOG `[Unreleased]` to `0.3.0`, and switch
+   the registry CI pin (`TETHER_REF` in `tether-registry/.github/workflows/validate.yml`, currently a tether commit
+   SHA) to `v0.3.0` in a separate registry commit. Never push `main` or tags without asking.
+
+**How to work here.**
+- Commit only through `./gradlew build && git commit -s ...` (the `&&` matters: a `;` once committed past a failed
+  build). Run `./gradlew ktlintFormat` first. Every commit ends with the `Co-Authored-By` line given by the session.
+- `.githooks/pre-push` runs the full build before a push; enable it with `git config core.hooksPath .githooks`.
+- Edit files only with the Edit/Write tools (no python/sed). Instrumented tests wipe Tether's data: on the emulator
+  only, unless the user agrees. Emulator: `~/Android/Sdk/emulator/emulator -avd tether-api29 -no-window -gpu
+  swiftshader_indirect -memory 2048 -no-snapshot -no-audio`; with a window for UI walkthroughs; always
+  `ANDROID_SERIAL=emulator-5554`; `adb -s emulator-5554 emu kill` right after; never alongside a full build.
+- Test server: the user's `rclone serve webdav` (credentials only in the gitignored `local.properties` as
+  `webdav.test.url/user/password`; never print or commit them). It ignores `If-Match`, hence ADR 0005. After a cut
+  connection it may answer HTTP 423 until restarted (follow-up below). Automated tests never use it: they use the
+  in-memory backend and the in-process JDK WebDAV server (`TwoDeviceAcceptanceTest`).
+- Phone serial `R5CW91Y0P0N` (S23). Real saves: only touch them with the user's approval, after Tether snapshots.
+
+**Known quirks.** `lintAnalyzeDebugAndroidTest` occasionally fails once and passes on a re-run (seen twice; look into
+it). After an app update the session service stays stopped until Tether is opened once (an update-restart receiver
+may not be allowed to start a `specialUse` service; check). The acceptance left test data on the user's server
+(including a Mario Kart 8 upload, because syncing is per runner) and a test edit in the S23's Hollow Knight save; the
+user knows and said the Hollow Knight save is disposable.
+
+**Deferred on purpose (not Phase 2):** see the follow-ups below and in Phase 1: runner-native sync awareness, folder
+backend (Syncthing), launch template for opening the game directly, status indicator, auto-detecting the runner,
+real "in use" detection, zipped ROMs.
+
 ### Follow-ups (not in Phase 2)
 
 - **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
