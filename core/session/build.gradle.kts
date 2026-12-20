@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 plugins {
-    id("tether.android-library")
+    id("tether.jvm-library")
 }
 
-android {
-    namespace = "io.github.devziyad.tether.core.session"
-}
-
+// Pure Kotlin: the UsageStats source, the foreground service and the permission flow live in :app.
 dependencies {
-    implementation(project(":core:model"))
+    implementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
