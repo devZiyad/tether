@@ -304,7 +304,16 @@ natively); presence is visible to a friend account during a session.
       Resolves V5 to V7. Must show the QR within seconds, redraw it when Steam refreshes it, and reconnect and keep
       polling the same session if Steam drops the connection (it drops unauthenticated connections after ~60 s)
 - [ ] 3.7 Ownership and the "On Steam" badge, including borrowed licenses (V8)
-- [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt
+- [x] Rule change (maintainer, 2026-12-20): **local deletions never propagate to a remote.** Steam: a push sends
+      uploads only, a missing local file is pulled back, `SteamSyncEngine.deleteFromCloud` is the only way to remove a
+      cloud file (snapshot first, only the game's own files). WebDAV: before this, a file deleted locally was
+      published as a new snapshot without it and other devices then deleted it locally (the old snapshot stayed on
+      the server, and a pre-restore snapshot kept the local copy); now a deletion-only change is pulled back and a
+      push keeps the head's missing files (`SyncDecider`, `LocalState.files`, `SyncEngine.withRemoteOnlyFiles`). Open:
+      "Keep this device's" on a conflict still publishes the local set as it is, a missing file included, because
+      the user chose it explicitly; the explicit delete action and its confirmation dialog are part of 3.8
+- [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt, and the
+      explicit "delete from Steam Cloud" action (confirmation dialog, uses `deleteFromCloud`)
 - [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
 - [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for

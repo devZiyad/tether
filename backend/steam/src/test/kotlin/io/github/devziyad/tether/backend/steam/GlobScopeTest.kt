@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,17 +160,37 @@ class GlobScopeTest {
     }
 
     @Test
-    fun `removing a slot locally removes only that slot from the cloud`() {
+    fun `a slot missing locally is pulled back and never removed from the cloud`() {
         pcCloud()
         cloud.otherMachineWrites(prefix, "user2.dat", "slot2-pc")
         write("user1.dat", "slot1-pc")
         write("user2.dat", "slot2-pc")
         sync()
         Files.delete(saves.resolve("user2.dat"))
-        assertIs<SyncOutcome.Pushed>(sync().outcome)
+        assertIs<SyncOutcome.Pulled>(sync().outcome)
+        assertEquals("slot2-pc", cloud.text(prefix, "user2.dat"))
+        assertEquals("slot2-pc", read("user2.dat"))
+        assertEquals("slot1-pc", cloud.text(prefix, "user1.dat"))
+        assertOutsideGlobUntouched()
+        assertTrue(cloud.appliedBatches.all { it.removals.isEmpty() })
+    }
+
+    @Test
+    fun `an explicit delete of one slot never touches files outside the globs`() {
+        pcCloud()
+        cloud.otherMachineWrites(prefix, "user2.dat", "slot2-pc")
+        write("user1.dat", "slot1-pc")
+        write("user2.dat", "slot2-pc")
+        sync()
+        val result = runBlocking { engine.deleteFromCloud(target(), setOf("user2.dat")) }
+        assertEquals(listOf("user2.dat"), result.deleted)
         assertNull(cloud.text(prefix, "user2.dat"))
         assertEquals("slot1-pc", cloud.text(prefix, "user1.dat"))
         assertOutsideGlobUntouched()
+        assertFailsWith<IllegalArgumentException> {
+            runBlocking { engine.deleteFromCloud(target(), setOf("shared.dat")) }
+        }
+        assertEquals("shared-v1", cloud.text(prefix, "shared.dat"))
     }
 
     @Test

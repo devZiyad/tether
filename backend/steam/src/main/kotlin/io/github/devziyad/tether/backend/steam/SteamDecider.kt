@@ -37,8 +37,15 @@ internal class RemoteSet(
  * [RemoteSet.setHash]; the base is the Steam state this device last agreed on.
  */
 internal object SteamDecider {
+    /**
+     * Deleting locally never deletes in the cloud (maintainer rule, ADR 0007): a file missing locally means "no
+     * local copy", so when every local file equals its cloud file the cloud wins and the missing ones are pulled.
+     *
+     * @param localSha1 the local files of the game by path, to tell "some files are missing" from "changed".
+     */
     fun decide(
         local: LocalState,
+        localSha1: Map<String, String>,
         remote: RemoteSet,
     ): Decision {
         val localHash = local.setHash
@@ -48,6 +55,7 @@ internal object SteamDecider {
             remote.isEmpty -> if (localHash == null) Decision.Nothing else Decision.Push(emptyList())
             localHash == null -> Decision.Pull(remote.head())
             localHash == remote.setHash -> Decision.InSync(remote.head())
+            localSha1.all { (path, sha1) -> remote.sha1ByPath[path] == sha1 } -> Decision.Pull(remote.head())
             base == null -> Decision.Conflict(listOf(remote.head()), ConflictKind.NO_COMMON_ANCESTOR)
             remote.setHash == base.setHash -> Decision.Push(listOf(base.snapshotId)) // only local changed
             localHash == base.setHash -> Decision.Pull(remote.head()) // only Steam changed

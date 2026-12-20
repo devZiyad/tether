@@ -96,6 +96,12 @@ Conflict resolution uses the same prompt (keep this device's / keep Steam's / ke
 snapshotted first, on either side:** the Steam side is downloaded into a local snapshot before it is replaced. A push
 that is interrupted leaves the remote unchanged. Steam sync is **per-game opt-in, off by default**.
 
+**Local deletions never propagate (all remotes).** A save file missing locally means "no local copy", not "delete it
+remotely": sync pulls it back (Steam: when every remaining local file equals its cloud file; WebDAV: when every
+remaining local file is an unchanged copy of the head or the base). A push after an edit keeps the remote's files that
+are missing locally. Removing a file from a remote happens only through an explicit user action with a confirmation
+dialog, after a snapshot of what is removed (Steam: `SteamSyncEngine.deleteFromCloud`; the UI comes with 3.8).
+
 ---
 
 ## 3. Architecture

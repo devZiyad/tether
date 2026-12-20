@@ -319,13 +319,84 @@ class SteamSyncEngineTest {
     }
 
     @Test
-    fun `a file Tether deleted locally is removed from the cloud on a push`() {
+    fun `a file deleted locally is pulled back and never removed from the cloud`() {
+        write(slot, "a")
+        write(other, "b")
+        sync()
+        val batches = cloud.appliedBatches.size
+        Files.delete(saves.resolve(other))
+        assertIs<SyncOutcome.Pulled>(sync().outcome)
+        assertEquals("b", read(other))
+        assertEquals("b", cloud.text(root, other))
+        assertEquals(batches, cloud.appliedBatches.size)
+    }
+
+    @Test
+    fun `emptying the local folder never deletes anything in the cloud`() {
+        write(slot, "a")
+        write(other, "b")
+        sync()
+        val batches = cloud.appliedBatches.size
+        Files.delete(saves.resolve(slot))
+        Files.delete(saves.resolve(other))
+        assertIs<SyncOutcome.Pulled>(sync().outcome)
+        assertEquals("a", cloud.text(root, slot))
+        assertEquals("b", cloud.text(root, other))
+        assertEquals("a", read(slot))
+        assertEquals(batches, cloud.appliedBatches.size)
+    }
+
+    @Test
+    fun `a push after a local deletion changes only the edited file and the deleted one returns on the next sync`() {
         write(slot, "a")
         write(other, "b")
         sync()
         Files.delete(saves.resolve(other))
+        write(slot, "a2")
+        assertIs<SyncOutcome.Pushed>(sync().outcome)
+        assertTrue(
+            cloud.appliedBatches
+                .last()
+                .removals
+                .isEmpty(),
+        )
+        assertEquals("b", cloud.text(root, other))
+        assertEquals("a2", cloud.text(root, slot))
+        assertIs<SyncOutcome.Pulled>(sync().outcome)
+        assertEquals("b", read(other))
+        assertIs<SyncOutcome.UpToDate>(sync().outcome)
+    }
+
+    @Test
+    fun `an explicit cloud delete snapshots Steam first, removes only the chosen file and returns the new base`() {
+        write(slot, "a")
+        write(other, "b")
         sync()
+        val result = runBlocking { engine.deleteFromCloud(target(), setOf(other)) }
+        assertEquals(listOf(other), result.deleted)
         assertNull(cloud.text(root, other))
+        assertEquals("a", cloud.text(root, slot))
+        assertEquals(1, reasons().count { it == SnapshotReason.PRE_OVERWRITE_REMOTE })
+        base = result.base
+        // The local copy still exists, so the next sync pushes it back unless the user removes it too.
+        Files.delete(saves.resolve(other))
+        assertIs<SyncOutcome.UpToDate>(sync().outcome)
+    }
+
+    @Test
+    fun `an explicit cloud delete refuses unknown files and waits when Steam moved or has pending operations`() {
+        write(slot, "a")
+        sync()
+        assertFailsWith<IllegalArgumentException> { runBlocking { engine.deleteFromCloud(target(), setOf(other)) } }
+        assertFailsWith<IllegalArgumentException> { runBlocking { engine.deleteFromCloud(target(), emptySet()) } }
+        cloud.pendingOperations = true
+        val pending = runBlocking { engine.deleteFromCloud(target(), setOf(slot)) }
+        assertEquals(WaitReason.PENDING_HEADS, pending.blocked)
+        assertEquals("a", cloud.text(root, slot))
+        cloud.pendingOperations = false
+        cloud.afterList = (cloud.listCalls + 1) to { cloud.otherMachineWrites(root, other, "pc") }
+        val moved = runBlocking { engine.deleteFromCloud(target(), setOf(slot)) }
+        assertEquals(WaitReason.REMOTE_CHANGED, moved.blocked)
         assertEquals("a", cloud.text(root, slot))
     }
 

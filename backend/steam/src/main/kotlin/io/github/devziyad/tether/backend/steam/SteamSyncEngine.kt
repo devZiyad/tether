@@ -27,6 +27,16 @@ public class SteamGameConfig(
 )
 
 /**
+ * Result of [SteamSyncEngine.deleteFromCloud]. [deleted] is empty and [blocked] says why when nothing was removed;
+ * [base] is the base to store afterwards (unchanged if nothing was removed).
+ */
+public data class CloudDeletion(
+    val deleted: List<String>,
+    val base: Base?,
+    val blocked: WaitReason?,
+)
+
+/**
  * Sync of one game against Steam Cloud, a **single-state remote** (SPEC section 2, ADR 0007).
  *
  * Guarantees, each covered by tests:
@@ -38,6 +48,8 @@ public class SteamGameConfig(
  *   its list is incomplete, nothing is written on either side.
  * - Only the game's own files are read, written or deleted ([CloudMapping]); other cloud files are untouched.
  * - An empty side never overwrites a non-empty one.
+ * - Deleting locally never deletes in the cloud: a missing file means "no local copy" and is pulled. Cloud files
+ *   are removed only by [deleteFromCloud], an explicit confirmed action, after a snapshot of them.
  *
  * The base is returned, not stored: [SyncResult.base] has the change number as its snapshot id and the SHA-1 set
  * hash as its set hash. Network failures are thrown as [java.io.IOException] ([SteamUnavailableException]).
@@ -55,13 +67,14 @@ public class SteamSyncEngine(
         val remote = readRemote(config) ?: return waiting(target, WaitReason.INCOMPLETE_GRAPH)
         val tree = scoped(target, config)
         val local = readLocal(tree, target)
-        return act(target, config, tree, remote, SteamDecider.decide(local.state, remote))
+        return act(target, config, tree, remote, SteamDecider.decide(local.state, local.sha1ByPath, remote))
     }
 
     override suspend fun preview(target: SyncTarget): Decision {
         val config = configs(target.game)
         val remote = readRemote(config) ?: return Decision.Waiting(WaitReason.INCOMPLETE_GRAPH)
-        return SteamDecider.decide(readLocal(scoped(target, config), target).state, remote)
+        val local = readLocal(scoped(target, config), target)
+        return SteamDecider.decide(local.state, local.sha1ByPath, remote)
     }
 
     override suspend fun resolve(
@@ -72,7 +85,7 @@ public class SteamSyncEngine(
         val remote = readRemote(config) ?: return waiting(target, WaitReason.INCOMPLETE_GRAPH)
         val tree = scoped(target, config)
         val local = readLocal(tree, target)
-        val decision = SteamDecider.decide(local.state, remote)
+        val decision = SteamDecider.decide(local.state, local.sha1ByPath, remote)
         return if (decision is Decision.Conflict) {
             resolveConflict(target, config, tree, remote, decision, resolution)
         } else {
@@ -307,10 +320,59 @@ public class SteamSyncEngine(
             // Keep an existing file's platform flags so the PC keeps downloading it; new files get the adapter default.
             if (old?.sha1 != hash) uploads += CloudUpload(config.mapping.root, file.path, bytes, old?.platforms)
         }
-        val removals = existing.filterKeys { it !in sha1 }.values.map { CloudRemoval(it.root, it.path) }
-        val newChange = cloud.apply(config.appId, CloudBatch(uploads, removals))
+        // A push never removes anything: a file missing locally means "no local copy", not "delete it in the cloud".
+        // Removing a cloud file is only [deleteFromCloud], an explicit user action.
+        val newChange =
+            if (uploads.isEmpty()) remote.changeNumber else cloud.apply(config.appId, CloudBatch(uploads, emptyList()))
+        val cloudAfter = remote.sha1ByPath + sha1 // what Steam holds for this game once the batch is applied
         val sent = uploads.sumOf { it.bytes.size.toLong() }
-        return PushDone(manifest, uploads.size, sent, Base(newChange.toString(), SteamHashes.setHash(sha1)))
+        return PushDone(manifest, uploads.size, sent, Base(newChange.toString(), SteamHashes.setHash(cloudAfter)))
+    }
+
+    /**
+     * Removes [paths] from Steam Cloud. Only ever called for an explicit user action that has been confirmed; sync
+     * never calls it. First keeps Steam's current copy of the game's files as a snapshot
+     * ([SnapshotReason.PRE_OVERWRITE_REMOTE]), and writes nothing if Steam changed meanwhile, another machine reports
+     * an unfinished operation, or a path is not one of the game's own files.
+     *
+     * @return the base to store afterwards, or null if nothing was removed ([DeleteBlocked] says why).
+     */
+    public suspend fun deleteFromCloud(
+        target: SyncTarget,
+        paths: Set<String>,
+    ): CloudDeletion {
+        val config = configs(target.game)
+        val remote = readRemote(config)
+        require(remote == null || (paths.isNotEmpty() && paths.all { it in remote.files })) {
+            "Only existing files of this game can be removed from Steam Cloud"
+        }
+        val wait =
+            when {
+                remote == null -> WaitReason.INCOMPLETE_GRAPH
+                cloud.hasPendingRemoteOperations(config.appId) -> WaitReason.PENDING_HEADS
+                else -> null
+            }
+        if (remote == null || wait != null) return CloudDeletion(emptyList(), target.base, wait)
+
+        val old = downloadAll(config, remote)
+        if (old != null) {
+            val game = target.game
+            val reason = SnapshotReason.PRE_OVERWRITE_REMOTE
+            store.create(InMemorySaveTree(old), game.gameId, game.format, reason, target.runner)
+        }
+        return when {
+            old == null -> CloudDeletion(emptyList(), target.base, WaitReason.OBJECTS_NOT_READY)
+            remoteMoved(config, remote) -> CloudDeletion(emptyList(), target.base, WaitReason.REMOTE_CHANGED)
+            else -> {
+                val removals = paths.map { CloudRemoval(remote.files.getValue(it).root, it) }
+                val newChange = cloud.apply(config.appId, CloudBatch(emptyList(), removals))
+                CloudDeletion(
+                    paths.sorted(),
+                    Base(newChange.toString(), SteamHashes.setHash(remote.sha1ByPath - paths)),
+                    null,
+                )
+            }
+        }
     }
 
     /** True if Steam's list is incomplete now or its change number is no longer the one the decision was made on. */
