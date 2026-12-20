@@ -268,6 +268,7 @@ public class SyncCoordinator(
             WaitReason.PENDING_HEADS -> "Another device is still uploading; will retry"
             WaitReason.INCOMPLETE_GRAPH -> "The server's history is not complete yet; will retry"
             WaitReason.OBJECTS_NOT_READY -> "The newer save has not finished uploading; will retry"
+            WaitReason.REMOTE_CHANGED -> "The save changed on the server while syncing; will retry"
         }
 
     private suspend fun skipped(

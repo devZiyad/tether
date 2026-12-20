@@ -16,7 +16,7 @@ import java.security.MessageDigest
  */
 public class CloudMapping(
     public val root: String,
-    patterns: List<String>,
+    public val patterns: List<String>,
 ) {
     private val globs = patterns.map(Glob::compile)
 

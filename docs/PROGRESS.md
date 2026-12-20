@@ -285,8 +285,15 @@ natively); presence is visible to a friend account during a session.
       such as `..` never map) and `SteamHashes` (SHA-1, and a pinned canonical set hash over SHA-1 values). The spike
       Gradle tasks are gone. JavaSteam leaves the module until the adapter (3.5); `SteamSpikeSmokeTest` stays and now
       gets JavaSteam through `androidTestImplementation`
-- [ ] 3.4 `SteamSyncEngine`: the decision table, snapshot-before-overwrite on both sides, interrupted-upload and
-      change-number-race tests
+- [x] 3.4 `SteamSyncEngine` (a `SyncRunner`) with the pure `SteamDecider` table. Tested against the fake cloud: every
+      table row, snapshot before overwriting either side (new reasons `PRE_OVERWRITE_REMOTE` and `REMOTE_COPY`), an
+      upload cut mid-batch leaves Steam and the base unchanged, a change-number move between the decision and the
+      write (new wait reason `REMOTE_CHANGED`), a pending remote operation, an incomplete listing, a damaged
+      download, files outside the game's mapping untouched, platform flags kept on overwrite, and the three conflict
+      resolutions (a choice about an older Steam state is not applied). Preview writes nothing.
+      Decisions worth knowing: an empty side never overwrites a non-empty one (an emptied cloud is refilled from the
+      phone, an emptied folder is refilled from Steam); "keep both" keeps the local copy as a pinned local snapshot
+      because Steam has no place for it. Not wired into the app yet (3.8)
 - [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Blocked by V1 to V4 (ADR 0007 section 4),
       which need one read-only real session on the alt account.**
 - [ ] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen (needs a QR

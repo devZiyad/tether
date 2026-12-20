@@ -42,6 +42,9 @@ public enum class WaitReason {
 
     /** A head's objects are missing or corrupt on the remote (partly uploaded or synced). */
     OBJECTS_NOT_READY,
+
+    /** A single-state remote (Steam Cloud) changed while this sync was running, so nothing was written. */
+    REMOTE_CHANGED,
 }
 
 /** What the sync engine should do for one game (SPEC section 2). A decision never writes anything itself. */

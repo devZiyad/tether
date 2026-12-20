@@ -34,6 +34,12 @@ public enum class SnapshotReason {
 
     /** The losing side of a conflict, kept so nothing is lost (for example "keep both"). */
     CONFLICT_COPY,
+
+    /** The files Steam Cloud held just before a push replaced them (ADR 0007: nothing is overwritten unsnapshotted). */
+    PRE_OVERWRITE_REMOTE,
+
+    /** A copy of the files Steam Cloud held, downloaded so a pull can restore them like any snapshot. */
+    REMOTE_COPY,
 }
 
 /** One file recorded in a snapshot. [sha256] is lower-case hex and names the blob in the object store. */

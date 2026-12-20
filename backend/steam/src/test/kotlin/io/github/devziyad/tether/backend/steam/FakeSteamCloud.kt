@@ -21,6 +21,9 @@ class FakeSteamCloud : SteamCloudPort {
     private var clock = 1_000L
 
     var incomplete = false
+
+    /** Downloads return damaged bytes (their SHA-1 no longer matches the listing). */
+    var corruptDownloads = false
     var pendingOperations = false
     var failApply: IOException? = null
     var failList: IOException? = null
@@ -94,7 +97,7 @@ class FakeSteamCloud : SteamCloudPort {
     ): ByteArray {
         downloads++
         val stored = files[file.root to file.path] ?: throw SteamUnavailableException("No such cloud file")
-        return stored.bytes.copyOf()
+        return if (corruptDownloads) stored.bytes + byteArrayOf(0) else stored.bytes.copyOf()
     }
 
     override suspend fun hasPendingRemoteOperations(appId: Long) = pendingOperations

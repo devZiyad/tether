@@ -223,5 +223,7 @@ private fun SnapshotReason.label(): String =
         SnapshotReason.AUTO_SYNC -> "Background sync"
         SnapshotReason.MERGE -> "Conflict resolved"
         SnapshotReason.CONFLICT_COPY -> "Kept from a conflict"
+        SnapshotReason.PRE_OVERWRITE_REMOTE -> "Steam Cloud before an upload"
+        SnapshotReason.REMOTE_COPY -> "From Steam Cloud"
         SnapshotReason.UNKNOWN -> "Snapshot"
     }
