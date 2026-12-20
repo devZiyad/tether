@@ -93,7 +93,9 @@ public class GameAdmin(
             forgetSyncAndSteam(gameId)
             games.setHidden(gameId, true)
         }
-        if (snapshots == SnapshotsOnRemove.DISCARD) discardSnapshots(gameId)
+        // Nothing to keep means nothing to list under "removed games" either.
+        val nothingToKeep = withContext(Dispatchers.IO) { store.list(gameId).isEmpty() }
+        if (snapshots == SnapshotsOnRemove.DISCARD || nothingToKeep) discardSnapshots(gameId)
         return null
     }
 

@@ -10,10 +10,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
+import io.github.devziyad.tether.core.data.repo.GameAdmin
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.ManualGame
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
 import io.github.devziyad.tether.core.data.repo.SnapshotService
+import io.github.devziyad.tether.core.data.repo.SnapshotsOnRemove
 import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.registry.FetchResult
@@ -47,6 +49,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.InputStream
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 // Synthetic data only: made-up game and bytes.
@@ -141,7 +144,8 @@ class GameViewModelTest {
                     { _, _, _ -> FetchResult.Failed("offline") },
                 )
             val scanner = ScanOrchestrator(folders, library, RomHashRepository(db), access, RegistryManager(registry))
-            val service = SnapshotService(db, SnapshotStore(File(dir, "snaps").toPath(), "test-device"))
+            val store = SnapshotStore(File(dir, "snaps").toPath(), "test-device")
+            val service = SnapshotService(db, store)
             viewModel =
                 GameViewModel(
                     SavedStateHandle(mapOf("gameId" to gameId)),
@@ -150,6 +154,7 @@ class GameViewModelTest {
                     service,
                     access,
                     scanner,
+                    GameAdmin(db, store),
                     coordinator,
                 )
         }
@@ -216,6 +221,59 @@ class GameViewModelTest {
                 viewModel.files.first { f -> f.values.any { loc -> loc.files.any { it.path == "pulled.sav" } } }
             }
             screen.cancel()
+        }
+
+    @Test
+    fun aHandAddedGameIsRecognisedAsManualSoItCanBeEditedAndRemoved() =
+        runBlocking<Unit> {
+            val screen = launch { viewModel.manual.collect { } }
+            withTimeout(TIMEOUT_MS) { viewModel.manual.first { it } }
+            screen.cancel()
+        }
+
+    @Test
+    fun hidingTheGameLeavesTheLibraryWithoutTouchingAnyFile() =
+        runBlocking<Unit> {
+            val before = tree.snapshot().mapValues { it.value.toList() }
+            val left = launch { viewModel.left.first() }
+
+            viewModel.hide()
+
+            withTimeout(TIMEOUT_MS) { left.join() }
+            assertEquals(emptyList(), library.observeLibrary().first())
+            assertEquals(before, tree.snapshot().mapValues { it.value.toList() })
+        }
+
+    @Test
+    fun pausingAndResumingOnlyFlipsTheFlag() =
+        runBlocking<Unit> {
+            val before = tree.snapshot().mapValues { it.value.toList() }
+            viewModel.setSyncPaused(true)
+            withTimeout(TIMEOUT_MS) { library.observeGame(viewModel.gameId).first { it?.syncPaused == true } }
+            assertEquals(1, library.observeLibrary().first().size)
+            viewModel.setSyncPaused(false)
+            withTimeout(TIMEOUT_MS) { library.observeGame(viewModel.gameId).first { it?.syncPaused == false } }
+            assertEquals(before, tree.snapshot().mapValues { it.value.toList() })
+        }
+
+    @Test
+    fun removingTheGameDeletesNoSaveFileAndClosesTheScreen() =
+        runBlocking<Unit> {
+            val location = library.observeLocations(viewModel.gameId).first().single()
+            viewModel.snapshotNow(location)
+            awaitIdle()
+            historyWith(1)
+            val before = tree.snapshot().mapValues { it.value.toList() }
+            val left = launch { viewModel.left.first() }
+
+            viewModel.remove(SnapshotsOnRemove.KEEP)
+
+            withTimeout(TIMEOUT_MS) { left.join() }
+            assertEquals(emptyList(), library.observeLibrary().first())
+            assertEquals(emptyList(), library.observeLocations(viewModel.gameId).first())
+            assertEquals(before, tree.snapshot().mapValues { it.value.toList() })
+            // The kept snapshot is still indexed under the removed game.
+            assertEquals(1, db.snapshotDao().idsForGame(viewModel.gameId).size)
         }
 
     private companion object {

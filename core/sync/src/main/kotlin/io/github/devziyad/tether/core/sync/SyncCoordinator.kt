@@ -337,6 +337,10 @@ public class SyncCoordinator(
         return newer
     }
 
+    override fun forgetPending(gameId: String) {
+        _conflicts.update { open -> open.filterKeys { it.gameId != gameId } }
+    }
+
     /** Applies the user's choice for a conflict found earlier. Returns the result, or null if no server is set up. */
     override suspend fun resolve(
         game: GameKey,

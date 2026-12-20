@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -62,6 +64,7 @@ fun FoldersScreen(
     var pickingBinding by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingRole by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<FolderItem?>(null) }
+    var editing by remember { mutableStateOf<FolderItem?>(null) }
 
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -103,7 +106,9 @@ fun FoldersScreen(
             if (items.isEmpty()) {
                 item { Text("No folders yet. Add the folder where RetroArch or a port keeps its saves.") }
             }
-            items(items, key = { it.id }) { item -> FolderCard(item, onRemove = { removing = item }) }
+            items(items, key = { it.id }) { item ->
+                FolderCard(item, onEdit = { editing = item }, onRemove = { removing = item })
+            }
         }
     }
 
@@ -117,6 +122,17 @@ fun FoldersScreen(
                 launcher.launch(
                     choice.suggestedFolder?.let(SafFolders::primaryInitialUri) ?: SafFolders.primaryRootInitialUri(),
                 )
+            },
+        )
+    }
+    editing?.let { item ->
+        EditFolderDialog(
+            item = item,
+            choices = choices,
+            onDismiss = { editing = null },
+            onSave = { name, binding ->
+                viewModel.edit(item, name, binding)
+                editing = null
             },
         )
     }
@@ -153,6 +169,7 @@ private fun Intro(platformNote: String) {
 @Composable
 private fun FolderCard(
     item: FolderItem,
+    onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -180,9 +197,58 @@ private fun FolderCard(
                     Text(it, color = color, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit folder") }
             IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, "Remove folder") }
         }
     }
+}
+
+/** Renames a granted folder and/or changes what it is for. The folder on the device is never touched. */
+@Composable
+private fun EditFolderDialog(
+    item: FolderItem,
+    choices: List<FolderChoice>,
+    onDismiss: () -> Unit,
+    onSave: (String, FolderBinding) -> Unit,
+) {
+    var name by remember(item) { mutableStateOf(item.name) }
+    var binding by remember(item) { mutableStateOf(item.binding) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit \"${item.name}\"") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    label = { Text("Name in Tether") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("What is in this folder?", style = MaterialTheme.typography.titleSmall)
+                choices.forEach { choice ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = choice.binding == binding, role = Role.RadioButton) {
+                                binding = choice.binding
+                            }.padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(selected = choice.binding == binding, onClick = null)
+                        Text(choice.label, Modifier.padding(start = 12.dp))
+                    }
+                }
+                Text(
+                    "Only Tether's list changes. Games are matched again under the new role: those no longer " +
+                        "found leave the library (their snapshots stay) and games you added by hand are kept. " +
+                        "No file is read, written or deleted by this.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name, binding) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

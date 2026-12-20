@@ -13,6 +13,7 @@ import dagger.hilt.components.SingletonComponent
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.addTetherMigrations
 import io.github.devziyad.tether.core.data.repo.FolderRepository
+import io.github.devziyad.tether.core.data.repo.GameAdmin
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
 import io.github.devziyad.tether.core.data.repo.SnapshotService
@@ -53,6 +54,13 @@ object AppModule {
     @Provides
     @Singleton
     fun romHashRepository(db: TetherDatabase) = RomHashRepository(db)
+
+    @Provides
+    @Singleton
+    fun gameAdmin(
+        db: TetherDatabase,
+        store: SnapshotStore,
+    ) = GameAdmin(db, store)
 
     @Provides
     @Singleton

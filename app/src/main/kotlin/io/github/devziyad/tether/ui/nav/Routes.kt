@@ -11,6 +11,10 @@ object Routes {
     const val SYNC = "sync"
     const val SYNC_LOG = "sync-log"
     const val STEAM = "steam"
+    const val EDIT_GAME = "game/{gameId}/edit"
+    const val MANAGED_GAMES = "managed-games"
 
     fun game(gameId: String) = "game/${android.net.Uri.encode(gameId)}"
+
+    fun editGame(gameId: String) = "game/${android.net.Uri.encode(gameId)}/edit"
 }

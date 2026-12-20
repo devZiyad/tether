@@ -72,6 +72,10 @@ class CompositeSyncerTest {
             conflictMap.value = conflictMap.value - game
             return null
         }
+
+        override fun forgetPending(gameId: String) {
+            conflictMap.value = conflictMap.value.filterKeys { it.gameId != gameId }
+        }
     }
 
     private val calls = ArrayList<String>()
@@ -94,6 +98,16 @@ class CompositeSyncerTest {
         val results = runBlocking { composite.syncAll(SyncTrigger.MANUAL) }
         assertEquals(listOf("webdav:all", "steam:all"), calls)
         assertEquals(2, results.size)
+    }
+
+    @Test
+    fun `forgetting a game drops its open conflicts on every remote and keeps the others`() {
+        webdav.conflictMap.value = mapOf(gameA to conflict(gameA), gameB to conflict(gameB))
+        steam.conflictMap.value = mapOf(gameA to conflict(gameA))
+        awaitValue(composite.conflicts) { it.size == 2 }
+        composite.forgetPending("game-a")
+        val left = awaitValue(composite.conflicts) { it.size == 1 }
+        assertEquals(setOf(gameB), left.keys)
     }
 
     @Test

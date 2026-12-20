@@ -45,6 +45,12 @@ public interface Syncer {
         game: GameKey,
         resolution: Resolution,
     ): UnitResult?
+
+    /**
+     * Drops what is waiting for the user about [gameId] (an open conflict), because the game was removed or its
+     * syncing paused. Nothing is resolved, written or deleted anywhere.
+     */
+    public fun forgetPending(gameId: String)
 }
 
 /**
@@ -90,6 +96,8 @@ public class CompositeSyncer(
         game: GameKey,
         resolution: Resolution,
     ): UnitResult? = syncers.firstOrNull { game in it.conflicts.value }?.resolve(game, resolution)
+
+    override fun forgetPending(gameId: String): Unit = syncers.forEach { it.forgetPending(gameId) }
 
     private companion object {
         inline fun <reified T, R> merged(

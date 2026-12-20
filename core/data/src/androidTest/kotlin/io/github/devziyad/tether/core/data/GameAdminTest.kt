@@ -178,6 +178,15 @@ class GameAdminTest {
         }
 
     @Test
+    fun removingAManualGameWithNoSnapshotsLeavesNothingBehind() =
+        runBlocking<Unit> {
+            val id = manualGame()
+            assertNull(admin.removeManual(id, SnapshotsOnRemove.KEEP))
+            assertNull(db.gameDao().getGame(id))
+            assertTrue(admin.observeManaged().first().isEmpty())
+        }
+
+    @Test
     fun removingAManualGameCanDiscardItsSnapshotsToo() =
         runBlocking<Unit> {
             val id = manualGame()

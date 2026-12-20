@@ -8,11 +8,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.devziyad.tether.core.data.entity.GameEntity
 import io.github.devziyad.tether.core.data.entity.GameIdentityEntity
+import io.github.devziyad.tether.core.data.entity.GameOrigin
+import io.github.devziyad.tether.core.data.entity.LocationOrigin
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.data.entity.SnapshotEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
+import io.github.devziyad.tether.core.data.repo.GameAdmin
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.SnapshotService
+import io.github.devziyad.tether.core.data.repo.SnapshotsOnRemove
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.RestoreException
@@ -21,12 +25,16 @@ import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,7 +57,8 @@ class GameViewModel
         private val snapshots: SnapshotService,
         private val access: FolderAccess,
         private val scanner: ScanOrchestrator,
-        coordinator: Syncer,
+        private val admin: GameAdmin,
+        private val coordinator: Syncer,
     ) : ViewModel() {
         val gameId: String = checkNotNull(savedState["gameId"])
 
@@ -60,6 +69,17 @@ class GameViewModel
             library.observeLocations(gameId).stateIn(viewModelScope, whileSubscribed(), emptyList())
         val history: StateFlow<List<SnapshotEntity>> =
             snapshots.observe(gameId).stateIn(viewModelScope, whileSubscribed(), emptyList())
+
+        /** True for a game added by hand: only that kind can be edited or removed (a rescan brings back the rest). */
+        val manual: StateFlow<Boolean> =
+            combine(game, locations) { g, l ->
+                g?.origin == GameOrigin.LOCAL && l.isNotEmpty() && l.all { it.origin == LocationOrigin.MANUAL }
+            }.stateIn(viewModelScope, whileSubscribed(), false)
+
+        private val _left = Channel<Unit>(Channel.CONFLATED)
+
+        /** Emits once when the game is no longer in the library (hidden or removed), so the screen can close. */
+        val left: Flow<Unit> = _left.receiveAsFlow()
 
         private val _files = MutableStateFlow<Map<Long, LocationFiles>>(emptyMap())
         val files: StateFlow<Map<Long, LocationFiles>> = _files.asStateFlow()
@@ -163,6 +183,37 @@ class GameViewModel
             pinned: Boolean,
         ) {
             viewModelScope.launch { snapshots.setPinned(snapshot.snapshotId, pinned) }
+        }
+
+        /** Takes the game out of the library list. Nothing is deleted; "Hidden and removed games" brings it back. */
+        fun hide() {
+            viewModelScope.launch {
+                admin.setHidden(gameId, true)
+                coordinator.forgetPending(gameId)
+                _left.trySend(Unit)
+            }
+        }
+
+        /** Pauses or resumes syncing this game with the server and Steam. Files and snapshots stay as they are. */
+        fun setSyncPaused(paused: Boolean) {
+            viewModelScope.launch {
+                admin.setSyncPaused(gameId, paused)
+                if (paused) coordinator.forgetPending(gameId)
+                say(if (paused) "Syncing paused for this game." else "Syncing resumed for this game.")
+            }
+        }
+
+        /** Removes a hand-added game from Tether. No save file is deleted, here or on a remote. */
+        fun remove(snapshots: SnapshotsOnRemove) {
+            viewModelScope.launch {
+                val refusal = admin.removeManual(gameId, snapshots)
+                if (refusal == null) {
+                    coordinator.forgetPending(gameId)
+                    _left.trySend(Unit)
+                } else {
+                    say(refusal.reason)
+                }
+            }
         }
 
         private fun say(text: String) {

@@ -52,9 +52,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun GameScreen(
     onBack: () -> Unit,
+    onEdit: () -> Unit,
     viewModel: GameViewModel = hiltViewModel(),
 ) {
     val game by viewModel.game.collectAsState()
+    val manual by viewModel.manual.collectAsState()
     val identities by viewModel.identities.collectAsState()
     val locations by viewModel.locations.collectAsState()
     val history by viewModel.history.collectAsState()
@@ -66,6 +68,7 @@ fun GameScreen(
     var restoring by remember { mutableStateOf<SnapshotEntity?>(null) }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { viewModel.left.collect { onBack() } }
     LaunchedEffect(locations) { viewModel.refreshFiles() }
 
     Scaffold(
@@ -73,6 +76,18 @@ fun GameScreen(
             TopAppBar(
                 title = { Text(game?.name ?: "Game") },
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    GameMenuButton(
+                        name = game?.name.orEmpty(),
+                        manual = manual,
+                        paused = game?.syncPaused == true,
+                        hasLocations = locations.isNotEmpty(),
+                        onEdit = onEdit,
+                        onSetPaused = viewModel::setSyncPaused,
+                        onHide = viewModel::hide,
+                        onRemove = viewModel::remove,
+                    )
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -90,6 +105,11 @@ fun GameScreen(
                     ) {
                         Text("Play")
                     }
+                }
+            }
+            if (game?.syncPaused == true) {
+                item {
+                    PausedBanner(onResume = { viewModel.setSyncPaused(false) })
                 }
             }
             if (locations.isNotEmpty()) {
