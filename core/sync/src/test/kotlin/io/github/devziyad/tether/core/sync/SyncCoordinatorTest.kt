@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.core.sync
 
+import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.DirectorySaveTree
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import kotlinx.coroutines.runBlocking
@@ -33,6 +34,7 @@ class SyncCoordinatorTest {
         val log = ArrayList<JournalEntry>()
         val running = HashSet<String>()
         var failing = false
+        var busy = false
         var noServer = false
 
         fun addGame(
@@ -65,9 +67,10 @@ class SyncCoordinatorTest {
         override suspend fun backend(): Backend? {
             threads += Thread.currentThread().name
             if (noServer) return null
-            return if (failing) {
+            return if (failing || busy) {
                 object : Backend by InMemoryBackend(remote, id) {
-                    override suspend fun listHeads(game: GameKey): HeadListing = throw IOException("offline")
+                    override suspend fun listHeads(game: GameKey): HeadListing =
+                        throw if (busy) BackendBusyException("locked (HTTP 423)") else IOException("offline")
                 }
             } else {
                 InMemoryBackend(remote, id)
@@ -133,6 +136,40 @@ class SyncCoordinatorTest {
             assertIs<SyncOutcome.Pulled>((pulled as UnitResult.Done).outcome)
             assertEquals("progress-1", two.read(gameA, "slot1.sav"))
             assertNotNull(two.bases[gameA])
+        }
+
+    @Test
+    fun `a pushed snapshot says why the sync ran`() =
+        runBlocking {
+            val expected =
+                mapOf(
+                    SyncTrigger.SESSION_END to SnapshotReason.SESSION_END,
+                    SyncTrigger.MANUAL to SnapshotReason.MANUAL_SYNC,
+                    SyncTrigger.PERIODIC to SnapshotReason.AUTO_SYNC,
+                    SyncTrigger.NETWORK to SnapshotReason.AUTO_SYNC,
+                    SyncTrigger.BEFORE_LAUNCH to SnapshotReason.AUTO_SYNC,
+                )
+            val one = device("one")
+            for ((trigger, reason) in expected) {
+                val game = GameKey("game-${trigger.name.lowercase()}", "example-fmt") // a game per trigger
+                one.addGame(game)
+                one.write(game, "slot1.sav", "progress")
+                val result = one.coordinator.syncGame(game, trigger).single() as UnitResult.Done
+                assertEquals(reason, assertIs<SyncOutcome.Pushed>(result.outcome).snapshot.reason, "trigger $trigger")
+            }
+        }
+
+    @Test
+    fun `a busy server is a retryable failure and changes no head`() =
+        runBlocking {
+            val one = device("one")
+            one.write(gameA, "a.sav", "a")
+            one.busy = true
+            val failed = one.coordinator.syncAll(SyncTrigger.PERIODIC).single() as UnitResult.Failed
+            assertTrue(failed.retryable)
+            assertTrue(remote.headsOf(gameA).isEmpty())
+            one.busy = false
+            assertIs<UnitResult.Done>(one.coordinator.syncAll(SyncTrigger.PERIODIC).single())
         }
 
     @Test

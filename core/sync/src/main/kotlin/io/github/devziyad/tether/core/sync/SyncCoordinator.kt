@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.core.sync
 
+import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.SaveTree
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +198,8 @@ public class SyncCoordinator(
             return skipped(unit, "$runner is running; saves are synced after it closes")
         }
         return try {
-            val result = engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner))
+            val result =
+                engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner, trigger.pushReason))
             record(unit, result, trigger)
             UnitResult.Done(unit, result.outcome)
         } catch (e: CancellationException) {
@@ -339,6 +341,15 @@ public class SyncCoordinator(
                 failed(unit, e.message ?: "Could not resolve", retryable = true)
             }
         }
+
+    /** Why a snapshot made by a push is taken, so history says what really happened. */
+    private val SyncTrigger.pushReason: SnapshotReason
+        get() =
+            when (this) {
+                SyncTrigger.SESSION_END -> SnapshotReason.SESSION_END
+                SyncTrigger.MANUAL -> SnapshotReason.MANUAL_SYNC
+                SyncTrigger.PERIODIC, SyncTrigger.NETWORK, SyncTrigger.BEFORE_LAUNCH -> SnapshotReason.AUTO_SYNC
+            }
 
     private val SyncTrigger.label: String
         get() =

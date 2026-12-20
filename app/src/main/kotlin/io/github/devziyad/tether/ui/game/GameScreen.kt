@@ -201,9 +201,8 @@ private fun SnapshotRow(
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(formatDateTime(context, s.createdAt), style = MaterialTheme.typography.titleSmall)
-                val kind = if (s.reason == SnapshotReason.PRE_RESTORE) "Before a restore" else "Manual"
                 Text(
-                    "$kind · ${s.fileCount} files, ${formatSize(context, s.totalBytes)}" +
+                    "${s.reason.label()} · ${s.fileCount} files, ${formatSize(context, s.totalBytes)}" +
                         if (s.pinned) " · pinned" else "",
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -213,3 +212,16 @@ private fun SnapshotRow(
         }
     }
 }
+
+/** How a snapshot is described in the history. Exhaustive, so a new reason cannot silently read as "Manual". */
+private fun SnapshotReason.label(): String =
+    when (this) {
+        SnapshotReason.MANUAL -> "Manual"
+        SnapshotReason.PRE_RESTORE -> "Before a restore"
+        SnapshotReason.SESSION_END -> "After playing"
+        SnapshotReason.MANUAL_SYNC -> "Sync now"
+        SnapshotReason.AUTO_SYNC -> "Background sync"
+        SnapshotReason.MERGE -> "Conflict resolved"
+        SnapshotReason.CONFLICT_COPY -> "Kept from a conflict"
+        SnapshotReason.UNKNOWN -> "Snapshot"
+    }

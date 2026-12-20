@@ -29,6 +29,22 @@ class SnapshotManifestTest {
     }
 
     @Test
+    fun aReasonFromANewerVersionReadsAsUnknownInsteadOfFailing() {
+        val json =
+            """{"snapshotId":"s","gameId":"g","format":"f","device":"d","createdAt":1,
+               "reason":"SOME_FUTURE_REASON","setHash":"h","files":[]}"""
+        assertEquals(SnapshotReason.UNKNOWN, SnapshotManifest.fromJson(json).reason)
+    }
+
+    @Test
+    fun everyReasonThisVersionWritesRoundTrips() {
+        SnapshotReason.entries.forEach { reason ->
+            val copy = manifest.copy(reason = reason)
+            assertEquals(copy, SnapshotManifest.fromJson(copy.toJson()))
+        }
+    }
+
+    @Test
     fun totalBytesSumsFiles() {
         assertEquals(30, manifest.totalBytes)
     }
