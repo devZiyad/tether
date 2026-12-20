@@ -60,6 +60,25 @@ public data class SteamCloud(
     val files: List<String>,
 )
 
+/**
+ * A request for a game that the registry does not have yet, published in the registry's own index so the app can say
+ * "already requested" without asking anyone anything. Matched by [steamAppId], never by name.
+ */
+@Serializable
+public data class GameRequest(
+    val steamAppId: Long,
+    val name: String,
+    /** The GitHub issue of the request, so the user can add evidence or a thumbs-up. */
+    val issue: String,
+    /** `requested` (nobody has started) or `in-progress`. Unknown values read as `requested`. */
+    val state: String = STATE_REQUESTED,
+) {
+    public companion object {
+        public const val STATE_REQUESTED: String = "requested"
+        public const val STATE_IN_PROGRESS: String = "in-progress"
+    }
+}
+
 /** The distributable registry (`registry.json`): every runner and game profile in one file. */
 @Serializable
 public data class RegistryDocument(
@@ -68,4 +87,6 @@ public data class RegistryDocument(
     val generatedAt: String? = null,
     val runners: List<RunnerProfile> = emptyList(),
     val games: List<GameProfile>,
+    /** Open requests for games not in the registry yet (optional; an older registry has none). */
+    val requests: List<GameRequest> = emptyList(),
 )

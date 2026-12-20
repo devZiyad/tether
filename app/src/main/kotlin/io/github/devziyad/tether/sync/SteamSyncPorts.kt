@@ -11,6 +11,7 @@ import io.github.devziyad.tether.backend.steam.SteamGameConfig
 import io.github.devziyad.tether.backend.steam.SteamServices
 import io.github.devziyad.tether.backend.steam.SteamSyncEngine
 import io.github.devziyad.tether.core.data.TetherDatabase
+import io.github.devziyad.tether.core.data.entity.SteamGameEntity
 import io.github.devziyad.tether.core.data.entity.SteamSyncStateEntity
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.SnapshotStore
@@ -62,16 +63,29 @@ class SteamSyncPorts(
             val appId = row.appId
             val unit = units[row.gameId]
             when {
+                // The registry's mapping, unless the user replaced it with a link of their own (an override keeps the
+                // registry's format key: it only changes which cloud files and which app are looked at).
                 cloud != null ->
                     Linked(
                         GameKey(row.gameId, cloud.format),
-                        SteamGameConfig(cloud.appId, CloudMapping(cloud.root, cloud.files)),
+                        overrideOf(row) ?: SteamGameConfig(cloud.appId, CloudMapping(cloud.root, cloud.files)),
                         null,
                     )
                 appId != null && unit != null && row.manualFiles().isNotEmpty() && row.cloudRoot != null ->
                     Linked(unit.game, SteamGameConfig(appId, CloudMapping(row.cloudRoot!!, row.manualFiles())), unit)
                 else -> null
             }
+        }
+    }
+
+    /** The user's own link for a registry game, or null if they use the registry's. */
+    private fun overrideOf(row: SteamGameEntity): SteamGameConfig? {
+        val root = row.cloudRoot
+        val appId = row.appId
+        return if (root != null && appId != null && row.manualFiles().isNotEmpty()) {
+            SteamGameConfig(appId, CloudMapping(root, row.manualFiles()))
+        } else {
+            null
         }
     }
 

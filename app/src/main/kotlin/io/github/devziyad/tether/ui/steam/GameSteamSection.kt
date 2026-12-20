@@ -204,6 +204,12 @@ private fun LinkForm(
                     "Use the values Steam shows for this game; they are not guessed.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            GameSearch(viewModel, appId) { match ->
+                appId = match.cloud.appId.toString()
+                root = match.cloud.root
+                files = match.cloud.files.joinToString("\n")
+                viewModel.clearPreview()
+            }
             OutlinedTextField(
                 appId,
                 {
