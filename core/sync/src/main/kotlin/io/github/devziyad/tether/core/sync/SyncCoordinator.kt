@@ -140,6 +140,12 @@ public class SyncCoordinator(
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.game == game }
 
+    /** Every save set of one game (a game can have more than one format). */
+    public suspend fun syncGameId(
+        gameId: String,
+        trigger: SyncTrigger,
+    ): List<UnitResult> = syncWhere(trigger) { it.game.gameId == gameId }
+
     private suspend fun syncWhere(
         trigger: SyncTrigger,
         filter: (SyncUnit) -> Boolean,

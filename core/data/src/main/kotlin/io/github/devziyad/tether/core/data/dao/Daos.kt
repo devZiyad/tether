@@ -103,12 +103,16 @@ public interface GameDao {
 }
 
 @Dao
+@Suppress("TooManyFunctions") // one DAO per table; each query is a one-liner
 public interface LocationDao {
     @Query("SELECT * FROM save_location WHERE folderId = :folderId")
     public suspend fun locationsInFolder(folderId: Long): List<SaveLocationEntity>
 
     @Query("SELECT * FROM save_location WHERE id = :id")
     public suspend fun getLocation(id: Long): SaveLocationEntity?
+
+    @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
+    public suspend fun locationsFor(gameId: String): List<SaveLocationEntity>
 
     /** Locations of games that come from the registry: the only ones that are synced (SPEC section 2). */
     @Query(

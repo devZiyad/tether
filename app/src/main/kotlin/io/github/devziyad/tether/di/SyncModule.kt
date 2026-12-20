@@ -19,6 +19,7 @@ import io.github.devziyad.tether.data.DeviceId
 import io.github.devziyad.tether.data.KeystoreKey
 import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.data.SyncSettingsStore
+import io.github.devziyad.tether.launch.LaunchPlanner
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.session.ForegroundProbe
 import io.github.devziyad.tether.session.UsageStatsSource
@@ -69,6 +70,13 @@ object SyncModule {
         active: ActiveRunners,
         probe: ForegroundProbe,
     ) = AppSyncPorts(db, access, store, snapshots, settings, factory, active, probe)
+
+    @Provides
+    fun launchPlanner(
+        @ApplicationContext context: Context,
+        db: TetherDatabase,
+        registry: RegistryManager,
+    ) = LaunchPlanner(context, db, registry)
 
     @Provides
     @Singleton

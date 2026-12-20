@@ -40,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.data.entity.SnapshotEntity
 import io.github.devziyad.tether.core.model.SnapshotReason
+import io.github.devziyad.tether.launch.SyncThenLaunch
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
 
@@ -56,6 +57,7 @@ fun GameScreen(
     val files by viewModel.files.collectAsState()
     val busy by viewModel.busy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val playContext = LocalContext.current
     var restoring by remember { mutableStateOf<SnapshotEntity?>(null) }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -75,6 +77,16 @@ fun GameScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (locations.isNotEmpty()) {
+                item {
+                    // Same "sync then launch" intent that frontends use: pulls first, then starts the runner.
+                    Button(
+                        onClick = { playContext.startActivity(SyncThenLaunch.forGame(playContext, viewModel.gameId)) },
+                    ) {
+                        Text("Play")
+                    }
+                }
+            }
             if (identities.isNotEmpty()) {
                 item { Section("Identity") }
                 items(

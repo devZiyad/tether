@@ -123,8 +123,13 @@ compare-and-set cannot work there.
       `SessionSyncListener` (attribution only if exactly one game's save changed; 4 emulator tests), WorkManager
       `SyncWorker` (30 min, network constraint, retry when back online), `ForegroundProbe` safety net. **Not yet
       done here:** the "Sync now" buttons and sync status UI come with 2.13.
-- [ ] 2.12 "Sync then launch" intent (public, documented, guarded to registry packages), Game screen Play button,
-      `docs/integration/frontends.md`
+- [x] 2.12 "Sync then launch" intent (public, documented, guarded to registry packages), Game screen Play button,
+      `docs/integration/frontends.md`. Done: `LaunchActivity` (exported, action
+      `io.github.devziyad.tether.action.SYNC_THEN_LAUNCH`, extras `GAME_ID` or `LAUNCH_INTENT`), `LaunchPlanner`
+      (only packages the registry lists for a runner; URI grants, clip data and selector stripped; 8 emulator tests),
+      `LaunchViewModel` (20 s timeout; on failure, conflict or "still uploading" the game is not started until the
+      user chooses Start anyway / Try again / Open Tether / Cancel), Play button on the Game screen using the same
+      intent, `<queries>` for launcher apps. Not exercised against a real frontend yet (acceptance, 2.16).
 - [ ] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library
 - [ ] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`)
 - [ ] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG

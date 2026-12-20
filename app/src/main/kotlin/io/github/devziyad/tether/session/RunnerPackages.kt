@@ -14,6 +14,10 @@ suspend fun RegistryManager.runnerPackages(): Map<String, String> =
         .flatMap { runner -> runner.profile.packages.map { it to runner.runnerId } }
         .toMap()
 
+/** Runner id to the Android packages the registry lists for it. */
+suspend fun RegistryManager.packagesByRunner(): Map<String, List<String>> =
+    current().catalog.runners.associate { it.runnerId to it.profile.packages }
+
 /**
  * Which runners have a play session in progress *right now*, asked of UsageStats directly. Used before a sync when
  * the detection service may not be running, so a pull can never land while a game is open (grace period included).

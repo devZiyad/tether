@@ -20,6 +20,18 @@
     <!-- Restarts detection after a reboot, only if the user turned it on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+      Android 11+ hides other apps. The runner packages come from the registry (data, not code), so they cannot be listed
+      here by name; this lets Tether find the launcher entry of an installed app. It only ever starts packages that
+      the registry lists for a runner.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".TetherApp"
         android:allowBackup="false"
@@ -32,6 +44,22 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          "Sync then launch" for frontends (docs/integration/frontends.md). Exported on purpose: any app may ask
+          Tether to sync and then start a game runner. LaunchPlanner refuses everything except packages that the
+          registry lists for a runner, and strips URI grants from forwarded intents.
+        -->
+        <activity
+            android:name=".launch.LaunchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="io.github.devziyad.tether.action.SYNC_THEN_LAUNCH" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 
