@@ -18,6 +18,7 @@ each dependency is there.
 | Room (`room-runtime`, `room-ktx`) | Apache-2.0 | Local database | Phase 0 |
 | kotlinx.serialization (`kotlinx-serialization-json`) | Apache-2.0 | Snapshot manifests, registry parsing | Phase 1 |
 | AndroidX DataStore (`datastore-preferences`), `lifecycle-viewmodel-compose`, Compose `material-icons-core` | Apache-2.0 | App settings, ViewModels, basic icons | Phase 1 |
+| AndroidX WorkManager (`work-runtime-ktx`) | Apache-2.0 | Periodic and network-triggered background sync (`:app`, Phase 2) | Phase 2 |
 | kotlinx.coroutines (`-core`, `-android`) | Apache-2.0 | Async work in the app and data layer | Phase 1 |
 | OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
 | RE2/J (`com.google.re2j:re2j` 1.8) | BSD-3-Clause | **All regular expressions that come from registry data** (runner-profile `match` rules, templates, globs): linear-time matching, no backreferences or lookaround, so community data cannot cause catastrophic backtracking (ReDoS). `java.util.regex` / `kotlin.text.Regex` must not be used on registry-supplied patterns (ADR 0004). Pure Java, also runs on Android. | Phase 1 |
@@ -52,6 +53,7 @@ each dependency is there.
 |---|---|---|
 | `kotlin-test` | Apache-2.0 | Assertions |
 | `com.squareup.okhttp3:mockwebserver3` | Apache-2.0 | Fake HTTP server for the registry fetcher tests |
+| `androidx.room:room-testing` | Apache-2.0 | `MigrationTestHelper` for the Room migration tests (instrumented, test-only) |
 | JUnit Jupiter (JUnit 5) + `junit-platform-launcher` | EPL-2.0 | Approved by the maintainer for test-only use; not shipped in the app |
 
 `android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module

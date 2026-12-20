@@ -1,10 +1,11 @@
 {
   "schemaVersion" : 1,
-  "version" : "bundled-6905f4bc6b35",
+  "version" : "bundled-6afcd92e6d40",
   "runners" : [ {
     "runnerId" : "peanuts-native",
     "name" : "Peanuts Native",
     "suggestedFolder" : "Penuts/Saves",
+    "packages" : [ "dev.nxnative.android.peanuts" ],
     "format" : "peanuts-native",
     "unit" : {
       "key" : "{id|lower}",

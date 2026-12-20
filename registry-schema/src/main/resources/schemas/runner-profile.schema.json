@@ -21,6 +21,18 @@
       "minLength": 1,
       "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$"
     },
+    "packages": {
+      "description": "Android package names of this runner's app(s). Session detection watches these packages and Tether only forwards 'sync then launch' requests to them. Optional: a runner without it is still scanned and synced, just not session-detected. Only list packages you have seen on a device.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 255,
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"
+      }
+    },
     "needs": {
       "description": "Extra folders needed to identify games. 'roms': a ROM folder (for romWithBasename identities).",
       "type": "array",

@@ -19,7 +19,16 @@ class AppSettings(
     private val gridKey = booleanPreferencesKey("library_grid")
     private val registryUrlKey = stringPreferencesKey("registry_url")
 
+    private val sessionKey = booleanPreferencesKey("session_detection")
+
     val libraryGrid: Flow<Boolean> = context.dataStore.data.map { it[gridKey] ?: false }
+
+    /** Whether the user turned on play-session detection (it also needs usage access). Off by default. */
+    val sessionDetection: Flow<Boolean> = context.dataStore.data.map { it[sessionKey] ?: false }
+
+    suspend fun setSessionDetection(on: Boolean) {
+        context.dataStore.edit { it[sessionKey] = on }
+    }
 
     val registryUrl: Flow<String> = context.dataStore.data.map { it[registryUrlKey] ?: DEFAULT_REGISTRY_URL }
 

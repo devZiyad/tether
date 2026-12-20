@@ -121,11 +121,24 @@ public object RegistryValidator {
         val problems = mutableListOf<Problem>()
         problems += validateRunnerDirectory(runners).map { it.under("runners") }
         problems += validateDirectory(games).map { it.under("games") }
-        if (problems.isEmpty()) problems += unknownRunners(games, runners)
+        if (problems.isEmpty()) problems += unknownRunners(games, runners) + duplicatePackages(runners)
         return problems
     }
 
     private fun Problem.under(dir: String) = copy(file = file?.let { "$dir/$it" } ?: dir)
+
+    /** One Android package may belong to one runner only; otherwise a detected session could not be attributed. */
+    private fun duplicatePackages(runners: Path): List<Problem> {
+        val owners = HashMap<String, String>()
+        return jsonFiles(runners).flatMap { path ->
+            val name = "runners/${path.fileName}"
+            val packages = mapper.readTree(Files.readString(path)).path("packages").mapNotNull { it.asString(null) }
+            packages.mapNotNull { pkg ->
+                val other = owners.putIfAbsent(pkg, name)
+                if (other != null && other != name) Problem(name, "package $pkg is already claimed by $other") else null
+            }
+        }
+    }
 
     private fun unknownRunners(
         games: Path,

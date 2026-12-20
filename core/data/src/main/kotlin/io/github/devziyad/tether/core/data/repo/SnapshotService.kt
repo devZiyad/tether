@@ -63,6 +63,20 @@ public class SnapshotService(
             }.also { target?.gameId?.let { retain(it) } }
         }
 
+    /**
+     * Adds the snapshots that sync created on disk (session snapshots, pre-pull and merge snapshots) to the index
+     * and applies retention. Call after every sync of [gameId].
+     */
+    public suspend fun indexNew(
+        gameId: String,
+        locationId: Long?,
+    ) {
+        withContext(Dispatchers.IO) {
+            indexNewPreRestoreSnapshots(gameId, locationId)
+            retain(gameId)
+        }
+    }
+
     public suspend fun setPinned(
         snapshotId: String,
         pinned: Boolean,

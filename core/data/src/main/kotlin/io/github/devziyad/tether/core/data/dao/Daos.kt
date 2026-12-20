@@ -23,6 +23,8 @@ public data class LibraryRow(
     val lastModified: Long?,
     val locationCount: Int,
     val snapshotCount: Int,
+    /** Time played on this device that was credited to this game (other devices' time is on the Game screen). */
+    val playtimeMillis: Long = 0,
 )
 
 @Dao
@@ -96,19 +98,32 @@ public interface GameDao {
             "COALESCE((SELECT SUM(l.totalBytes) FROM save_location l WHERE l.gameId = g.gameId), 0) AS totalBytes, " +
             "(SELECT MAX(l.newestMtime) FROM save_location l WHERE l.gameId = g.gameId) AS lastModified, " +
             "(SELECT COUNT(*) FROM save_location l WHERE l.gameId = g.gameId) AS locationCount, " +
-            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount " +
+            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount, " +
+            "COALESCE((SELECT SUM(p.endedAt - p.startedAt) FROM play_session p " +
+            "WHERE p.gameId = g.gameId AND p.endedAt IS NOT NULL), 0) AS playtimeMillis " +
             "FROM game g ORDER BY g.name COLLATE NOCASE, g.gameId",
     )
     public fun observeLibrary(): Flow<List<LibraryRow>>
 }
 
 @Dao
+@Suppress("TooManyFunctions") // one DAO per table; each query is a one-liner
 public interface LocationDao {
     @Query("SELECT * FROM save_location WHERE folderId = :folderId")
     public suspend fun locationsInFolder(folderId: Long): List<SaveLocationEntity>
 
     @Query("SELECT * FROM save_location WHERE id = :id")
     public suspend fun getLocation(id: Long): SaveLocationEntity?
+
+    @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
+    public suspend fun locationsFor(gameId: String): List<SaveLocationEntity>
+
+    /** Locations of games that come from the registry: the only ones that are synced (SPEC section 2). */
+    @Query(
+        "SELECT l.* FROM save_location l JOIN game g ON g.gameId = l.gameId " +
+            "WHERE g.origin = 'REGISTRY' ORDER BY l.gameId, l.format, l.id",
+    )
+    public suspend fun registryLocations(): List<SaveLocationEntity>
 
     @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
     public fun observeLocations(gameId: String): Flow<List<SaveLocationEntity>>

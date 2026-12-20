@@ -55,6 +55,10 @@ dependencies {
     implementation(project(":core:registry"))
     implementation(project(":core:storage"))
     implementation(project(":core:saf"))
+    implementation(project(":core:sync"))
+    implementation(project(":core:session"))
+    implementation(project(":backend:webdav"))
+    implementation(libs.okhttp)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -68,6 +72,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.hilt.android)

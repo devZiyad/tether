@@ -11,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.devziyad.tether.core.data.TetherDatabase
+import io.github.devziyad.tether.core.data.addTetherMigrations
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
@@ -35,7 +36,11 @@ object AppModule {
     @Singleton
     fun database(
         @ApplicationContext context: Context,
-    ): TetherDatabase = Room.databaseBuilder(context, TetherDatabase::class.java, "tether.db").build()
+    ): TetherDatabase =
+        Room
+            .databaseBuilder(context, TetherDatabase::class.java, "tether.db")
+            .addTetherMigrations() // never destructive: the database holds the snapshot index
+            .build()
 
     @Provides
     @Singleton

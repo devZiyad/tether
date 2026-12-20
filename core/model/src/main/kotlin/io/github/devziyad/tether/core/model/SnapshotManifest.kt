@@ -11,8 +11,17 @@ public enum class SnapshotReason {
     /** The user pressed "Snapshot now". */
     MANUAL,
 
-    /** Automatic snapshot of the current state taken just before a restore overwrote it. */
+    /** Automatic snapshot of the current state taken just before a restore (or a sync pull) overwrote it. */
     PRE_RESTORE,
+
+    /** Taken automatically when a play session ended, so it can be pushed (Phase 2). */
+    SESSION_END,
+
+    /** Created by resolving a sync conflict; its parents are every diverged frontier head (ADR 0005). */
+    MERGE,
+
+    /** The losing side of a conflict, kept so nothing is lost (for example "keep both"). */
+    CONFLICT_COPY,
 }
 
 /** One file recorded in a snapshot. [sha256] is lower-case hex and names the blob in the object store. */
@@ -30,6 +39,8 @@ public data class ManifestFile(
  * @property setHash canonical hash of the whole save set (sorted paths + file SHA-256), see `core:storage`.
  * @property device identifier of the device that created the snapshot.
  * @property sessionId play session this snapshot belongs to; always null until Phase 2.
+ * @property parents the synced snapshot(s) this one was made from (ADR 0005). Empty for local-only snapshots and
+ * first pushes. The sync graph is built only from this list: no decision uses [createdAt].
  */
 @Serializable
 public data class SnapshotManifest(
@@ -43,6 +54,7 @@ public data class SnapshotManifest(
     val reason: SnapshotReason,
     val setHash: String,
     val files: List<ManifestFile>,
+    val parents: List<String> = emptyList(),
 ) {
     public val totalBytes: Long get() = files.sumOf { it.size }
 

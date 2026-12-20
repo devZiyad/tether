@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.sync
+
+import io.github.devziyad.tether.core.storage.SaveTree
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/** One save set that can be synced: a registry game's save location on this device. */
+public class SyncUnit(
+    public val game: GameKey,
+    /** The runner that writes these saves; used for "never sync while it is running". Null if unknown. */
+    public val runner: String?,
+    public val name: String,
+    public val tree: SaveTree,
+)
+
+/** What starts a sync. Only recorded in the journal. */
+public enum class SyncTrigger { MANUAL, SESSION_END, PERIODIC, NETWORK, BEFORE_LAUNCH }
+
+public enum class JournalKind {
+    PUSHED,
+    PULLED,
+    UP_TO_DATE,
+    CONFLICT,
+    RESOLVED,
+    WAITING,
+    SKIPPED,
+    NEWER_AVAILABLE,
+    ERROR,
+}
+
+/** A line for the sync log. [detail] never contains addresses or credentials. */
+public class JournalEntry(
+    public val at: Long,
+    public val gameId: String?,
+    public val kind: JournalKind,
+    public val detail: String,
+)
+
+/** Where the coordinator finds what it needs. The app implements these over Room, the registry and the Keystore. */
+public interface SyncPorts {
+    /** The backend, or null if no server is set up. */
+    public suspend fun backend(): Backend?
+
+    public fun engine(backend: Backend): SyncEngine
+
+    /** Every syncable save set (registry games only). */
+    public suspend fun units(): List<SyncUnit>
+
+    public suspend fun base(game: GameKey): Base?
+
+    public suspend fun saveBase(
+        game: GameKey,
+        base: Base?,
+        at: Long,
+        result: String,
+    )
+
+    public suspend fun journal(entry: JournalEntry)
+
+    /** True while the runner's app is in the foreground. Nothing of that runner may be synced then. */
+    public suspend fun isRunning(runnerId: String): Boolean
+
+    /** Called once after every batch that reached the server, e.g. to publish this device's play sessions. */
+    public suspend fun afterBatch(backend: Backend) {}
+
+    /** Called after a sync changed local or remote state, to index new snapshots and keep the base protected. */
+    public suspend fun afterSync(
+        unit: SyncUnit,
+        outcome: SyncOutcome,
+        base: Base?,
+    )
+}
+
+/** A conflict waiting for the user (SPEC section 2). */
+public class PendingConflict(
+    public val unit: SyncUnit,
+    public val conflict: Decision.Conflict,
+)
+
+public sealed interface UnitResult {
+    public val unit: SyncUnit
+
+    public data class Done(
+        override val unit: SyncUnit,
+        val outcome: SyncOutcome,
+    ) : UnitResult
+
+    public data class Skipped(
+        override val unit: SyncUnit,
+        val reason: String,
+    ) : UnitResult
+
+    public data class Failed(
+        override val unit: SyncUnit,
+        val message: String,
+        /** True for network trouble that a retry when the network returns can fix. */
+        val retryable: Boolean,
+    ) : UnitResult
+}
+
+/**
+ * Runs syncs for the app (ADR 0005, 0006).
+ *
+ * - One sync batch at a time.
+ * - **Never while the runner is running**: a unit whose runner is in the foreground is skipped, whoever asked.
+ * - A failure of one game never stops the others, and never changes a head (the engine guarantees that).
+ * - [preview] reads only, so it is safe at the start of a play session: it can tell the user a newer save exists,
+ *   but nothing is written until the game is closed.
+ * - Conflicts are never resolved here; they are collected in [conflicts] for the user.
+ */
+@Suppress("TooManyFunctions") // entry points (all/runner/game/preview/resolve) plus their small private helpers
+public class SyncCoordinator(
+    private val ports: SyncPorts,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val mutex = Mutex()
+    private val _conflicts = MutableStateFlow<Map<GameKey, PendingConflict>>(emptyMap())
+    private val _running = MutableStateFlow(false)
+
+    public val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
+
+    public val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    /** Syncs everything (periodic, network and manual "Sync all"). */
+    public suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
+
+    /** Syncs the games of one runner, for example after its session ended. */
+    public suspend fun syncRunner(
+        runnerId: String,
+        trigger: SyncTrigger,
+    ): List<UnitResult> = syncWhere(trigger) { it.runner == runnerId }
+
+    public suspend fun syncGame(
+        game: GameKey,
+        trigger: SyncTrigger,
+    ): List<UnitResult> = syncWhere(trigger) { it.game == game }
+
+    /** Every save set of one game (a game can have more than one format). */
+    public suspend fun syncGameId(
+        gameId: String,
+        trigger: SyncTrigger,
+    ): List<UnitResult> = syncWhere(trigger) { it.game.gameId == gameId }
+
+    private suspend fun syncWhere(
+        trigger: SyncTrigger,
+        filter: (SyncUnit) -> Boolean,
+    ): List<UnitResult> =
+        exclusive {
+            _running.value = true
+            try {
+                val backend = ports.backend() ?: return@exclusive emptyList()
+                val engine = ports.engine(backend)
+                ports
+                    .units()
+                    .filter(filter)
+                    .map { syncUnit(engine, it, trigger) }
+                    .also { finishBatch(backend) }
+            } finally {
+                _running.value = false
+            }
+        }
+
+    // Playtime is secondary: a failure here is logged and never turns a good sync into a failed one.
+
+    /**
+     * One batch at a time, always off the caller's thread: downloads read the network synchronously, which Android
+     * forbids on the main thread (found in the real-device acceptance: resolving a conflict from the UI crashed).
+     */
+    private suspend fun <T> exclusive(block: suspend () -> T): T =
+        mutex.withLock { withContext(Dispatchers.IO) { block() } }
+
+    private suspend fun finishBatch(backend: Backend) {
+        try {
+            ports.afterBatch(backend)
+        } catch (e: IOException) {
+            journal(null, JournalKind.ERROR, "Could not publish playtime: ${e.message ?: "network error"}")
+        }
+    }
+
+    private suspend fun syncUnit(
+        engine: SyncEngine,
+        unit: SyncUnit,
+        trigger: SyncTrigger,
+    ): UnitResult {
+        val runner = unit.runner
+        if (runner != null && ports.isRunning(runner)) {
+            return skipped(unit, "$runner is running; saves are synced after it closes")
+        }
+        return try {
+            val result = engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner))
+            record(unit, result, trigger)
+            UnitResult.Done(unit, result.outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            failed(unit, e.message ?: "Could not sync", retryable = true)
+        } catch (e: IllegalStateException) {
+            failed(unit, e.message ?: "Could not sync", retryable = false)
+        }
+    }
+
+    private suspend fun record(
+        unit: SyncUnit,
+        result: SyncResult,
+        trigger: SyncTrigger,
+    ) {
+        val outcome = result.outcome
+        val (kind, detail) = describe(outcome, trigger)
+        val moved = outcome !is SyncOutcome.NeedsResolution && outcome !is SyncOutcome.Waiting
+        if (moved) ports.saveBase(unit.game, result.base, clock(), detail)
+        if (outcome is SyncOutcome.NeedsResolution) {
+            _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict)) }
+        } else {
+            _conflicts.update { it - unit.game }
+        }
+        ports.afterSync(unit, outcome, result.base)
+        // A plain "already in sync" is not worth a log line every 15 minutes.
+        if (kind != JournalKind.UP_TO_DATE) journal(unit.game.gameId, kind, "${unit.name}: $detail")
+    }
+
+    private fun describe(
+        outcome: SyncOutcome,
+        trigger: SyncTrigger,
+    ): Pair<JournalKind, String> =
+        when (outcome) {
+            SyncOutcome.UpToDate -> JournalKind.UP_TO_DATE to "Already in sync"
+            is SyncOutcome.Pushed ->
+                JournalKind.PUSHED to "Uploaded ${outcome.objectsUploaded} new file(s) (${trigger.label})"
+            is SyncOutcome.Pulled -> JournalKind.PULLED to "Applied the newer save from your server (${trigger.label})"
+            is SyncOutcome.NeedsResolution -> JournalKind.CONFLICT to conflictText(outcome.conflict)
+            is SyncOutcome.Waiting -> JournalKind.WAITING to waitText(outcome.reason)
+            is SyncOutcome.Merged -> JournalKind.RESOLVED to "Conflict resolved"
+        }
+
+    private fun conflictText(conflict: Decision.Conflict): String =
+        when (conflict.kind) {
+            ConflictKind.DIVERGED_REMOTE -> "Two other devices saved different progress; choose which to keep"
+            ConflictKind.BOTH_CHANGED -> "This device and another both changed the save; choose which to keep"
+            ConflictKind.NO_COMMON_ANCESTOR -> "This device has a save the server has not seen; choose which to keep"
+            ConflictKind.UNRELATED_HISTORY -> "The server has a save with a different history; choose which to keep"
+        }
+
+    private fun waitText(reason: WaitReason): String =
+        when (reason) {
+            WaitReason.PENDING_HEADS -> "Another device is still uploading; will retry"
+            WaitReason.INCOMPLETE_GRAPH -> "The server's history is not complete yet; will retry"
+            WaitReason.OBJECTS_NOT_READY -> "The newer save has not finished uploading; will retry"
+        }
+
+    private suspend fun skipped(
+        unit: SyncUnit,
+        reason: String,
+    ): UnitResult {
+        journal(unit.game.gameId, JournalKind.SKIPPED, "${unit.name}: $reason")
+        return UnitResult.Skipped(unit, reason)
+    }
+
+    private suspend fun failed(
+        unit: SyncUnit,
+        message: String,
+        retryable: Boolean,
+    ): UnitResult {
+        journal(unit.game.gameId, JournalKind.ERROR, "${unit.name}: $message")
+        return UnitResult.Failed(unit, message, retryable)
+    }
+
+    private suspend fun journal(
+        gameId: String?,
+        kind: JournalKind,
+        detail: String,
+    ) = ports.journal(JournalEntry(clock(), gameId, kind, detail))
+
+    /**
+     * Read-only look at a runner's games: which ones have a newer save on the server. Used at the start of a play
+     * session, when nothing may be written. Returns the games that would be pulled.
+     */
+    public suspend fun preview(runnerId: String): List<SyncUnit> =
+        exclusive {
+            val backend = ports.backend() ?: return@exclusive emptyList()
+            val engine = ports.engine(backend)
+            ports.units().filter { it.runner == runnerId }.filter { unit -> newerOnServer(engine, unit, runnerId) }
+        }
+
+    private suspend fun newerOnServer(
+        engine: SyncEngine,
+        unit: SyncUnit,
+        runnerId: String,
+    ): Boolean {
+        val decision =
+            try {
+                engine.preview(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runnerId))
+            } catch (e: IOException) {
+                journal(
+                    unit.game.gameId,
+                    JournalKind.ERROR,
+                    "${unit.name}: ${e.message ?: "Could not reach the server"}",
+                )
+                null
+            }
+        val newer = decision is Decision.Pull
+        if (newer) journal(unit.game.gameId, JournalKind.NEWER_AVAILABLE, "${unit.name}: newer save on the server")
+        return newer
+    }
+
+    /** Applies the user's choice for a conflict found earlier. Returns the result, or null if no server is set up. */
+    public suspend fun resolve(
+        game: GameKey,
+        resolution: Resolution,
+    ): UnitResult? =
+        exclusive {
+            val pending = _conflicts.value[game] ?: return@exclusive null
+            val unit = pending.unit
+            val backend = ports.backend() ?: return@exclusive null
+            val runner = unit.runner
+            if (runner != null && ports.isRunning(runner)) {
+                return@exclusive skipped(unit, "$runner is running; resolve after it closes")
+            }
+            try {
+                val result =
+                    ports
+                        .engine(
+                            backend,
+                        ).resolve(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner), resolution)
+                record(unit, result, SyncTrigger.MANUAL)
+                UnitResult.Done(unit, result.outcome)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                failed(unit, e.message ?: "Could not resolve", retryable = true)
+            }
+        }
+
+    private val SyncTrigger.label: String
+        get() =
+            when (this) {
+                SyncTrigger.MANUAL -> "you asked"
+                SyncTrigger.SESSION_END -> "after play"
+                SyncTrigger.PERIODIC -> "background"
+                SyncTrigger.NETWORK -> "network back"
+                SyncTrigger.BEFORE_LAUNCH -> "before launch"
+            }
+}

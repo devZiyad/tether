@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.sync
+
+import io.github.devziyad.tether.core.model.SnapshotManifest
+import io.github.devziyad.tether.core.model.SnapshotReason
+import io.github.devziyad.tether.core.storage.CorruptObjectException
+import io.github.devziyad.tether.core.storage.RestoreEngine
+import io.github.devziyad.tether.core.storage.SaveSetHasher
+import io.github.devziyad.tether.core.storage.SaveTree
+import io.github.devziyad.tether.core.storage.SnapshotStore
+import java.io.FileNotFoundException
+
+/**
+ * One game to sync on this device.
+ *
+ * @property tree the game's save files, already limited to the location's patterns (the engine deletes files of the
+ * tree that are not in a pulled snapshot).
+ * @property base the last synced snapshot, kept by the caller; null if never synced.
+ */
+public class SyncTarget(
+    public val game: GameKey,
+    public val tree: SaveTree,
+    public val base: Base?,
+    public val runner: String? = null,
+)
+
+public sealed interface SyncOutcome {
+    public data object UpToDate : SyncOutcome
+
+    public data class Pushed(
+        val snapshot: SnapshotManifest,
+        val objectsUploaded: Int,
+        val bytesUploaded: Long,
+    ) : SyncOutcome
+
+    /** [preRestore] is the snapshot of the local state that the pull replaced. */
+    public data class Pulled(
+        val head: Head,
+        val preRestore: SnapshotManifest,
+    ) : SyncOutcome
+
+    /** Nothing was changed. The caller shows the conflict and later calls [SyncEngine.resolve]. */
+    public data class NeedsResolution(
+        val conflict: Decision.Conflict,
+    ) : SyncOutcome
+
+    /** Nothing was changed; try again later. */
+    public data class Waiting(
+        val reason: WaitReason,
+    ) : SyncOutcome
+
+    /**
+     * A conflict was resolved. [merge] is now this device's head. [pinned] are snapshots the caller should pin so the
+     * retention policy never removes them (the preserved local copy of "keep both"). [preservedLocal] is the snapshot
+     * that holds the local state that was replaced, if any.
+     */
+    public data class Merged(
+        val merge: SnapshotManifest,
+        val pinned: List<String>,
+        val preservedLocal: SnapshotManifest?,
+    ) : SyncOutcome
+}
+
+/** The outcome plus the base the caller must store afterwards (unchanged if nothing was synced). */
+public data class SyncResult(
+    val outcome: SyncOutcome,
+    val base: Base?,
+)
+
+public sealed interface Resolution {
+    /** Keep this device's files; they become the merge. */
+    public data object KeepLocal : Resolution
+
+    /** Take the files of [head] (one of the conflicting heads); the local files are snapshotted first. */
+    public data class KeepRemote(
+        val head: Head,
+    ) : Resolution
+
+    /** Like [KeepRemote], and the local files are also published as a pinned snapshot that is a parent of the merge. */
+    public data class KeepBoth(
+        val head: Head,
+    ) : Resolution
+}
+
+/**
+ * Session-aware sync of one game against a [Backend] (SPEC section 2/3, ADR 0005).
+ *
+ * Guarantees, each covered by tests:
+ * - A failure at any step of a push leaves every head unchanged (own head is written last).
+ * - Nothing local is overwritten without a snapshot of it first (pulls and "keep remote" go through
+ *   [RestoreEngine], which snapshots, verifies and rolls back).
+ * - Pending or incomplete remote data never causes a write.
+ * - Resolving a conflict publishes a merge whose parents cover every diverging head.
+ *
+ * The engine does not decide *when* to sync (sessions do, ADR 0006) and does not persist the base: it returns it.
+ * Network and I/O failures are thrown as [java.io.IOException].
+ */
+@Suppress("TooManyFunctions") // one cohesive protocol: sync, preview, resolve and their publish steps
+public class SyncEngine(
+    private val backend: Backend,
+    private val store: SnapshotStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val restoreEngine = RestoreEngine(store)
+
+    /** Looks at the remote and local state and does what SPEC section 2 says. */
+    public suspend fun sync(target: SyncTarget): SyncResult {
+        val remote = readRemote(target.game)
+        return act(target, SyncDecider.decide(readLocal(target), remote))
+    }
+
+    /**
+     * What [sync] would do, without doing it: reads the remote and decides, and writes nothing, locally or remotely.
+     * Safe to call while a game is running.
+     */
+    public suspend fun preview(target: SyncTarget): Decision =
+        SyncDecider.decide(readLocal(target), readRemote(target.game))
+
+    /** Resolves the current conflict. If it is no longer a conflict (it changed meanwhile) the usual sync runs. */
+    public suspend fun resolve(
+        target: SyncTarget,
+        resolution: Resolution,
+    ): SyncResult {
+        val remote = readRemote(target.game)
+        val local = readLocal(target)
+        val decision = SyncDecider.decide(local, remote)
+        if (decision !is Decision.Conflict) return act(target, decision)
+        require(resolution !is Resolution.KeepLocal || local.setHash != null) { "There is nothing local to keep" }
+        val chosen = (resolution as? Resolution.KeepRemote)?.head ?: (resolution as? Resolution.KeepBoth)?.head
+        require(chosen == null || decision.heads.any { it.snapshotId == chosen.snapshotId }) {
+            "The chosen head is not one of the conflicting heads"
+        }
+        val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
+        return when (resolution) {
+            is Resolution.KeepLocal -> publishMerge(target, parents, null, emptyList())
+            is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
+            is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
+        }
+    }
+
+    private suspend fun readRemote(game: GameKey): FrontierState =
+        FrontierComputer.compute(backend.listHeads(game), backend.listRetired()) { backend.getSet(game, it) }
+
+    private fun readLocal(target: SyncTarget): LocalState {
+        val hash = if (target.tree.list().isEmpty()) null else SaveSetHasher.hash(target.tree).setHash
+        return LocalState(hash, target.base)
+    }
+
+    private suspend fun act(
+        target: SyncTarget,
+        decision: Decision,
+    ): SyncResult =
+        when (decision) {
+            Decision.Nothing -> SyncResult(SyncOutcome.UpToDate, target.base)
+            is Decision.InSync ->
+                SyncResult(
+                    SyncOutcome.UpToDate,
+                    Base(decision.head.snapshotId, decision.head.setHash),
+                )
+            is Decision.Push -> push(target, decision.parents)
+            is Decision.Pull -> pull(target, decision.head)
+            is Decision.Conflict -> SyncResult(SyncOutcome.NeedsResolution(decision), target.base)
+            is Decision.Waiting -> SyncResult(SyncOutcome.Waiting(decision.reason), target.base)
+        }
+
+    private suspend fun push(
+        target: SyncTarget,
+        parents: List<String>,
+    ): SyncResult {
+        val snapshot = snapshotAndPublish(target, SnapshotReason.SESSION_END, parents)
+        return SyncResult(
+            SyncOutcome.Pushed(snapshot.manifest, snapshot.objects, snapshot.bytes),
+            Base(snapshot.manifest.snapshotId, snapshot.manifest.setHash),
+        )
+    }
+
+    private class Published(
+        val manifest: SnapshotManifest,
+        val objects: Int,
+        val bytes: Long,
+    )
+
+    /** Snapshots the tree, uploads objects then the set, and only then publishes this device's head. */
+    private suspend fun snapshotAndPublish(
+        target: SyncTarget,
+        reason: SnapshotReason,
+        parents: List<String>,
+    ): Published {
+        val manifest = store.create(target.tree, target.game.gameId, target.game.format, reason, target.runner, parents)
+        val upload = upload(target.game, manifest)
+        backend.putOwnHead(target.game, Head(manifest.snapshotId, manifest.setHash, backend.deviceId, clock()))
+        return Published(manifest, upload.first, upload.second)
+    }
+
+    /** Uploads the blobs the remote lacks, then the manifest. Returns (objects uploaded, bytes uploaded). */
+    private suspend fun upload(
+        game: GameKey,
+        manifest: SnapshotManifest,
+    ): Pair<Int, Long> {
+        var objects = 0
+        var bytes = 0L
+        for (file in manifest.files.distinctBy { it.sha256 }) {
+            if (!backend.hasObject(file.sha256, file.size)) {
+                backend.putObject(file.sha256, file.size) { store.openBlob(file.sha256) }
+                objects++
+                bytes += file.size
+            }
+        }
+        backend.putSet(game, manifest)
+        return objects to bytes
+    }
+
+    private suspend fun pull(
+        target: SyncTarget,
+        head: Head,
+    ): SyncResult {
+        val applied = applyRemote(target, head)
+        return if (applied == null) {
+            SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
+        } else {
+            SyncResult(SyncOutcome.Pulled(head, applied), Base(head.snapshotId, head.setHash))
+        }
+    }
+
+    /**
+     * Downloads and verifies [head]'s snapshot into the local store, then restores it into the tree (which snapshots
+     * the current state first). Returns that pre-restore snapshot, or null if the remote objects are not ready; in
+     * that case the tree was not touched.
+     */
+    private suspend fun applyRemote(
+        target: SyncTarget,
+        head: Head,
+    ): SnapshotManifest? {
+        val manifest = backend.getSet(target.game, head.snapshotId) ?: return null
+        return if (importRemote(manifest)) {
+            restoreEngine.restore(manifest.snapshotId, target.tree, target.runner).preRestore
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Downloads the manifest's objects into the local store. Returns false if some are missing or corrupt on the
+     * remote (not synced yet): that is "not ready", not an error. Real I/O and network failures are rethrown.
+     */
+    private suspend fun importRemote(manifest: SnapshotManifest): Boolean =
+        runCatching {
+            for (file in manifest.files.distinctBy { it.sha256 }) {
+                if (!store.hasBlob(
+                        file.sha256,
+                    )
+                ) {
+                    store.importBlob(file.sha256, file.size, backend.getObject(file.sha256))
+                }
+            }
+            store.importManifest(manifest)
+        }.fold(
+            onSuccess = { true },
+            onFailure = { if (it is FileNotFoundException || it is CorruptObjectException) false else throw it },
+        )
+
+    private suspend fun keepRemote(
+        target: SyncTarget,
+        mergeParents: List<String>,
+        head: Head,
+        preserve: Boolean,
+    ): SyncResult {
+        val copy = if (preserve) preserveLocal(target) else null
+        val localHash = if (target.tree.list().isEmpty()) null else SaveSetHasher.hash(target.tree).setHash
+        val preRestore = applyRemote(target, head)
+        if (preRestore == null) return SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
+        val parents = (mergeParents + listOfNotNull(copy?.snapshotId)).distinct().sorted()
+        val preserved = copy ?: preRestore.takeIf { localHash != null }
+        return publishMerge(target, parents, preserved, listOfNotNull(copy?.snapshotId))
+    }
+
+    /** Uploads the local state as its own (head-less) snapshot so every device can see it. */
+    private suspend fun preserveLocal(target: SyncTarget): SnapshotManifest? {
+        if (target.tree.list().isEmpty()) return null
+        val parents = listOfNotNull(target.base?.snapshotId)
+        val game = target.game
+        val copy =
+            store.create(
+                target.tree,
+                game.gameId,
+                game.format,
+                SnapshotReason.CONFLICT_COPY,
+                target.runner,
+                parents,
+            )
+        upload(game, copy)
+        return copy
+    }
+
+    private suspend fun publishMerge(
+        target: SyncTarget,
+        parents: List<String>,
+        preservedLocal: SnapshotManifest?,
+        pinned: List<String>,
+    ): SyncResult {
+        val published = snapshotAndPublish(target, SnapshotReason.MERGE, parents)
+        val merge = published.manifest
+        return SyncResult(SyncOutcome.Merged(merge, pinned, preservedLocal), Base(merge.snapshotId, merge.setHash))
+    }
+}

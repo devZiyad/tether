@@ -167,4 +167,53 @@ class SnapshotStoreTest {
         t.openWrite("a").use { it.write("changed".toByteArray()) }
         assertContentEquals("original".toByteArray(), store.openBlob(m.files[0].sha256).use(InputStream::readBytes))
     }
+
+    @Test
+    fun createRecordsParents() {
+        val m = store.create(tree("a" to "x"), "g", "fmt", SnapshotReason.MERGE, null, parents = listOf("p1", "p2"))
+        assertEquals(listOf("p1", "p2"), store.get(m.snapshotId)?.parents)
+        assertEquals(emptyList(), snap(tree("a" to "y")).parents)
+    }
+
+    @Test
+    fun importedBlobsAreVerifiedAndABadOneStoresNothing() {
+        val bytes = "from another device".toByteArray()
+        val sha = CanonicalHash.sha256(bytes)
+        assertTrue(!store.hasBlob(sha))
+        assertFailsWith<CorruptObjectException> {
+            store.importBlob(
+                sha,
+                bytes.size.toLong(),
+                "tampered".byteInputStream(),
+            )
+        }
+        assertFailsWith<CorruptObjectException> { store.importBlob(sha, 3, bytes.inputStream()) } // wrong size
+        assertTrue(!store.hasBlob(sha))
+        assertEquals(0, objectCount())
+        store.importBlob(sha, bytes.size.toLong(), bytes.inputStream())
+        store.importBlob(sha, bytes.size.toLong(), bytes.inputStream()) // idempotent
+        assertTrue(store.hasBlob(sha))
+        assertContentEquals(bytes, store.openBlob(sha).use(InputStream::readBytes))
+    }
+
+    @Test
+    fun anImportedManifestKeepsItsIdAndNeedsAllItsBlobs() {
+        val other = SnapshotStore(dir.resolve("other-device"), "device-b")
+        val m =
+            other.create(
+                tree("a" to "one", "b" to "two"),
+                "g",
+                "fmt",
+                SnapshotReason.SESSION_END,
+                null,
+                listOf("p"),
+            )
+        assertFailsWith<CorruptObjectException> { store.importManifest(m) } // no blobs yet
+        assertNull(store.get(m.snapshotId))
+        for (f in m.files) store.importBlob(f.sha256, f.size, other.openBlob(f.sha256))
+        store.importManifest(m)
+        store.importManifest(m) // idempotent
+        assertEquals(m, store.get(m.snapshotId))
+        assertEquals(emptyList(), store.verify(m))
+    }
 }

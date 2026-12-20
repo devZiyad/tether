@@ -20,6 +20,17 @@ Today every port author re-implements Steam login and cloud saves, and players g
 4. **Works without anyone's cooperation, better with it.** Shared folders + recipes work for any app today; the SDK upgrades the experience for ports that adopt it.
 5. **Least privilege.** Storage Access Framework (SAF) grants, no root, no broad storage permission. Credentials stay in the app and are never exposed to other apps or transforms.
 
+### Who Tether serves
+
+Tether is infrastructure that makes the experience better for everyone, not a launcher.
+
+- **Users:** saves sync silently in the background; there is nothing to manage.
+- **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe.
+- **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (sessions, sync, achievements), so they never have to build Steam login or cloud saves themselves.
+- **Community:** game profiles, runner profiles and transforms are data that anyone can contribute.
+
+Every design choice is checked against this list: no design may require a frontend, a port or a user to change what they already do.
+
 ### Explicit non-goals
 
 - No custom/save-file-derived achievements for ports that don't adopt the SDK. Those ports get saves + playtime only.
@@ -46,14 +57,25 @@ Today every port author re-implements Steam login and cloud saves, and players g
 
 ### Sync state (per Game × Location)
 
-Store the **base hash** = hash of the save set at the last successful sync. On each sync:
+Synced snapshots form a graph: every synced snapshot lists its **parents** (the snapshot(s) it was made from). Each device publishes one **head** (a snapshot id). The **frontier** is the set of heads (retired devices excluded) that no other head descends from. The **base** is the snapshot this device last synced (its id and its `setHash`). **Ordering comes only from the parent graph**; clocks (`updatedAt`, `createdAt`) are for display and are never used to decide anything. On each sync:
 
-- local == base, remote == base → nothing to do
-- local ≠ base, remote == base → push
-- local == base, remote ≠ base → pull
-- local ≠ base, remote ≠ base → **conflict** → prompt (show device, time, size, session playtime for both; options: keep local / keep remote / keep both as snapshots)
+- frontier is empty → push (if there is anything local)
+- frontier is one head `h`:
+  - `h` has the same `setHash` as local → in sync (record `h` as the base)
+  - `h` is the base: local unchanged → nothing; local changed → **push** (parents = `[h]`)
+  - `h` descends from the base: local unchanged → **pull**; local changed → **conflict**
+  - `h` is older than, or unrelated to, the base: local changed → push if `h` is an ancestor of the base, **conflict** otherwise; local unchanged → pull
+  - never synced (no base) and local differs → **conflict**; local empty → pull
+- frontier has two or more heads → **conflict** (devices diverged), whatever the local state
+- a head whose manifest (or an ancestor needed to decide) is not visible yet is *pending*: nothing is pushed, pulled or overwritten until it is visible
 
-All hashing is over the *canonical* save set (sorted relative paths + file SHA-256).
+A conflict prompt shows device, time, size and session playtime for each side. **Every resolution creates a merge snapshot** whose parents include **every** frontier head, so the frontier collapses to one head and the conflict does not come back:
+
+- **Keep local:** the local content is the merge snapshot's content.
+- **Keep remote:** the chosen remote head's content is the merge's content; the local content is first kept as a snapshot.
+- **Keep both:** like keep remote, and the local content is also uploaded as a pinned snapshot that is a parent of the merge, so it stays visible on every device.
+
+In all cases the overwritten state is snapshotted first. Hashing is over the *canonical* save set (sorted relative paths + file SHA-256).
 
 ---
 
@@ -106,7 +128,7 @@ App-private storage, content-addressed:
 snapshots/
   objects/<sha256>            raw file blobs (deduplicated)
   sets/<snapshotId>.json      manifest: gameId, format, device, createdAt, runner,
-                              sessionId?, files: [{path, sha256, size, mtime}]
+                              sessionId?, parents: [snapshotId...], files: [{path, sha256, size, mtime}]
 ```
 
 Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by the user. Never delete the snapshot referenced as a sync base.
@@ -115,15 +137,22 @@ Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by 
 
 ```
 /<root>/Tether/v1/
+  objects/<sha256>              blobs, shared by all games (deduplicated)          (immutable, written once)
   games/<gameId>/<format>/
-    head.json               {snapshotId, setHash, device, updatedAt}
-    sets/<snapshotId>.json
-    objects/<sha256>
-  devices/<deviceId>.json
-  sessions/<yyyy-mm>.jsonl  (playtime log, append-only per device file to avoid write races)
+    heads/<deviceId>.json       {schema, snapshotId, setHash, device, updatedAt}   (written only by that device)
+    sets/<snapshotId>.json      manifest incl. parents: [snapshotId...]            (immutable, written once)
+  devices/<deviceId>.json       {deviceId, name, lastSeen}                         (written only by that device)
+  retired/<deviceId>.json       {deviceId, retiredAt}   marker; may be written by any device (same content)
+  sessions/<yyyy-mm>/<deviceId>.jsonl   playtime log; each device rewrites only its own file
 ```
 
-`head.json` is updated last, using conditional writes (ETag / `If-Match`) so two devices can't clobber each other; a failed precondition becomes a re-sync / conflict.
+**No server atomics are required** (ADR 0005). Every mutable file has exactly one writer (the device named in its path); everything else is immutable and content- or id-addressed. That works on any WebDAV server, including ones that ignore `If-Match` (verified: `rclone serve webdav` does), and on a plain shared folder synced by Syncthing or Nextcloud, where one-writer-per-file means the sync tool never produces a conflict copy of a head.
+
+- **Push order:** objects → set manifest → own head, last. A push interrupted before the head write leaves every head unchanged; unreferenced objects are harmless.
+- **Frontier:** computed from the heads and the parent graph (section 2). `updatedAt` is display-only. A head whose manifest is not (yet) readable is *pending*, never an error and never data loss; an ancestor that cannot be read makes the decision *incomplete*, and an incomplete decision never writes anything.
+- **Retiring a device** adds `retired/<deviceId>.json`. A retired device's head is ignored when computing the frontier (a head that is an ancestor of the frontier is ignored anyway). Its snapshots stay in the graph and in history.
+- A file that is not `<deviceId>.json` where a head is expected (for example a Syncthing `.sync-conflict-*` copy) is ignored and reported in the sync log.
+- Objects are verified by SHA-256 when downloaded; a missing or corrupt object makes the head pending.
 
 ---
 
@@ -149,6 +178,7 @@ Everything runner-specific is data. The scanner is generic: it applies a runner 
   "runnerId": "example-runner",
   "name": "Example Runner (synthetic example)",
   "suggestedFolder": "Example/Saves",
+  "packages": ["com.example.runner"],
   "needs": [],
   "format": "example-format",
   "unit": {
@@ -169,6 +199,7 @@ Everything runner-specific is data. The scanner is generic: it applies a runner 
 - `unit.key` / `unit.name` / identity values are templates over the rules' named groups: `{name}` and `{name|lower}` only. Every `save`/`lock` rule must define the groups the templates use.
 - Identities: `switchTitleId` (`value`: template giving the 16-hex ID) or `romSha1` (`romWithBasename`: template giving a ROM file name without extension; the SHA-1 of the ROM with that name in a ROM folder; requires `needs: ["roms"]`).
 - `format` is the default save-format tag; a game profile's location format wins. Tags are opaque to the app.
+- `packages` (optional): the Android package name(s) of the runner's app. Session detection watches exactly these packages, and the "sync then launch" intent forwards launches only to them. Only list packages you have seen on a device. A runner without `packages` is scanned and synced like any other, just not session-detected. One package may belong to one runner only (the validator rejects duplicates), so a detected session always maps to one runner.
 - **Security:** `match` runs on users' devices from community data, so all registry regexes are RE2/J (linear time, no catastrophic backtracking, no backreferences or lookaround), at most 400 characters. The validator rejects anything RE2/J cannot compile. Flags go inline, e.g. `(?i)`. Named groups are `(?<name>...)`.
 - Game profile locations refer to a runner by `runnerId`; a runner id without a dot must have a runner profile, otherwise it is an Android package name (hint-only matching).
 - A game profile's `files` are diagnostic hints; the runner profile decides what is synced.
@@ -244,7 +275,7 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Phase 2 — Session-aware sync between devices (WebDAV)
 
-- `Backend` interface: `listHeads`, `getHead`, `putObject`, `getObject`, `putSet`, `compareAndSetHead`.
+- `Backend` interface (ADR 0005): `listHeads`, `getHead`, `putOwnHead`, `hasObject`, `putObject`, `getObject`, `putSet`, `getSet`, device/retire records. It needs **no atomic primitive** (no compare-and-set, no locks): every mutable remote file has a single writer, so any store that can put, get and list files can implement it, including a plain folder. The sync engine never depends on a specific backend.
 - WebDAV implementation (works with Nextcloud, `rclone serve webdav`, a home server). Credentials in Android Keystore-backed encrypted storage.
 - Session detection: `UsageStatsManager` (user grants usage access). Runner enters foreground → session start → **pull** if remote is newer; runner leaves foreground (debounced, e.g. 10 s) → session end → snapshot → **push**.
 - Manual "sync now" per game and global.
@@ -295,7 +326,9 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Future (not scheduled)
 
-- rclone/Google Drive backend; Syncthing interoperability
+- **Folder backend:** Tether writes its remote layout (section 3) into a local folder that the user syncs with Syncthing, Nextcloud or similar. No server needed. It uses the same per-device-heads protocol as WebDAV: each device writes only its own head file, so the sync tool has nothing to conflict on, and divergence is detected from the frontier heads (several heads that do not descend from each other), never from a single-head base hash. Files that arrive late or half-synced are *pending* (ADR 0005); Syncthing `.sync-conflict-*` copies are ignored and reported. No change to the sync engine is needed, only a new `Backend` implementation.
+- **Runner-native sync awareness:** an optional runner-profile field (for example `"nativeSync": ["webdav", "steamcloud", "icloud"]`) that says which sync a runner already has built in (RetroArch has cloud sync), and a per-runner setting: *Tether manages* / *runner manages* (Tether only displays and snapshots) / *off*, so Tether never fights a runner's own sync.
+- rclone/Google Drive backend
 - Desktop companion (or OpenSave/Ludusavi interop) for non-Steam PC sync
 - Registry web viewer
 

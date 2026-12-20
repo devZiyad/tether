@@ -13,6 +13,8 @@ import io.github.devziyad.tether.ui.folders.FoldersScreen
 import io.github.devziyad.tether.ui.game.GameScreen
 import io.github.devziyad.tether.ui.library.LibraryScreen
 import io.github.devziyad.tether.ui.registry.RegistryScreen
+import io.github.devziyad.tether.ui.sync.SyncLogScreen
+import io.github.devziyad.tether.ui.sync.SyncSettingsScreen
 
 @Composable
 fun TetherNav() {
@@ -23,6 +25,7 @@ fun TetherNav() {
                 onOpenGame = { nav.navigate(Routes.game(it)) },
                 onOpenFolders = { nav.navigate(Routes.FOLDERS) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenSync = { nav.navigate(Routes.SYNC) },
                 onAddGame = { nav.navigate(Routes.ADD_GAME) },
             )
         }
@@ -30,6 +33,10 @@ fun TetherNav() {
             GameScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) { RegistryScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.SYNC) {
+            SyncSettingsScreen(onBack = { nav.popBackStack() }, onOpenLog = { nav.navigate(Routes.SYNC_LOG) })
+        }
+        composable(Routes.SYNC_LOG) { SyncLogScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.ADD_GAME) {
             AddGameScreen(
                 onBack = { nav.popBackStack() },

@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import io.github.devziyad.tether.core.data.entity.DeviceEntity
+import io.github.devziyad.tether.core.data.entity.PlaySessionEntity
+import io.github.devziyad.tether.core.data.entity.SyncLogEntity
+import io.github.devziyad.tether.core.data.entity.SyncStateEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+public interface SyncStateDao {
+    @Query("SELECT * FROM sync_state WHERE gameId = :gameId AND format = :format")
+    public suspend fun get(
+        gameId: String,
+        format: String,
+    ): SyncStateEntity?
+
+    @Query("SELECT * FROM sync_state")
+    public fun observeAll(): Flow<List<SyncStateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun upsert(state: SyncStateEntity)
+}
+
+@Dao
+public interface SyncLogDao {
+    @Insert
+    public suspend fun insert(line: SyncLogEntity): Long
+
+    @Query("SELECT * FROM sync_log ORDER BY at DESC, id DESC LIMIT :limit")
+    public fun observeRecent(limit: Int): Flow<List<SyncLogEntity>>
+
+    /** Keeps the newest [keep] lines so the log cannot grow without bound. */
+    @Query("DELETE FROM sync_log WHERE id NOT IN (SELECT id FROM sync_log ORDER BY at DESC, id DESC LIMIT :keep)")
+    public suspend fun prune(keep: Int)
+}
+
+@Dao
+public interface PlaySessionDao {
+    @Insert
+    public suspend fun insert(session: PlaySessionEntity): Long
+
+    @Query("UPDATE play_session SET endedAt = :endedAt, gameId = :gameId WHERE id = :id")
+    public suspend fun finish(
+        id: Long,
+        endedAt: Long,
+        gameId: String?,
+    )
+
+    /** Credits a finished session to one game (only when exactly one game's save changed; see ADR 0006). */
+    @Query("UPDATE play_session SET gameId = :gameId WHERE id = :id")
+    public suspend fun attribute(
+        id: Long,
+        gameId: String,
+    )
+
+    /** Sessions that were still open when the app was killed; the tracker closes them on its next start. */
+    @Query("SELECT * FROM play_session WHERE endedAt IS NULL")
+    public suspend fun open(): List<PlaySessionEntity>
+
+    @Query("SELECT * FROM play_session WHERE endedAt IS NOT NULL ORDER BY startedAt")
+    public suspend fun finished(): List<PlaySessionEntity>
+
+    @Query("SELECT * FROM play_session WHERE startedAt >= :since ORDER BY startedAt")
+    public suspend fun since(since: Long): List<PlaySessionEntity>
+
+    @Query("SELECT * FROM play_session ORDER BY startedAt DESC LIMIT :limit")
+    public fun observeRecent(limit: Int): Flow<List<PlaySessionEntity>>
+}
+
+@Dao
+public interface DeviceDao {
+    @Query("SELECT * FROM device ORDER BY isThisDevice DESC, name COLLATE NOCASE")
+    public fun observeAll(): Flow<List<DeviceEntity>>
+
+    @Query("SELECT * FROM device")
+    public suspend fun getAll(): List<DeviceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun upsertAll(devices: List<DeviceEntity>)
+
+    @Query("DELETE FROM device WHERE deviceId NOT IN (:keep)")
+    public suspend fun deleteAllExcept(keep: List<String>)
+}

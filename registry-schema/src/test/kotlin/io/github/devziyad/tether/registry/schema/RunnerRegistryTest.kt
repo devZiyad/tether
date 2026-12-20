@@ -69,6 +69,40 @@ class RunnerRegistryTest {
     }
 
     @Test
+    fun packagesAreOptionalAndMustLookLikeAndroidPackageNames() {
+        fun problems(packages: String) =
+            RegistryValidator.validateRunner(runner(extra = ""","packages":$packages"""), "example-runner.json")
+        assertEquals(emptyList(), problems("""["com.example.runner","com.example.runner.beta"]"""))
+        assertTrue(problems("[]").isNotEmpty(), "an empty list says nothing; leave the field out")
+        assertTrue(problems("""["nodots"]""").isNotEmpty())
+        assertTrue(problems("""["com.example.runner","com.example.runner"]""").isNotEmpty(), "duplicates")
+        assertTrue(problems("""["com.1bad.name"]""").isNotEmpty(), "segment starting with a digit")
+        assertTrue(problems("""["com.example/../x"]""").isNotEmpty())
+        assertTrue(problems("""[42]""").isNotEmpty())
+    }
+
+    @Test
+    fun twoRunnersMayNotClaimTheSamePackage() {
+        val a = runner(id = "runner-a", extra = ""","packages":["com.example.shared"]""")
+        val b = runner(id = "runner-b", extra = ""","packages":["com.example.shared"]""")
+        val problems = RegistryValidator.validateRegistry(registry(mapOf("runner-a" to a, "runner-b" to b)))
+        assertEquals("runners/runner-b.json", problems.single().file)
+        assertTrue("com.example.shared" in problems.single().message && "runner-a" in problems.single().message)
+        val distinct = runner(id = "runner-b", extra = ""","packages":["com.example.other"]""")
+        assertEquals(
+            emptyList(),
+            RegistryValidator.validateRegistry(
+                registry(
+                    mapOf(
+                        "runner-a" to a,
+                        "runner-b" to distinct,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun patternsRe2CannotRunAreRejectedWithAClearReason() {
         fun bad(match: String) =
             messages(

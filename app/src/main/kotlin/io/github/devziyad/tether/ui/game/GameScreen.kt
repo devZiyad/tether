@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,8 +41,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.data.entity.SnapshotEntity
 import io.github.devziyad.tether.core.model.SnapshotReason
+import io.github.devziyad.tether.launch.SyncThenLaunch
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
+import io.github.devziyad.tether.ui.sync.GameSyncSection
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +60,8 @@ fun GameScreen(
     val files by viewModel.files.collectAsState()
     val busy by viewModel.busy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val playContext = LocalContext.current
+    val scope = rememberCoroutineScope()
     var restoring by remember { mutableStateOf<SnapshotEntity?>(null) }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -75,6 +81,19 @@ fun GameScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (locations.isNotEmpty()) {
+                item {
+                    // Same "sync then launch" intent that frontends use: pulls first, then starts the runner.
+                    Button(
+                        onClick = { playContext.startActivity(SyncThenLaunch.forGame(playContext, viewModel.gameId)) },
+                    ) {
+                        Text("Play")
+                    }
+                }
+            }
+            if (locations.isNotEmpty()) {
+                item { GameSyncSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
+            }
             if (identities.isNotEmpty()) {
                 item { Section("Identity") }
                 items(

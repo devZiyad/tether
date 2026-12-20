@@ -7,6 +7,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+Phase 2 — Session-aware sync (WebDAV).
+
+### Added
+
+- Sync of registry games through a user-run WebDAV server, using the per-device-heads protocol (ADR 0005): no server
+  atomics needed, one writer per remote file, parents as a list, ordering only from the parent graph, retire device,
+  and safe handling of files that are not visible yet. An interrupted push leaves every head unchanged.
+- Conflict prompt (device, time, size, playtime per side) with keep local / keep remote / keep both; every resolution
+  publishes a merge snapshot that collapses the frontier, and the overwritten state is always snapshotted first.
+- Play-session detection with UsageStats and a `specialUse` foreground service (ADR 0006): polling only while the
+  screen is on, backing off when no runner is open, restart after boot if enabled. Sessions are credited to a game
+  only if exactly one game's save changed.
+- Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`), playtime in the library and the conflict prompt.
+- `SyncCoordinator`: syncs after a session, every 30 minutes (WorkManager), when the network returns, and on demand;
+  never while a runner is open.
+- A "Newer save on your server" notification when a runner app opens while the server is ahead of this device (noticed
+  within about 5 s; nothing is changed until you sync).
+- "Sync then launch" intent for frontends and a Play button (`docs/integration/frontends.md`); only packages the
+  registry lists for a runner are ever started.
+- Sync settings screen (server, Keystore-encrypted credentials, test, devices, retire, sign out), sync log screen,
+  sync badge in the library. Cleartext http is limited to private addresses.
+- Runner profiles can list Android `packages`; the Peanuts Native profile lists its package.
+- Room schema v2 with a non-destructive migration; `docs/sync.md`.
+
+### Changed
+
+- The remote layout shares `objects/` across games (SPEC section 3 corrected).
+- The registry download is https-only.
+
 ## [0.2.0] - 2026-12-20
 
 Phase 1 — Local save library.
@@ -55,6 +86,7 @@ Phase 0 — Repository & foundations.
   `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
   `docs/adr/0001-architecture.md`.
 
-[Unreleased]: https://github.com/devZiyad/tether/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/devZiyad/tether/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/devZiyad/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/devZiyad/tether/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/devZiyad/tether/releases/tag/v0.1.0

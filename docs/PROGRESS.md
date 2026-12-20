@@ -69,3 +69,173 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
   is shown as an unmatched game with a note (`RetroArchScanner`). A `.zip` central directory stores a CRC32 per
   entry, so zipped ROMs could be matched against registry `romCrc32` identities without extracting anything
   (the registry schema would need a CRC32 identity; SPEC section 2 already lists CRC32). Revisit after Phase 1.
+
+## Phase 2 — Session-aware sync (branch `phase-2-sync`)
+
+Protocol decision (ADR 0005): **per-device heads, parent graph, no server atomics.** The compat probe (2.1) showed
+that the maintainer's `rclone serve webdav` ignores `If-Match` / `If-None-Match`, so SPEC's single `head.json` with
+compare-and-set cannot work there.
+
+- [x] 2.1 WebDAV conditional-write compat probe + `webdavCompat` task. Result: conditional writes **not** honoured
+      (ETags are fine) → fallback chosen
+- [x] 2.1a Protocol decision recorded: SPEC section 1 ("Who Tether serves"), 2 (frontier rules), 3 (remote layout),
+      Phase 2 Backend bullet; ADR 0005
+- [x] 2.2 `:core:model` manifest `parents` (+ new snapshot reasons); `:core:sync` `Backend` interface and model,
+      `InMemoryBackend`, fault-injecting backend, shared Backend contract tests
+- [x] 2.3 Parent graph + frontier computation (retired devices, pending/incomplete handling); tests
+- [x] 2.4 Sync decision function (SPEC section 2 table); table tests, incl. "resolving collapses the frontier"
+      for 2 and 3 diverged devices
+- [x] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
+      overwrite invariant; interrupted-push tests (a mutation that publishes the head before the upload is caught by
+      3 tests)
+- [x] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET) implementing `Backend`; the shared `BackendContract` plus
+      WebDAV-specific tests (partial upload, interrupted head write, junk heads, path safety, auth, no host in errors)
+      against the in-process server. `hasObject` now takes the size so a half-uploaded blob counts as absent. Objects
+      live in a shared `objects/<sha256>` (SPEC §3 corrected).
+- [x] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `play_session`, `device`.
+      `MIGRATION_1_2` is registered through `addTetherMigrations()` (never destructive). Migration tests (API 29
+      emulator, 3 passing): v1 rows survive, the migrated schema equals `2.json`, deleting a game removes its
+      `sync_state` but keeps its log lines, the new DAOs work through Room.
+- [x] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
+      for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise.
+      `SecretCipher` (AES-256-GCM, field-bound), `ServerUrlPolicy`, `ServerTester`, `SyncSettingsStore`, `BackendFactory`
+      (re-checks the policy on every use), Sync screen under Library → More → Sync. Cleartext is permitted at the
+      platform level (Android cannot express CIDR ranges), so the policy is the enforcement; the registry downloader is
+      now https-only so that change does not widen it. Vault tests on the API 29 emulator found and fixed a crash on a
+      fresh install. Follow-up: retiring a device could offer to keep its unmerged snapshots as local ones.
+- [x] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);
+      registry CI pinned to the exact tether commit SHA until `v0.3.0`.
+      Schema, model, duplicate-package rule and tests are in tether (`a874948`). Peanuts Native package
+      `dev.nxnative.android.peanuts` confirmed with a read-only `pm list packages` (filtered) on the S23. RetroArch's
+      packages are deliberately not listed: not verified on a device. Registry repo (local branch `phase-2-sync`,
+      not pushed): profile `ee0d6ab`, CI pinned to tether `a874948` in `6afcd92`; the bundled registry and
+      `registry-pin.txt` here point at `6afcd92`. **Push order matters:** tether `phase-2-sync` first (the registry CI
+      checks out that commit), then the registry branch. At release, switch the registry pin to `v0.3.0`.
+- [x] 2.10 (done: `SessionTracker`/`SessionMonitor`/`PollPolicy` in `:core:session` with 18 JVM tests; UsageStats source,
+      `specialUse` foreground service, boot restart, permission flow in the Sync screen; 3 emulator tests found and
+      fixed a stop-after-start crash; ADR 0006. Not yet exercised on a real runner: that is acceptance, 2.16.)
+      Original scope: `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
+      limits, cheap polling), permission flow; ADR 0006 (incl. per-game attribution comes from the Phase 5 SDK)
+- [x] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
+      mid-session. Done: `SyncCoordinator`/`SyncPorts` in `:core:sync` (7 JVM tests: push/pull, runner open is skipped,
+      per-runner sync, read-only preview, conflicts held, one failure does not stop others, no server), `SyncEngine.preview`,
+      Room-backed `AppSyncPorts` (registry games only; fills `sync_state`/`sync_log`; indexes new snapshots),
+      `SessionSyncListener` (attribution only if exactly one game's save changed; 4 emulator tests), WorkManager
+      `SyncWorker` (30 min, network constraint, retry when back online), `ForegroundProbe` safety net. **Not yet
+      done here:** the "Sync now" buttons and sync status UI come with 2.13.
+- [x] 2.12 "Sync then launch" intent (public, documented, guarded to registry packages), Game screen Play button,
+      `docs/integration/frontends.md`. Done: `LaunchActivity` (exported, action
+      `io.github.devziyad.tether.action.SYNC_THEN_LAUNCH`, extras `GAME_ID` or `LAUNCH_INTENT`), `LaunchPlanner`
+      (only packages the registry lists for a runner; URI grants, clip data and selector stripped; 8 emulator tests),
+      `LaunchViewModel` (20 s timeout; on failure, conflict or "still uploading" the game is not started until the
+      user chooses Start anyway / Try again / Open Tether / Cancel), Play button on the Game screen using the same
+      intent, `<queries>` for launcher apps. Not exercised against a real frontend yet (acceptance, 2.16).
+- [x] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library. Done: Game screen "Sync"
+      card (last result, "Sync now", conflict card), conflict prompt per SPEC §2 (device, time, size, playtime per side;
+      Keep this device's / Keep this one / Keep this one and also keep mine), Library badge (Local only / Synced / Needs
+      your decision) and local playtime, Sync log screen with "Sync all now" (Sync settings → log). The prompt reads
+      remote sides on demand; the resolution logic itself is covered by the engine and coordinator tests. Compose UI
+      itself is not covered by automated tests (checked by hand in 2.16).
+- [x] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`). Done: `SessionLogStore` added to `Backend`
+      (in-memory, WebDAV, contract tests on both), `PlaytimeLog` (JSON lines, UTC months, bad lines skipped, summary per
+      game / device / unattributed runner), published after every sync batch by rewriting only this device's files
+      (unchanged months skipped); a playtime failure is logged and never fails a sync.
+- [x] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG. Done: ADRs 0005 and 0006 (with the Play
+      policy note), WorkManager in `dependencies.md`, README status, CHANGELOG `[Unreleased]` (renamed `0.3.0` at
+      release), `docs/sync.md` (user guide), `docs/integration/frontends.md`.
+- [x] 2.16 Acceptance, adapted (the Odin 3 Portal is not available yet): device A = the S23 Ultra (real Peanuts
+      Native + Hollow Knight), device B = the emulator with a copy of the Hollow Knight save layout. Snapshots were
+      taken on both first. `TwoDeviceAcceptanceTest` also covers the scenarios in-process. Passed on the real setup:
+      (a) play on A, exit, B pulls and the files match; (b) restore an older snapshot on B, push, Play via Tether on
+      A pulls it and the game loads that version; (c) offline edits on both: conflict prompt, "keep both" and "keep
+      this one" resolve to one head; (d) a network cut mid-push leaves the heads unchanged and the retry succeeds;
+      (e) opening Peanuts directly: detected within ~4 s and a "Newer save on your server" notification, then the
+      session-end sync pulls it. Repeat with a real second device: see the follow-ups.
+
+### Handoff (end of Phase 2, for a fresh session)
+
+**Where things stand.** Phase 2 is done and released as `v0.3.0`: `phase-2-sync` was merged to `main` (merge commit
+`merge: phase 2 — session-aware sync`) and tagged `v0.3.0` in both repos (`tether`, `tether-registry`); the phase
+branches were deleted. The registry's CI pin (`TETHER_REF`) now points at the tether tag `v0.3.0` instead of a commit
+SHA. Tags: `v0.1.0`, `v0.2.0`, `v0.3.0`. All tasks 2.1–2.16 are done. 2.16 (acceptance) was run with the S23 Ultra
+(device A, real Peanuts Native + Hollow Knight) and the emulator (device B, a copy of the Hollow Knight save layout);
+the Odin 3 is a follow-up. Tests (a) to (e) all passed. **Next: Phase 3 (Steam), branch `phase-3-steam`** from `main`;
+read `docs/SPEC.md` section 5 first and ask before starting, as for every phase.
+
+**What acceptance found and fixed (all committed):** resolving a conflict from the UI crashed with
+`NetworkOnMainThreadException` (sync now always runs on `Dispatchers.IO`); a newer save on the server was only logged,
+so a notification was added; idle polling took ~15 s on average to notice a runner (ceiling now 5 s); a service restart
+mid-session silently dropped the runner (`onResumed`). Passed on the real devices: (a) play on A, B pulls; (b) restore
+on B, push, Play on A pulls the older save and the game loads it; (c) offline edits on both give a conflict prompt,
+and both "keep this one" and "keep both" resolve to one head; (d) a network cut mid-push leaves the heads unchanged.
+
+**Still open (needs the user):** nothing blocks Phase 3. Open follow-ups are listed below (the main ones: the status
+indicator, a per-game sync switch, the launch template, the Odin 3 repeat, the flaky lint task). Never push `main` or
+tags without asking; each release was approved explicitly.
+
+**How to work here.**
+- Commit only through `./gradlew build && git commit -s ...` (the `&&` matters: a `;` once committed past a failed
+  build). Run `./gradlew ktlintFormat` first. Every commit ends with the `Co-Authored-By` line given by the session.
+- `.githooks/pre-push` runs the full build before a push (so every push, including `main` and tags, takes about a
+  minute). Enable it once per clone with `git config core.hooksPath .githooks` (done in the maintainer's clone).
+- Edit files only with the Edit/Write tools (no python/sed). Instrumented tests wipe Tether's data: on the emulator
+  only, unless the user agrees. Emulator: `~/Android/Sdk/emulator/emulator -avd tether-api29 -no-window -gpu
+  swiftshader_indirect -memory 2048 -no-snapshot -no-audio`; with a window for UI walkthroughs; always
+  `ANDROID_SERIAL=emulator-5554`; `adb -s emulator-5554 emu kill` right after; never alongside a full build.
+- Test server: the user's `rclone serve webdav` (credentials only in the gitignored `local.properties` as
+  `webdav.test.url/user/password`; never print or commit them). It ignores `If-Match`, hence ADR 0005. After a cut
+  connection it may answer HTTP 423 until restarted (follow-up below). Automated tests never use it: they use the
+  in-memory backend and the in-process JDK WebDAV server (`TwoDeviceAcceptanceTest`).
+- Phone serial `R5CW91Y0P0N` (S23). Real saves: only touch them with the user's approval, after Tether snapshots.
+
+**Known quirks.** `lintAnalyzeDebugAndroidTest` occasionally fails once and passes on a re-run (seen twice; follow-up
+below). After an app update the session service stays stopped until Tether is opened once (an update-restart receiver
+may not be allowed to start a `specialUse` service; check). The acceptance left test data on the user's server
+(including a Mario Kart 8 upload, because syncing is per runner) and a test edit in the S23's Hollow Knight save; the
+user knows and chose to leave the save as it is. The emulator device was retired in the Sync screen; its old objects
+stay on the server (harmless).
+
+**Deferred on purpose (not Phase 2):** see the follow-ups below and in Phase 1: runner-native sync awareness, folder
+backend (Syncthing), launch template for opening the game directly, status indicator, auto-detecting the runner,
+real "in use" detection, zipped ROMs.
+
+### Follow-ups (not in Phase 2)
+
+- **Per-game sync on/off switch.** Syncing is per runner today, so one game's save in a shared runner folder cannot be
+  kept off the server (found in acceptance: Mario Kart 8 uploaded because Hollow Knight shares the Peanuts folder).
+  Add a per-game "Sync this game" setting, off by default for games the user has not chosen, and make the sync log
+  and the library badge show it.
+- **Fix or quarantine the flaky `lintAnalyzeDebugAndroidTest`.** The Gradle task occasionally fails once and passes on
+  an immediate re-run with no change (seen twice during Phase 2). Find the cause (daemon or configuration-cache
+  interaction?) or exclude it from `./gradlew build` and run it in CI only, so the pre-push hook and local builds are
+  not blocked by a flake.
+
+- **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
+  device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
+- **Open the game directly after sync-then-launch.** Today Play starts the runner (Peanuts Native) and the user
+  opens the game by hand. Lead: Peanuts Native supports home-screen shortcuts per game. Investigate (read-only,
+  later) which intent a pinned shortcut uses, for example `adb shell dumpsys shortcut` after the user creates one,
+  and prefer reusing it over a file `VIEW` intent (Peanuts' `Open` activity takes `VIEW` on a file or content URI,
+  but Tether does not know where the game file is). Design it as an **optional runner-profile `launch` template**
+  using placeholders such as `{titleId}` (this changes the runner-profile schema and SPEC, so it needs approval
+  first). Also consider asking Peanuts Native upstream for a documented launch intent.
+- **Always show what Tether is doing (design later).** Players should be able to see its state instead of guessing
+  whether to wait, whether something failed, or whether all is fine: for example a short status notification or
+  indicator with "checking for newer save…", "up to date", "newer save available", "uploading…" and "sync failed,
+  tap for details". Decide where it lives (notification, Library header, quick-settings tile) and how it stays quiet
+  when nothing is happening.
+- **A 423 (Locked) from the server should be a retryable failure with back-off.** Found in acceptance: after a
+  connection was cut mid-upload, `rclone serve webdav` answered 423 until restarted. Check how it is classified and
+  that the user is told to wait or check the server.
+- **Game screen file list is stale after a sync or restore** (shows the old modified time until the screen is
+  reopened); re-read the files when a sync finishes.
+- **Manual "Sync now" snapshots are labelled `SESSION_END`**; give pushes triggered by other reasons their own label.
+
+- **Runner-native sync awareness.** Optional runner-profile field (for example `"nativeSync": ["webdav", "steamcloud",
+  "icloud"]`) and a per-runner setting: *Tether manages* / *runner manages* (Tether only displays and snapshots) /
+  *off*, so Tether never fights a runner's own sync (RetroArch has built-in cloud sync).
+- **Folder backend.** Tether writes its remote layout into a local folder that the user syncs with Syncthing,
+  Nextcloud or similar; no server needed. It uses the same per-device-heads protocol: conflicts are detected from the
+  frontier heads, never from single-head base hashes, and Syncthing `.sync-conflict-*` files are ignored and
+  reported. The Phase 2 `Backend` interface is designed so this needs only a new implementation, no sync-engine
+  changes.
