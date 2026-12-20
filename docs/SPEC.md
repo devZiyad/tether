@@ -26,6 +26,7 @@ Tether is infrastructure that makes the experience better for everyone, not a la
 
 - **Users:** saves sync silently in the background; there is nothing to manage.
 - **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe.
+- **Port launchers** (apps that install and launch native ports, for example Recompa and PORTAL, both GPL-3.0 Android launchers; not reviewed yet): a fourth integration tier between "the port adopts the SDK" and "the user sets everything up by hand". The launcher starts a port through Tether's `SYNC_THEN_LAUNCH` intent and can use a **register port** API to tell Tether the port's package, `gameId` or identity, and save location, so Tether sets up the runner and game and the user only confirms a folder grant (the picker opens pre-pointed at the right folder). A launcher catalog may carry an optional `tether` field that references a registry runner profile. This is **design input for Phase 5, not scheduled work**: it is designed alongside the SDK (the register-port API shares its permission and per-app approval model) and changes nothing in Phases 3 and 4.
 - **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (sessions, sync, achievements), so they never have to build Steam login or cloud saves themselves.
 - **Community:** game profiles, runner profiles and transforms are data that anyone can contribute.
 
