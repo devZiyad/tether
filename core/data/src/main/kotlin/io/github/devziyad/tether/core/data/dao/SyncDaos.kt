@@ -112,6 +112,10 @@ public interface SteamDao {
     @Query("SELECT * FROM steam_game")
     public fun observeGames(): Flow<List<SteamGameEntity>>
 
+    /** The games the user chose to sync with Steam Cloud (off by default, SPEC section 2). */
+    @Query("SELECT * FROM steam_game WHERE cloudSync = 1 AND appId IS NOT NULL")
+    public suspend fun cloudSyncGames(): List<SteamGameEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun putGame(game: SteamGameEntity)
 

@@ -8,12 +8,16 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.github.devziyad.tether.backend.steam.SteamServices
+import io.github.devziyad.tether.backend.steam.UnavailableSteamServices
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.repo.SnapshotService
 import io.github.devziyad.tether.core.session.SessionListener
 import io.github.devziyad.tether.core.storage.SnapshotStore
+import io.github.devziyad.tether.core.sync.CompositeSyncer
 import io.github.devziyad.tether.core.sync.SecretCipher
 import io.github.devziyad.tether.core.sync.SyncCoordinator
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.DeviceId
 import io.github.devziyad.tether.data.KeystoreKey
@@ -28,6 +32,7 @@ import io.github.devziyad.tether.sync.AppSyncPorts
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.NewerSaveNotifier
 import io.github.devziyad.tether.sync.SessionSyncListener
+import io.github.devziyad.tether.sync.SteamSyncPorts
 import io.github.devziyad.tether.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,16 +88,35 @@ object SyncModule {
         registry: RegistryManager,
     ) = LaunchPlanner(context, db, registry)
 
+    /** The JavaSteam connection is not built in yet (task 3.5): login fails cleanly and nothing syncs with Steam. */
     @Provides
     @Singleton
-    fun syncCoordinator(ports: AppSyncPorts) = SyncCoordinator(ports)
+    fun steamServices(): SteamServices = UnavailableSteamServices
+
+    @Provides
+    @Singleton
+    fun steamSyncPorts(
+        app: AppSyncPorts,
+        db: TetherDatabase,
+        store: SnapshotStore,
+        registry: RegistryManager,
+        services: SteamServices,
+    ) = SteamSyncPorts(app, db, store, registry, services)
+
+    /** One coordinator per remote: the WebDAV server first, then Steam Cloud for the games switched on for it. */
+    @Provides
+    @Singleton
+    fun syncer(
+        ports: AppSyncPorts,
+        steam: SteamSyncPorts,
+    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), SyncCoordinator(steam)))
 
     @Provides
     @Singleton
     fun sessionListener(
         @ApplicationContext context: Context,
         ports: AppSyncPorts,
-        coordinator: SyncCoordinator,
+        coordinator: Syncer,
         active: ActiveRunners,
         db: TetherDatabase,
     ): SessionListener =

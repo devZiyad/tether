@@ -17,7 +17,7 @@ import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.RestoreException
 import io.github.devziyad.tether.core.storage.SaveTree
-import io.github.devziyad.tether.core.sync.SyncCoordinator
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,7 @@ class GameViewModel
         private val snapshots: SnapshotService,
         private val access: FolderAccess,
         private val scanner: ScanOrchestrator,
-        coordinator: SyncCoordinator,
+        coordinator: Syncer,
     ) : ViewModel() {
         val gameId: String = checkNotNull(savedState["gameId"])
 

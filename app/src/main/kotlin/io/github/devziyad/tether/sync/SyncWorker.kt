@@ -17,15 +17,15 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import java.util.concurrent.TimeUnit
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface SyncEntryPoint {
-    fun coordinator(): SyncCoordinator
+    fun coordinator(): Syncer
 }
 
 /**

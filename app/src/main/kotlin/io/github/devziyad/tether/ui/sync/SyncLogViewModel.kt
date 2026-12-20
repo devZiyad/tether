@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.SyncLogEntity
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,7 +22,7 @@ class SyncLogViewModel
     @Inject
     constructor(
         db: TetherDatabase,
-        private val coordinator: SyncCoordinator,
+        private val coordinator: Syncer,
     ) : ViewModel() {
         val lines: StateFlow<List<SyncLogEntity>> =
             db

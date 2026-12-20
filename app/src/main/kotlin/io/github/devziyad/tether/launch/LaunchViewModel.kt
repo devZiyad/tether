@@ -6,9 +6,9 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +54,7 @@ class LaunchViewModel
     @Inject
     constructor(
         private val planner: LaunchPlanner,
-        private val coordinator: SyncCoordinator,
+        private val coordinator: Syncer,
     ) : ViewModel() {
         private val _ui = MutableStateFlow<LaunchUi>(LaunchUi.Planning)
         val ui: StateFlow<LaunchUi> = _ui.asStateFlow()

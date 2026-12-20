@@ -65,6 +65,7 @@ dependencies {
     implementation(project(":core:sync"))
     implementation(project(":core:session"))
     implementation(project(":backend:webdav"))
+    implementation(project(":backend:steam"))
     implementation(libs.okhttp)
 
     implementation(platform(libs.compose.bom))
@@ -92,8 +93,8 @@ dependencies {
     androidTestImplementation(libs.kotlin.test)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 
-    // SteamSpikeSmokeTest: JavaSteam must still dex and load on Android. Replaced by an adapter test in task 3.5; the
-    // app depends on :backend:steam itself again when the engine is wired in (task 3.8).
+    // SteamSpikeSmokeTest: JavaSteam must still dex and load on Android. Replaced by an adapter test in task 3.5.
+    // (:backend:steam does not contain JavaSteam yet; the adapter adds it.)
     androidTestImplementation(libs.javasteam)
     androidTestImplementation(libs.protobuf.java)
 }

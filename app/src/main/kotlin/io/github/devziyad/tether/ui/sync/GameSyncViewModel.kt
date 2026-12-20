@@ -10,9 +10,9 @@ import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 import io.github.devziyad.tether.core.sync.PendingConflict
 import io.github.devziyad.tether.core.sync.Resolution
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.ConflictSide
@@ -34,7 +34,7 @@ class GameSyncViewModel
     constructor(
         savedState: SavedStateHandle,
         db: TetherDatabase,
-        private val coordinator: SyncCoordinator,
+        private val coordinator: Syncer,
         private val details: ConflictDetails,
     ) : ViewModel() {
         private val gameId: String = checkNotNull(savedState["gameId"])

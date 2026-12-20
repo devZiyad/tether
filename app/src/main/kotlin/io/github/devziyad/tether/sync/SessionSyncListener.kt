@@ -7,8 +7,8 @@ import io.github.devziyad.tether.core.session.ActiveSession
 import io.github.devziyad.tether.core.session.Attribution
 import io.github.devziyad.tether.core.session.SessionListener
 import io.github.devziyad.tether.core.sync.GameKey
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
 class SessionSyncListener(
     /** Content hash per game of a runner's save sets (see [AppSyncPorts.hashes]). */
     private val hashes: suspend (runnerId: String) -> Map<GameKey, String>,
-    private val coordinator: SyncCoordinator,
+    private val coordinator: Syncer,
     private val active: ActiveRunners,
     private val db: TetherDatabase,
     private val scope: CoroutineScope,
