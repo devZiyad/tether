@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.backend.webdav
 
+import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.CanonicalHash
 import io.github.devziyad.tether.core.sync.Backend
 import io.github.devziyad.tether.core.sync.BackendBusyException
@@ -84,6 +85,19 @@ class WebDavBackendTest : BackendContract() {
         server.dropPuts = null
         runBlocking { a.putObject(sha, bytes.size.toLong()) { ByteArrayInputStream(bytes) } }
         assertEquals(bytes.toList(), runBlocking { a.getObject(sha).use { it.readBytes() } }.toList())
+    }
+
+    @Test
+    fun aManifestWithASnapshotReasonFromANewerVersionStillReads() {
+        val a = backend("a")
+        runBlocking { a.listGames() }
+        val id = "snap-future"
+        val json =
+            """{"snapshotId":"$id","gameId":"example-game","format":"example-fmt","device":"b","createdAt":1,
+               "reason":"SOME_FUTURE_REASON","setHash":"h","files":[],"parents":[]}"""
+        server.putFile("/Tether/v1/games/example-game/example-fmt/sets/$id.json", json)
+        val manifest = runBlocking { a.getSet(game, id) }
+        assertEquals(SnapshotReason.UNKNOWN, manifest?.reason)
     }
 
     @Test

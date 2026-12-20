@@ -27,7 +27,11 @@ private val DEFAULT_LOCKED_BACKOFF_MILLIS = listOf(1_000L, 2_000L, 4_000L)
 private val SAFE_SEGMENT = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 private val FILE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.json")
 private val LOG_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.jsonl")
-private val JSON = Json { ignoreUnknownKeys = true }
+private val JSON =
+    Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true // a snapshot reason from a newer version reads as UNKNOWN, not as "not visible yet"
+    }
 
 /**
  * [Backend] over WebDAV (Nextcloud, `rclone serve webdav`, any home server), laid out as in SPEC section 3:
