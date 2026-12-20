@@ -140,9 +140,14 @@ compare-and-set cannot work there.
       (in-memory, WebDAV, contract tests on both), `PlaytimeLog` (JSON lines, UTC months, bad lines skipped, summary per
       game / device / unattributed runner), published after every sync batch by rewriting only this device's files
       (unchanged months skipped); a playtime failure is logged and never fails a sync.
-- [ ] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG
+- [x] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG. Done: ADRs 0005 and 0006 (with the Play
+      policy note), WorkManager in `dependencies.md`, README status, CHANGELOG `[Unreleased]` (renamed `0.3.0` at
+      release), `docs/sync.md` (user guide), `docs/integration/frontends.md`.
 - [ ] 2.16 Acceptance: emulator + throwaway server first; then the two real devices (S23 Ultra, Odin 3 Portal) with
-      snapshots taken and approved first
+      snapshots taken and approved first. **Part 1 done (no real devices):** `TwoDeviceAcceptanceTest` runs the real
+      engine and WebDAV backend against the in-process server (play on A, launch on B gets A's save; simultaneous
+      edits give a conflict and resolve to one head; an interrupted push leaves heads unchanged), plus 34 emulator
+      tests. **Part 2 waits for the user:** the real S23 Ultra and Odin 3 Portal run (touches real devices and saves).
 
 ### Follow-ups (not in Phase 2)
 
