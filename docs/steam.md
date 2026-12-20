@@ -1,0 +1,99 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# Steam: Steam Cloud sync and presence
+
+> **Status (Phase 3, not released):** everything below is built and tested against fakes. The connection to Steam
+> itself (the JavaSteam adapter) and the tests against a real account are still open, so a build today shows the
+> screens but cannot sign in. Anything marked **unverified** has not been tried against Steam. Design and evidence:
+> [ADR 0007](adr/0007-steam-client-and-cloud.md).
+
+## What it does
+
+For a game that also exists on Steam, Tether can
+
+- show whether your account **owns** it or has it through **family sharing** ("On Steam");
+- **sync its saves with Steam Cloud**, next to (not instead of) your WebDAV server, so a save made on the handheld can
+  load on the PC and the other way round, when both use the same file format;
+- **report "playing" to Steam** while you play it (presence), so friends see it and playtime accrues on Steam.
+
+Everything is **off until you switch it on, per game**.
+
+## Read this before you sign in
+
+Tether is **not** Steam's own client. It talks to Steam the way other third-party tools do, through the open-source
+JavaSteam library. Valve publishes no policy that permits or forbids this. Possible consequences, from mild to
+severe: Steam asking you to confirm sign-ins again; sign-ins slowed or refused; the account locked until a password
+reset; community, trade or market restrictions; in the worst case Valve restricting the account. No game code runs, so
+VAC is not involved. **Use an account you can afford to risk** and read Steam's Subscriber Agreement yourself. The
+app shows this text and asks you to accept it before the first sign-in.
+
+How the design limits the risk: you sign in rarely and only when you ask; there is no polling and no permanent
+connection (connect, work, log off); Tether backs off at once when Steam throttles it and never loops; it says
+honestly what it is (it never claims to be Windows, Linux, a Steam Deck or the Steam client); the password is never
+stored; sign-out revokes the token.
+
+## Signing in
+
+**Sync → Steam account.**
+
+1. Accept the notice.
+2. **QR code** (recommended): scan it with the Steam mobile app and approve. Your password never enters Tether.
+3. Or **account name and password**: Steam may ask for a Steam Guard code (email or mobile app). The password is sent
+   to Steam and not kept.
+4. Tether stores only a sign-in token, the account name and Steam's session ids, encrypted with a key in the Android
+   Keystore. **Sign out** forgets them and asks Steam to revoke the token. If Steam cannot be reached the token is
+   still forgotten here, and you are told to remove the device in Steam's account security page.
+
+## Steam Cloud sync, per game
+
+On the game's page, **Steam Cloud**:
+
+- **Sync this game's saves with Steam Cloud** (off by default). Needs a registry profile with a `steamCloud` entry
+  (app id, cloud folder, file patterns).
+- Tether touches **only the files that match the profile's patterns**, under the profile's cloud folder. Other files
+  Steam holds for the game are never read for sync, changed or deleted.
+- A sync is **conflict-checked** like the WebDAV one: if this device and Steam Cloud both changed since they last
+  agreed, nothing is overwritten and you choose which to keep. Before Steam's files are replaced, a snapshot of them
+  is kept locally.
+- If an upload would exceed the game's cloud quota or file limit, nothing is uploaded and the game says so.
+- Sync runs when you sync (**Sync now**, after a session, before **Play**), not on a timer.
+
+### Deleting never syncs
+
+A file you delete on this device is **never** deleted in Steam Cloud (or on your WebDAV server) by a sync: the next
+sync brings it back. The only way to remove a file from Steam Cloud is **Remove files from Steam Cloud…** on the game's
+page: pick the files, confirm, and Tether first keeps a copy of what Steam holds. This also affects your other
+devices, so the dialog says so.
+
+## Presence
+
+A second switch on the same page, **Show on Steam that I'm playing this game**, off by default.
+
+- Only for games the account **owns**. For family-shared games the switch is off and cannot be turned on: what
+  reporting does to the lender is **unverified** (ADR 0007, V9).
+- Tether decides which game to report from how the session started. A session is a runner (an emulator or a port),
+  not a game, until the SDK exists. If you press **Play** on a game's page, that game alone decides (reported if its
+  switch is on, nothing otherwise). If the runner was opened some other way, Tether reports only when exactly one game
+  on that runner has the switch on.
+- It is **never sent while Steam says the account is playing somewhere else** (for example your PC). If that starts
+  during your session, Tether goes quiet and sends nothing more, because Steam logs a session off if it is sent
+  while blocked.
+- The connection exists only during the session and is closed at the end. A failure is dropped silently: presence
+  never delays playing or syncing.
+
+## What is not verified yet
+
+| Item | State |
+| --- | --- |
+| Sign-in through JavaSteam (QR, password, Guard) | adapter not written; the read-only trial worked (ADR 0007) |
+| Downloading and uploading cloud files | download decoding and upload (needs the auth client id) untested |
+| Token revocation on sign-out | JavaSteam has no call for it; needs a raw Steam message (V7) |
+| Presence on a family-shared game | untested, so disabled (V9) |
+| Release build size and R8 | to do before the first release that ships Steam |
+
+## For developers
+
+The code is in `:backend:steam` (pure Kotlin: decider, engine, ownership, login state machine, presence) and the
+app's `sync/Steam*.kt` and `ui/steam/`. The rest of the app sees Steam only through `SteamServices`; until the
+adapter exists `UnavailableSteamServices` is bound. Steam is not a `Backend`: it is one state, not per-device heads,
+so it has its own `SteamSyncEngine`, run by the same coordinator beside WebDAV (`CompositeSyncer`).

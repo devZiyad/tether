@@ -7,6 +7,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Phase 3 — Steam Cloud, presence, playtime (in progress; not released). Built and tested against fakes; the connection
+to Steam is not built in yet, so sign-in reports Steam as unavailable. See [`docs/steam.md`](docs/steam.md).
+
+### Added
+
+- Steam Cloud as a second sync target beside WebDAV, per game and off by default (`SteamSyncEngine`, run by the same
+  coordinator through `CompositeSyncer`). Only the files matching the game profile's patterns are ever touched.
+- Conflict handling for Steam Cloud (both sides changed: nothing is overwritten and you choose), a local snapshot
+  of Steam's files before they are replaced, and a refusal to upload past the game's cloud quota or file limit.
+- Ownership: an "On Steam" badge that tells owned games from family-shared (borrowed) ones.
+- Steam account screen with an in-app notice about the unofficial client, QR sign-in, name and password with Steam Guard,
+  and sign-out; the session is kept encrypted with a key in the Android Keystore and the password is never stored.
+- Presence ("playing" on Steam) per game, off by default, for owned games only, reported for the game you started
+  with Play (or the only enabled game on the runner), never while Steam says the account plays elsewhere.
+- "Remove files from Steam Cloud…" on the game page: pick files, confirm, a copy of Steam's files is kept first.
+
+### Changed
+
+- A file deleted on this device is never deleted on the remote by a sync, on Steam Cloud or WebDAV; the sync brings it
+  back. Removing from a remote is only the confirmed action above. "Keep this device's" in a conflict also keeps the
+  remote's files that are missing locally.
+- Lint no longer analyses test sources (the Android lint check that failed now and then on them is gone).
+
 ## [0.3.1] - 2026-12-20
 
 Bug-fix release for Phase 2. No new features.

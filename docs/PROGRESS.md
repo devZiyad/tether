@@ -355,7 +355,9 @@ natively); presence is visible to a friend account during a session.
       game B on the same runner has presence on); the one-enabled-game rule applies only when the runner was opened
       some other way. Tested both ways. The real `SteamPresencePort` (JavaSteam `notifyGamesPlayed`, blocked-state
       callback) does not exist yet; V9 is still untested
-- [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
+- [~] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. `docs/steam.md`, the README status and the CHANGELOG
+      "Unreleased" entry are written (everything not proven against Steam is marked unverified). The CHANGELOG entry
+      is final only at the phase end (the adapter and 3.11 may add to it); the handoff section is still to write
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
