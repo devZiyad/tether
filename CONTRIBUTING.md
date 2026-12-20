@@ -59,16 +59,22 @@ Commits without a sign-off cannot be merged.
 Before opening a PR, `./gradlew build` must pass. It runs the compiler, ktlint, detekt, the SPDX header
 check and unit tests.
 
-### Pre-push hook
+### Git hooks
 
-The repository ships a `pre-push` hook in `.githooks/` that runs `./gradlew build` and aborts the push if it fails, so
-a broken commit never reaches the remote. Git does not enable hooks from a clone by itself; turn it on once:
+The repository ships two hooks in `.githooks/`:
+
+- `pre-commit` runs `./gradlew ktlintCheck detekt` (the fast checks) and blocks the commit if either fails. Run
+  `./gradlew ktlintFormat` first to fix formatting.
+- `pre-push` runs `./gradlew build --stacktrace` (everything, including the tests) and aborts the push if it fails, so a
+  broken commit never reaches the remote.
+
+Git does not enable hooks from a clone by itself; turn them on once:
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-Skip it for a single push with `git push --no-verify` (CI still runs on the pushed branch).
+Skip them for a single commit or push with `--no-verify` (CI still runs on the pushed branch).
 
 - Kotlin official style (`.editorconfig` is authoritative).
 - Domain logic lives in pure Kotlin modules with unit tests; keep Android-specific code thin.

@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs the fast checks (ktlint and detekt) before every commit and blocks the commit if either fails, so a commit never
+# needs a follow-up "fix lint" commit. The full build and the tests still run in the pre-push hook and in CI.
+# Enable once per clone with:  git config core.hooksPath .githooks
+# Skip in an emergency with:   git commit --no-verify
+
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-commit: running ktlintCheck and detekt (skip with --no-verify)" >&2
+if ! ./gradlew ktlintCheck detekt --console=plain -q; then
+    echo "pre-commit: ktlint or detekt failed, commit aborted. Try ./gradlew ktlintFormat first." >&2
+    exit 1
+fi
