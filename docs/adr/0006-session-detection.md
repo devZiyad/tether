@@ -53,6 +53,21 @@ and, because the service may be off, also asks UsageStats directly (`ForegroundP
 the same tracker, grace period counted as open). If usage access is missing, nothing can be known and syncs are not
 blocked; that is why the Sync screen explains that session detection should be on for the safest behaviour.
 
+## Distribution and store policy
+
+Tether is distributed through GitHub Releases and F-Droid. Neither restricts the two sensitive declarations below.
+**Google Play does**, so a Play release would need a justification for each before it could be submitted:
+
+- `FOREGROUND_SERVICE_SPECIAL_USE`: Play requires a declaration in Play Console describing the use case and why no
+  other foreground service type fits (ours: watching which registry runner is in the foreground, with no timeout; see
+  above for why `dataSync` does not fit). The manifest already carries the subtype text.
+- `PACKAGE_USAGE_STATS`: a restricted permission on Play, allowed only for apps whose core function needs it, with a
+  declared use case. Ours is detecting play sessions of registry runners; events of all other apps are discarded
+  inside `UsageStatsSource`.
+- The `<queries>` entry for launcher apps (used by sync-then-launch) is also reviewed on Play.
+
+Until a Play release is planned, nothing needs to change.
+
 ## Consequences
 
 - Detection is best-effort and **late**: a runner is noticed within one poll after it comes to the foreground, so a
