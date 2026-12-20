@@ -12,7 +12,6 @@ import io.github.devziyad.tether.backend.steam.SteamServices
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.GameOrigin
 import io.github.devziyad.tether.core.data.entity.SteamGameEntity
-import io.github.devziyad.tether.core.registry.GameRequest
 import io.github.devziyad.tether.core.registry.SteamCloud
 import io.github.devziyad.tether.core.registry.SteamMatch
 import io.github.devziyad.tether.data.RegistryManager
@@ -80,7 +79,6 @@ class GameSteamViewModel
         private val _cloudFiles = MutableStateFlow<List<String>?>(null)
         private val _busy = MutableStateFlow(false)
         private val _matches = MutableStateFlow<List<SteamMatch>>(emptyList())
-        private val _request = MutableStateFlow<GameRequest?>(null)
         private val _preview = MutableStateFlow<LinkPreview?>(null)
 
         val ui: StateFlow<GameSteamUi?> =
@@ -163,17 +161,8 @@ class GameSteamViewModel
         /** Registry games with a Steam mapping whose name matches [query], for the link form's name search. */
         val matches: StateFlow<List<SteamMatch>> get() = _matches.asStateFlow()
 
-        /** The open request for the Steam app id being typed, if the registry lists one. */
-        val request: StateFlow<GameRequest?> get() = _request.asStateFlow()
-
         fun search(query: String) {
             viewModelScope.launch { _matches.value = registry.current().catalog.searchSteam(query) }
-        }
-
-        /** Looks up an open request for the typed app id, so the form can say "already requested". */
-        fun lookupRequest(appIdText: String) {
-            val id = appIdText.trim().toLongOrNull()
-            viewModelScope.launch { _request.value = id?.let { registry.current().catalog.requestFor(it) } }
         }
 
         fun dismissMessage() {

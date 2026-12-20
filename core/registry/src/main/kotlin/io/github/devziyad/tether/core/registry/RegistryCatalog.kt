@@ -39,13 +39,8 @@ public class RegistryCatalog private constructor(
     private val byIdentity: Map<Identity, GameProfile>,
     /** Usable runner profiles, compiled once, in registry order. */
     public val runners: List<CompiledRunner> = emptyList(),
-    /** Open requests for games the registry does not have yet, keyed by Steam app id (only GitHub links are kept). */
-    public val requests: Map<Long, GameRequest> = emptyMap(),
 ) {
     private val runnerById: Map<String, CompiledRunner> = runners.associateBy { it.runnerId }
-
-    /** The open request for this Steam app, or null. */
-    public fun requestFor(steamAppId: Long): GameRequest? = requests[steamAppId]
 
     /**
      * Registry games with a Steam Cloud mapping whose name contains [query] (ignoring case), best matches first: a
@@ -124,8 +119,7 @@ public class RegistryCatalog private constructor(
                 g.identityList().forEach { byIdentity[it] = g }
             }
             val runners = compileRunners(doc.runners, warnings)
-            val requests = usableRequests(doc.requests, warnings)
-            return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity, runners, requests), warnings)
+            return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity, runners), warnings)
         }
 
         /** A Steam Cloud mapping must name a PC format (`steam-…`); one tied to a console or port format is ignored. */
@@ -140,29 +134,6 @@ public class RegistryCatalog private constructor(
         }
 
         private const val STEAM_FORMAT_PREFIX = "steam-"
-
-        /**
-         * Requests whose link is a GitHub page. The link is opened in a browser when the user taps it, so anything
-         * else (another scheme, another site) is dropped.
-         */
-        private fun usableRequests(
-            list: List<GameRequest>,
-            warnings: MutableList<String>,
-        ): Map<Long, GameRequest> {
-            val out = LinkedHashMap<Long, GameRequest>()
-            for (r in list) {
-                when {
-                    !r.issue.startsWith(GITHUB_PREFIX) ->
-                        warnings +=
-                            "Skipped request for app ${r.steamAppId}: bad link"
-                    r.steamAppId <= 0 -> warnings += "Skipped a request with no Steam app id"
-                    else -> out.putIfAbsent(r.steamAppId, r)
-                }
-            }
-            return out
-        }
-
-        private const val GITHUB_PREFIX = "https://github.com/"
 
         /** A runner profile that does not compile is skipped (with a warning); the others still work. */
         private fun compileRunners(

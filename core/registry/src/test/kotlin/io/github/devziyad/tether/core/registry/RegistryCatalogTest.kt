@@ -128,25 +128,6 @@ class RegistryCatalogTest {
     }
 
     @Test
-    fun aRequestIsFoundByItsSteamAppIdAndOnlyGitHubLinksAreKept() {
-        val text =
-            """{"schemaVersion":1,"version":"v","games":[],"requests":[
-            {"steamAppId":10,"name":"Wanted","issue":"https://github.com/devZiyad/tether-registry/issues/7"},
-            {"steamAppId":11,"name":"Busy","issue":"https://github.com/devZiyad/tether-registry/issues/8",
-             "state":"in-progress"},
-            {"steamAppId":12,"name":"Bad","issue":"http://example.org/phish"},
-            {"steamAppId":0,"name":"NoId","issue":"https://github.com/devZiyad/tether-registry/issues/9"}]}"""
-        val parsed = parse(text)
-        val catalog = parsed.catalog
-        assertEquals("Wanted", catalog.requestFor(10)?.name)
-        assertEquals(GameRequest.STATE_REQUESTED, catalog.requestFor(10)?.state)
-        assertEquals(GameRequest.STATE_IN_PROGRESS, catalog.requestFor(11)?.state)
-        assertNull(catalog.requestFor(12))
-        assertNull(catalog.requestFor(0))
-        assertEquals(2, parsed.warnings.size)
-    }
-
-    @Test
     fun aSteamMappingTiedToAConsoleFormatIsIgnored() {
         val text = """{"schemaVersion":1,"version":"v","games":[{"gameId":"g","name":"G",
             "locations":[{"runner":"r","format":"console-fmt","files":["*"]}],
@@ -158,8 +139,12 @@ class RegistryCatalogTest {
     }
 
     @Test
-    fun aRegistryWithoutRequestsStillParses() {
-        assertNull(parse(Fixtures.doc()).catalog.requestFor(1))
+    fun theExistingRequestsSearchUsesTheAppIdOrElseTheName() {
+        val byId = GameRequestLink.existingRequests("Hollow Knight", 367520)
+        assertTrue(byId.startsWith("https://github.com/devZiyad/tether-registry/issues?q="), byId)
+        assertTrue("367520" in byId && "Hollow" !in byId, byId)
+        assertTrue("label%3Agame-request" in byId, byId)
+        assertTrue("Hollow+%26+Knight" in GameRequestLink.existingRequests("Hollow & Knight", null))
     }
 
     @Test

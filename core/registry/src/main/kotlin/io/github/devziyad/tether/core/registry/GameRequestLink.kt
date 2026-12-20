@@ -18,6 +18,20 @@ public object GameRequestLink {
     private const val LABEL = "game-request"
     private const val MAX_NAME = 120
 
+    /**
+     * A search of the registry's request issues (open and closed) for this game, so the user sees an existing request
+     * before opening a new one. Searches the Steam app id when there is one (the form puts it in the issue), else the
+     * name. Nothing about the user is in the address.
+     */
+    public fun existingRequests(
+        name: String,
+        steamAppId: Long?,
+        repo: String = OFFICIAL_REPO,
+    ): String {
+        val term = if (steamAppId != null && steamAppId > 0) steamAppId.toString() else name.trim().take(MAX_NAME)
+        return "$repo/issues?q=" + URLEncoder.encode("is:issue label:$LABEL $term", "UTF-8")
+    }
+
     /** The new-issue address with the game's [name] and, if known, its [steamAppId] filled in. */
     public fun newRequest(
         name: String,
