@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.backend.webdav
 
+import io.github.devziyad.tether.core.sync.BackendAuthException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -20,7 +21,7 @@ import kotlin.coroutines.resumeWithException
 /** The server refused the credentials (HTTP 401/403). Never carries the URL or the user name. */
 public class WebDavAuthException(
     message: String,
-) : IOException(message)
+) : BackendAuthException(message)
 
 internal object Http {
     const val OK = 200

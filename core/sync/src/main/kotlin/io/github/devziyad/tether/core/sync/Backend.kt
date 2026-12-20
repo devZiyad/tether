@@ -4,7 +4,16 @@ package io.github.devziyad.tether.core.sync
 
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.io.InputStream
+
+/**
+ * The server refused the credentials. Any [Backend] reports a refused login with this type (or a subclass) so the UI
+ * can say "check your user name and password". The message never contains the address or the credentials.
+ */
+public open class BackendAuthException(
+    message: String,
+) : IOException(message)
 
 /** One synced save set: a game in one save format (SPEC section 2). */
 @Serializable
