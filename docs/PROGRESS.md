@@ -69,3 +69,49 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
   is shown as an unmatched game with a note (`RetroArchScanner`). A `.zip` central directory stores a CRC32 per
   entry, so zipped ROMs could be matched against registry `romCrc32` identities without extracting anything
   (the registry schema would need a CRC32 identity; SPEC section 2 already lists CRC32). Revisit after Phase 1.
+
+## Phase 2 — Session-aware sync (branch `phase-2-sync`)
+
+Protocol decision (ADR 0005): **per-device heads, parent graph, no server atomics.** The compat probe (2.1) showed
+that the maintainer's `rclone serve webdav` ignores `If-Match` / `If-None-Match`, so SPEC's single `head.json` with
+compare-and-set cannot work there.
+
+- [x] 2.1 WebDAV conditional-write compat probe + `webdavCompat` task. Result: conditional writes **not** honoured
+      (ETags are fine) → fallback chosen
+- [x] 2.1a Protocol decision recorded: SPEC section 1 ("Who Tether serves"), 2 (frontier rules), 3 (remote layout),
+      Phase 2 Backend bullet; ADR 0005
+- [ ] 2.2 `:core:model` manifest `parents` (+ new snapshot reasons); `:core:sync` `Backend` interface and model,
+      `InMemoryBackend`, fault-injecting backend, shared Backend contract tests
+- [ ] 2.3 Parent graph + frontier computation (retired devices, pending/incomplete handling); tests
+- [ ] 2.4 Sync decision function (SPEC section 2 table); table tests
+- [ ] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
+      overwrite invariant; interrupted-push tests
+- [ ] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET/HEAD/DELETE) implementing `Backend`; contract tests against
+      the in-process server
+- [ ] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `sessions`, `devices`
+- [ ] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
+      for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise
+- [ ] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);
+      registry CI pinned to the exact tether commit SHA until `v0.3.0`
+- [ ] 2.10 `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
+      limits, cheap polling), permission flow; ADR 0006 (incl. per-game attribution comes from the Phase 5 SDK)
+- [ ] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
+      mid-session
+- [ ] 2.12 "Sync then launch" intent (public, documented, guarded to registry packages), Game screen Play button,
+      `docs/integration/frontends.md`
+- [ ] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library
+- [ ] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`)
+- [ ] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG
+- [ ] 2.16 Acceptance: emulator + throwaway server first; then the two real devices (S23 Ultra, Odin 3 Portal) with
+      snapshots taken and approved first
+
+### Follow-ups (not in Phase 2)
+
+- **Runner-native sync awareness.** Optional runner-profile field (for example `"nativeSync": ["webdav", "steamcloud",
+  "icloud"]`) and a per-runner setting: *Tether manages* / *runner manages* (Tether only displays and snapshots) /
+  *off*, so Tether never fights a runner's own sync (RetroArch has built-in cloud sync).
+- **Folder backend.** Tether writes its remote layout into a local folder that the user syncs with Syncthing,
+  Nextcloud or similar; no server needed. It uses the same per-device-heads protocol: conflicts are detected from the
+  frontier heads, never from single-head base hashes, and Syncthing `.sync-conflict-*` files are ignored and
+  reported. The Phase 2 `Backend` interface is designed so this needs only a new implementation, no sync-engine
+  changes.
