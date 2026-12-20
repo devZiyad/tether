@@ -57,13 +57,22 @@ internal class JavaSteamCloud(
             withSteam { link ->
                 val info = link.cloud.clientFileDownload(appId.toInt(), file.root + file.path).awaitFuture()
                 val scheme = if (info.useHttps) "https" else "http"
-                fetch(
-                    URL("$scheme://${info.urlHost}${info.urlPath}"),
-                    info.requestHeaders.associate {
-                        it.name to
-                            it.value
-                    },
+                val body =
+                    fetch(
+                        URL("$scheme://${info.urlHost}${info.urlPath}"),
+                        info.requestHeaders.associate {
+                            it.name to
+                                it.value
+                        },
+                    )
+                // Shape only, never contents: what Steam says it sent against what arrived.
+                val zip = body.size > 1 && body[0] == 'P'.code.toByte() && body[1] == 'K'.code.toByte()
+                SteamDiagnostics.note(
+                    "download shape: listed ${file.size} bytes, response fileSize=${info.fileSize} " +
+                        "rawFileSize=${info.rawFileSize} encrypted=${info.encrypted}, received ${body.size}, " +
+                        "starts with the zip signature: $zip",
                 )
+                body
             }
         if (sha1Hex(bytes) != file.sha1) {
             throw SteamUnavailableException(
