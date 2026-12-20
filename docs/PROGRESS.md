@@ -294,10 +294,15 @@ natively); presence is visible to a friend account during a session.
       Decisions worth knowing: an empty side never overwrites a non-empty one (an emptied cloud is refilled from the
       phone, an emptied folder is refilled from Steam); "keep both" keeps the local copy as a pinned local snapshot
       because Steam has no place for it. Not wired into the app yet (3.8)
-- [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Blocked by V1 to V4 (ADR 0007 section 4),
-      which need one read-only real session on the alt account.**
+- [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. The read-only session on the alt account is
+      done (2026-12-20): V1, V2 and V8 are resolved and V3 and V6 partly (ADR 0007, "Results of the read-only
+      session"). **Still open: V4** (does an upload need the auth session's `clientID`) and the V3 write test, both of
+      which need a write on the alt account and the maintainer's approval. Also: refuse a push beyond the game's quota
+      or file count (the cloud definition lists 10,000,000 bytes and 16 files for the test game)
 - [ ] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen (needs a QR
-      encoder: license check first). Resolves V5 to V7.
+      encoder: ZXing core 3.5.3 is the candidate, Apache-2.0, to be recorded in `docs/dependencies.md` when added).
+      Resolves V5 to V7. Must show the QR within seconds, redraw it when Steam refreshes it, and reconnect and keep
+      polling the same session if Steam drops the connection (it drops unauthenticated connections after ~60 s)
 - [ ] 3.7 Ownership and the "On Steam" badge, including borrowed licenses (V8)
 - [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt
 - [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
@@ -313,4 +318,5 @@ natively); presence is visible to a friend account during a session.
 V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
-and their cloud · V9 presence on a borrowed game and its effect on the lender. V1 to V4 block task 3.5.
+and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after the read-only session
+(2026-12-20): V1, V2, V8 resolved; V3 and V6 partly; open: V4, the V3 write test, V5, V7, V9.**

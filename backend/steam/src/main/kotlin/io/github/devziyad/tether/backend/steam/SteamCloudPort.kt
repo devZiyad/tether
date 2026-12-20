@@ -7,9 +7,10 @@ import java.io.IOException
 /**
  * One file in an app's Steam Cloud.
  *
- * @property root the root token Steam stores the name under, exactly as the PC client wrote it (for example
- * `%GameInstall%`). Tether never translates roots (ADR 0007, section 4).
- * @property path the name relative to [root], `/`-separated.
+ * @property root the path prefix Steam lists for the file, verbatim: the root token followed by the folder, as the PC
+ * client wrote it (for example `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`, from a real read-only session,
+ * ADR 0007 section 4). Tether never translates roots or tokens.
+ * @property path the file name relative to [root], `/`-separated (for example `user1.dat`).
  * @property sha1 lower-case hex SHA-1 as Steam reports it. Used only to tell whether two copies are equal, never for
  * security: snapshots are hashed with SHA-256.
  * @property platforms Steam's per-file platform bitmask (`ERemoteStoragePlatform`: Windows 1, OSX 2, Linux 8,

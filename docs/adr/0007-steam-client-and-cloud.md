@@ -133,6 +133,46 @@ the maintainer's approval first.
 | V8 | Do borrowed (family-shared) licenses appear in `LicenseListCallback` with `Borrowed` and `ownerAccountID`, and is a borrowed game's cloud the borrower's own? | Read-only, see section 5 | 3.7 |
 | V9 | Presence on a borrowed game: what does it do to the lender (the main account)? | Section 5, only with approval | 3.9 |
 
+### Results of the read-only session (2026-12-20)
+
+One real session on the maintainer's alt account (Hollow Knight, app 367520), approved beforehand: a QR logon, one
+logon with the resulting refresh token, four reads (licenses, license-to-app packages, app info, cloud file list), one
+clean logoff. Nothing was written, no presence was sent, nothing secret was printed or stored. Findings:
+
+- **V1 resolved: names and flags of PC-written files.** The cloud holds 3 files, change number 2: `shared.dat` (88 B),
+  `user1.dat` and `user1_1.5.12620.dat` (64,454 B each). All have `platformsToSync = -1` (all platforms), persist state
+  "persisted". There is one path prefix, **`%WinAppDataLocalLow%Team Cherry/Hollow Knight/`**: the root token and the
+  folder are **one string**, and the file names are relative to it. So `CloudFile.root` is that whole prefix, and the
+  registry's `steamCloud.root` must be the whole prefix with `files` globs relative to it (`*.dat`). The
+  `%GameInstall%` in the SPEC example is illustrative only. A file's local path is its name relative to the prefix, so
+  the granted Android folder (which holds `user1.dat` directly) maps with no translation.
+- **V2 resolved: root overrides.** The app's cloud definition lists `savefiles` as root `WinAppDataLocalLow`, path
+  `Team Cherry/Hollow Knight`, pattern `*.dat`, plus `rootoverrides` for **MacOS** (`MacHome`, path rewritten to
+  `/Library/Application Support/unity.Team Cherry.Hollow Knight`) and **Linux** (`LinuxHome`, path rewritten to
+  `.config/unity3d/Team Cherry/Hollow Knight`). The cloud names stay in the Windows token form; each PC client applies
+  its own override to find the folder locally. **Tether does not translate roots**: it uses the name as the PC wrote it
+  and maps the prefix to the folder the user granted. Windows and Linux PCs therefore read the same cloud names.
+  The definition also has a quota (10,000,000 bytes) and `maxnumfiles = 16`: the engine must refuse a push that would
+  exceed either (follow-up in 3.5, with a test).
+- **V3 partly resolved.** The game lists no platform restriction and its PC-written files carry -1, so the plan
+  stands: keep an existing file's flags, give a new file -1 when the definition lists no platforms. That Steam accepts
+  an Android-made upload with -1, and that a PC then downloads it, needs a write test: **still open (3.5, 3.11)**.
+- **V4 open.** No upload was made. The QR session's `clientID` exists in memory during login; whether uploads need it
+  is untested.
+- **V5 not tested** (the PC client was closed on purpose). **V6 partly:** logging on with `LogOnDetails.accessToken`
+  (the refresh token) worked, so a stored token can log on without the original QR session; its lifetime and a logon
+  on a later day are untested.
+- **V8 resolved.** The alt has 433 licenses, 223 of them with `Borrowed`. Hollow Knight is granted by exactly one
+  package, whose flags are `Borrowed` and whose owner is not the alt: it is a borrowed copy, and `Borrowed` plus the
+  owner's account id are enough to show "borrowed". The alt's cloud for it has its own files (change number 2), so a
+  borrowed game's cloud is the borrower's own. The flag combinations seen were `None`, `RegionRestrictionExpired`
+  and `Borrowed`; whether `RegionRestrictionExpired` should make a license count as not owned is **decided in 3.7**.
+- **The connection.** Steam closes a connection that has not authenticated within about 60 seconds (JavaSteam's own QR
+  sample says so, and the real client reconnects and keeps polling). Four earlier attempts were dropped because the QR
+  reached the person scanning too late; the successful run needed a scan inside that window. A reconnect-and-keep-
+  polling path was written but **not exercised**. The login screen (3.6) must show the QR within seconds, redraw it
+  when Steam refreshes it, and reconnect and continue polling the same session if the connection drops.
+
 ## 5. Family sharing (the acceptance setup)
 
 The acceptance account is an alt in the maintainer's Steam Family that owns Hollow Knight only through sharing.
