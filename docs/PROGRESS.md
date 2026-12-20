@@ -330,8 +330,16 @@ natively); presence is visible to a friend account during a session.
       "Keep this device's" on a conflict keeps every local file and the remote's files that are missing locally (with
       several conflicting heads the first head in device order wins a path); tested in both engines. The explicit
       delete action and its confirmation dialog are part of 3.8
-- [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt, and the
-      explicit "delete from Steam Cloud" action (confirmation dialog, uses `deleteFromCloud`)
+- [x] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt, and the
+      explicit "delete from Steam Cloud" action (confirmation dialog, uses `deleteFromCloud`). Done against fakes:
+      the app runs Steam beside WebDAV through `CompositeSyncer` and `SteamSyncPorts`; `SteamVault` keeps the
+      session (account, id, auth client id, refresh token) AES-GCM encrypted under the Keystore key and records the
+      disclosure acceptance (instrumented `SteamVaultTest`, emulator); the Steam screen (Sync, then "Steam account")
+      shows the unofficial-client disclosure before any login, then QR login first, name and password as the
+      fallback, Steam Guard prompt, and sign-out with a confirmation; the game page has the "On Steam" badge, the
+      off-by-default switch and "Remove files from Steam Cloud…" (pick files, confirm, snapshot first). The real
+      connection still returns "unavailable" until the JavaSteam adapter exists. The screens were compiled and the
+      vault tested on the emulator, but **the new screens were not yet looked at on a screen**
 - [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
 - [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
 - [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for

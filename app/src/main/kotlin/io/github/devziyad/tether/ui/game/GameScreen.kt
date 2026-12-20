@@ -44,6 +44,7 @@ import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.launch.SyncThenLaunch
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
+import io.github.devziyad.tether.ui.steam.GameSteamSection
 import io.github.devziyad.tether.ui.sync.GameSyncSection
 import kotlinx.coroutines.launch
 
@@ -93,6 +94,7 @@ fun GameScreen(
             }
             if (locations.isNotEmpty()) {
                 item { GameSyncSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
+                item { GameSteamSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
             }
             if (identities.isNotEmpty()) {
                 item { Section("Identity") }

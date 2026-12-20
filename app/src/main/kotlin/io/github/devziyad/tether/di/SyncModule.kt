@@ -22,6 +22,7 @@ import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.DeviceId
 import io.github.devziyad.tether.data.KeystoreKey
 import io.github.devziyad.tether.data.RegistryManager
+import io.github.devziyad.tether.data.SteamVault
 import io.github.devziyad.tether.data.SyncSettingsStore
 import io.github.devziyad.tether.launch.LaunchPlanner
 import io.github.devziyad.tether.scan.FolderAccess
@@ -87,6 +88,13 @@ object SyncModule {
         db: TetherDatabase,
         registry: RegistryManager,
     ) = LaunchPlanner(context, db, registry)
+
+    @Provides
+    @Singleton
+    fun steamVault(
+        @ApplicationContext context: Context,
+        db: TetherDatabase,
+    ) = SteamVault(context, SecretCipher { KeystoreKey.get() }, db.steamDao())
 
     /** The JavaSteam connection is not built in yet (task 3.5): login fails cleanly and nothing syncs with Steam. */
     @Provides

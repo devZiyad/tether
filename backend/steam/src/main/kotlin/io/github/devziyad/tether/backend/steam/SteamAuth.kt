@@ -12,6 +12,11 @@ public class SteamSession(
     public val accountName: String,
     public val steamId: Long,
     public val refreshToken: String,
+    /**
+     * The id of the auth session that issued the token (`AuthSession.clientID`). JavaSteam's upload call takes it
+     * (ADR 0007, V4), so it is kept with the token. 0 means unknown.
+     */
+    public val clientId: Long = 0L,
 ) {
     override fun toString(): String = "SteamSession(account=<hidden>)"
 }
