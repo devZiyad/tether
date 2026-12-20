@@ -143,19 +143,21 @@ compare-and-set cannot work there.
 - [x] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG. Done: ADRs 0005 and 0006 (with the Play
       policy note), WorkManager in `dependencies.md`, README status, CHANGELOG `[Unreleased]` (renamed `0.3.0` at
       release), `docs/sync.md` (user guide), `docs/integration/frontends.md`.
-- [ ] 2.16 Acceptance: emulator + throwaway server first; then the two real devices (S23 Ultra, Odin 3 Portal) with
-      snapshots taken and approved first. **Part 1 done (no real devices):** `TwoDeviceAcceptanceTest` runs the real
-      engine and WebDAV backend against the in-process server (play on A, launch on B gets A's save; simultaneous
-      edits give a conflict and resolve to one head; an interrupted push leaves heads unchanged), plus 34 emulator
-      tests. **Part 2 waits for the user:** the real S23 Ultra and Odin 3 Portal run (touches real devices and saves).
+- [x] 2.16 Acceptance, adapted (the Odin 3 Portal is not available yet): device A = the S23 Ultra (real Peanuts
+      Native + Hollow Knight), device B = the emulator with a copy of the Hollow Knight save layout. Snapshots were
+      taken on both first. `TwoDeviceAcceptanceTest` also covers the scenarios in-process. Passed on the real setup:
+      (a) play on A, exit, B pulls and the files match; (b) restore an older snapshot on B, push, Play via Tether on
+      A pulls it and the game loads that version; (c) offline edits on both: conflict prompt, "keep both" and "keep
+      this one" resolve to one head; (d) a network cut mid-push leaves the heads unchanged and the retry succeeds;
+      (e) opening Peanuts directly: detected within ~4 s and a "Newer save on your server" notification, then the
+      session-end sync pulls it. Repeat with a real second device: see the follow-ups.
 
 ### Handoff (Phase 2, written before the merge, for a fresh session)
 
 **Where things stand.** Branch `phase-2-sync` in both repos (`tether`, `tether-registry`), pushed. Nothing is merged to
 `main` and nothing is tagged for Phase 2. Tags so far: `v0.1.0`, `v0.2.0`. All tasks 2.1–2.15 are done. 2.16
 (acceptance) was run with the S23 Ultra (device A, real Peanuts Native + Hollow Knight) and the emulator (device B, a
-copy of the Hollow Knight save layout); the Odin 3 is a follow-up. Test (e) ("newer save available" when a runner
-opens) is the last one open; see "Still open before the merge".
+copy of the Hollow Knight save layout); the Odin 3 is a follow-up. Tests (a) to (e) all passed.
 
 **What acceptance found and fixed (all committed):** resolving a conflict from the UI crashed with
 `NetworkOnMainThreadException` (sync now always runs on `Dispatchers.IO`); a newer save on the server was only logged,
@@ -165,10 +167,7 @@ on B, push, Play on A pulls the older save and the game loads it; (c) offline ed
 and both "keep this one" and "keep both" resolve to one head; (d) a network cut mid-push leaves the heads unchanged.
 
 **Still open before the merge (needs the user):**
-1. Re-run test (e) with the server ahead of the S23 at the moment Peanuts opens (the earlier runs found nothing newer
-   because the S23 had already pulled it after the previous session). Expect a "Newer save on your server"
-   notification within ~5 s.
-2. Merge `phase-2-sync` to `main` (asks first), tag `v0.3.0`, rename CHANGELOG `[Unreleased]` to `0.3.0`, and switch
+1. Merge `phase-2-sync` to `main` (asks first), tag `v0.3.0`, rename CHANGELOG `[Unreleased]` to `0.3.0`, and switch
    the registry CI pin (`TETHER_REF` in `tether-registry/.github/workflows/validate.yml`, currently a tether commit
    SHA) to `v0.3.0` in a separate registry commit. Never push `main` or tags without asking.
 

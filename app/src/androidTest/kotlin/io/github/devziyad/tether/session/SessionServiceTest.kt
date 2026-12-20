@@ -4,6 +4,7 @@ package io.github.devziyad.tether.session
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,12 +20,16 @@ import kotlin.test.assertTrue
 class SessionServiceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    // Reads the output to the end, which is how to wait for the command to finish (closing the stream straight away
+    // lets the test race the command: seen once as "usage access not granted yet").
     private fun shell(command: String) {
-        InstrumentationRegistry
-            .getInstrumentation()
-            .uiAutomation
-            .executeShellCommand(command)
-            .close()
+        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
+    }
+
+    private fun waitForUsageAccess(granted: Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (UsageAccess.isGranted(context) != granted && System.currentTimeMillis() < end) Thread.sleep(100)
     }
 
     @Suppress("DEPRECATION") // still reports this app's own services, which is all we ask
@@ -54,7 +59,7 @@ class SessionServiceTest {
     @Test
     fun withoutUsageAccessTheServiceStopsItselfInsteadOfRunningForNothing() {
         shell("appops set ${context.packageName} GET_USAGE_STATS deny")
-        Thread.sleep(500)
+        waitForUsageAccess(granted = false)
         assertFalse(UsageAccess.isGranted(context))
         SessionService.start(context)
         assertTrue(waitFor(false), "service must not stay running without usage access")
@@ -63,7 +68,7 @@ class SessionServiceTest {
     @Test
     fun withUsageAccessTheServiceRunsAsAForegroundServiceAndStopsOnRequest() {
         shell("appops set ${context.packageName} GET_USAGE_STATS allow")
-        Thread.sleep(500)
+        waitForUsageAccess(granted = true)
         assertTrue(UsageAccess.isGranted(context))
         SessionService.start(context)
         assertTrue(waitFor(true), "service should be running")
@@ -76,7 +81,7 @@ class SessionServiceTest {
     @Test
     fun reconcileFollowsTheSettingAndThePermission() {
         shell("appops set ${context.packageName} GET_USAGE_STATS allow")
-        Thread.sleep(500)
+        waitForUsageAccess(granted = true)
         SessionService.reconcile(context, enabled = true)
         assertTrue(waitFor(true))
         SessionService.reconcile(context, enabled = false)

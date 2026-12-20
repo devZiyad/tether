@@ -22,6 +22,8 @@ Phase 2 — Session-aware sync (WebDAV). Becomes `0.3.0` when released.
 - Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`), playtime in the library and the conflict prompt.
 - `SyncCoordinator`: syncs after a session, every 30 minutes (WorkManager), when the network returns, and on demand;
   never while a runner is open.
+- A "Newer save on your server" notification when a runner app opens while the server is ahead of this device (noticed
+  within about 5 s; nothing is changed until you sync).
 - "Sync then launch" intent for frontends and a Play button (`docs/integration/frontends.md`); only packages the
   registry lists for a runner are ever started.
 - Sync settings screen (server, Keystore-encrypted credentials, test, devices, retire, sign out), sync log screen,
