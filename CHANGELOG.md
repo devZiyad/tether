@@ -12,17 +12,29 @@ Phase 1 — Local save library (in progress).
 ### Added
 
 - Granted-folder management through the Storage Access Framework, with separate guidance for Android 10 and 11+.
-- Library of games found in RetroArch saves folders, Peanuts Native "Saves folder" and other folders; matching by
-  ROM SHA-1, Switch title ID and registry path hints, with unmatched content kept as local games.
+- Library of games found in granted folders. Runner layouts are **registry data** (runner profiles, ADR 0004):
+  a generic matcher applies a profile's rules, so there is no runner-specific code. Peanuts Native and RetroArch
+  are the first two profiles. Matching by ROM SHA-1, Switch title ID and registry path hints; unmatched content is
+  kept as local games.
+- Runner profile JSON Schema, semantic validation and `build-index` / `check-index` commands in `:registry-schema`;
+  a registry built from a pinned tether-registry commit is bundled in the app, and CI fails if it drifts.
+- Lock files declared by a runner profile are shown on the game and confirmed (or refused) before a restore.
 - Game screen with save locations, file list, snapshot history, "Snapshot now", pin and byte-exact restore that
   always snapshots the current state first and rolls back on failure.
 - Manual "add a game" and a Registry screen (offline-first, update on demand, configurable URL).
 - `:core:saf`, `:registry-schema` (JSON Schema + validator CLI), registry client and Room schema v1.
-- ADR 0002 (storage layering and SAF) and ADR 0003 (registry schema ownership, pinned-tag CI).
+- ADR 0002 (storage layering and SAF), ADR 0003 (registry schema ownership, pinned-tag CI) and ADR 0004
+  (data-driven runner profiles; RE2/J for every registry regex).
 
 ### Changed
 
 - `:core:storage` is now plain JVM; Android access moved to the new `:core:saf` adapter.
+- Granted folders are bound to a runner profile, ROMs or Other (replaces the fixed folder roles).
+
+### Security
+
+- Every regular expression that comes from the registry (rules, templates, globs) runs on RE2/J (linear time), so a
+  community profile cannot cause catastrophic backtracking. The validator rejects patterns RE2/J cannot compile.
 
 ## [0.1.0] - 2026-12-20
 

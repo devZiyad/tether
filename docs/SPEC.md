@@ -35,7 +35,8 @@ Today every port author re-implements Steam login and cloud saves, and players g
 |---|---|
 | **Game** | One logical game, independent of platform. Has a stable `gameId` (slug, e.g. `monster-hunter-rise`) from the registry, or a local ID for user-created entries. |
 | **Identity** | Ways to recognise a Game: Steam `appId`, Switch `titleId` (`0100…`), ROM hash (SHA-1/CRC32, No-Intro style), Android package name, port ID. A Game can have many. |
-| **Runner** | Something that runs a game: an emulator core, a port app, Peanuts Native. Identified by package name (+ core name for RetroArch). |
+| **Runner** | Something that runs a game: an emulator core, a port app, Peanuts Native. Identified by a runner id (slug) or an Android package name. How a runner lays out its saves is **data**: a *runner profile* in the registry (§4). The app contains no runner-specific code. |
+| **Runner profile** | Registry data describing one runner's save layout: which files form a game's save set, which are working copies to ignore, how the game's identity is derived from the layout, and which files signal "in use". Patterns are RE2 regular expressions (linear time; no backreferences or lookaround). |
 | **Save Location** | Where a specific Runner on this device keeps saves for a Game: a SAF tree URI + relative path + file glob(s). |
 | **Save Format** | A named format tag, e.g. `switch`, `steam-pc`, `n64-eep`, `sm64ex`. Two locations with different formats need a Transform to sync. |
 | **Snapshot** | Immutable, content-addressed copy of a save set (all files for one Game in one format) + metadata (device, time, runner, format, playtime, hashes). |
@@ -128,7 +129,49 @@ Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by 
 
 ## 4. Community registry
 
-A separate Git repo (e.g. `tether-registry`), fetched by the app as a release artifact (single `registry.json` + `transforms/*.wasm` with SHA-256 pins), cached offline.
+A separate Git repo (`tether-registry`), fetched by the app as a release artifact (single `registry.json` + `transforms/*.wasm` with SHA-256 pins), cached offline. The app also bundles a copy of `registry.json` (built from a pinned registry commit; CI fails if the two drift apart, ADR 0004).
+
+```
+tether-registry/
+  runners/<runnerId>.json   runner profiles (how a runner lays out saves)
+  games/<gameId>.json       game profiles (how to recognise a game, where each runner keeps it)
+  transforms/               WASM modules
+```
+
+`registry.json` = `{ "schemaVersion": 1, "version": "...", "runners": [...], "games": [...] }` (`runners` may be absent in older files).
+
+### Runner profile (`runners/<runnerId>.json`)
+
+Everything runner-specific is data. The scanner is generic: it applies a runner profile's rules to the files of a folder the user bound to that runner, builds one *unit* per game, then looks the unit's identity up in the game profiles. (Schema: `registry-schema/.../runner-profile.schema.json`; rationale: ADR 0004.)
+
+```json
+{
+  "runnerId": "example-runner",
+  "name": "Example Runner (synthetic example)",
+  "suggestedFolder": "Example/Saves",
+  "needs": [],
+  "format": "example-format",
+  "unit": {
+    "key": "{id|lower}",
+    "name": "Switch title {id|lower}",
+    "identity": [{ "type": "switchTitleId", "value": "{id}" }]
+  },
+  "rules": [
+    { "match": "^(?<id>[0-9A-Fa-f]{16})\\.work/", "as": "ignore" },
+    { "match": "^(?<id>[0-9A-Fa-f]{16})\\.lock$", "as": "lock", "effect": "warn", "meaning": "..." },
+    { "match": "^(?<id>[0-9A-Fa-f]{16})/", "as": "save", "include": "{id}/**" }
+  ]
+}
+```
+
+- `rules` are tried in order against each path relative to the granted folder; the **first** whose `match` is *found* in the path wins; a file matching no rule is ignored.
+- `as`: `ignore`; `save` (the file belongs to the unit's save set; `include` is a glob template added to the set, e.g. `{id}/**`; without it the file itself); `lock` (the file is an "in use" signal; `effect` `warn` asks before restoring, `block` refuses; `meaning` records what it means once known, and is left out when unknown). A unit with only lock files is not a game.
+- `unit.key` / `unit.name` / identity values are templates over the rules' named groups: `{name}` and `{name|lower}` only. Every `save`/`lock` rule must define the groups the templates use.
+- Identities: `switchTitleId` (`value`: template giving the 16-hex ID) or `romSha1` (`romWithBasename`: template giving a ROM file name without extension; the SHA-1 of the ROM with that name in a ROM folder; requires `needs: ["roms"]`).
+- `format` is the default save-format tag; a game profile's location format wins. Tags are opaque to the app.
+- **Security:** `match` runs on users' devices from community data, so all registry regexes are RE2/J (linear time, no catastrophic backtracking, no backreferences or lookaround), at most 400 characters. The validator rejects anything RE2/J cannot compile. Flags go inline, e.g. `(?i)`. Named groups are `(?<name>...)`.
+- Game profile locations refer to a runner by `runnerId`; a runner id without a dot must have a runner profile, otherwise it is an Android package name (hint-only matching).
+- A game profile's `files` are diagnostic hints; the runner profile decides what is synced.
 
 ### Game profile (`games/<gameId>.json`)
 
@@ -190,15 +233,14 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 ### Phase 1 — Local save library (no network)
 
 - Onboarding: grant SAF access to folders (RetroArch saves dir, Peanuts Native shared "Saves folder", port save folders, etc.). Persist URI permissions.
-- Scan granted folders and match to Games:
-  - RetroArch: map `.srm`/`.state`-excluded saves to ROMs by basename; when ROM folder is granted too, hash ROMs (SHA-1) and match against registry identities.
-  - Peanuts Native: subfolders named by Switch title ID → match `switchTitleId`.
-  - Anything else: registry `locations` + manual add.
+- Each granted folder is bound to a runner (a runner profile from the registry), a ROM folder, or "other".
+- Scan granted folders and match to Games, **generically**: a runner folder is scanned with its runner profile's rules (§4) and the resulting identities are looked up in the registry. Peanuts Native and RetroArch are simply the first two runner profiles; there is no runner-specific code. "Other" folders use registry path hints + manual add.
+- Lock signals from a runner profile are surfaced on the game and confirmed before a restore.
 - Per-game screen: identity, locations, file list with sizes and mtimes, total size, snapshot history, "snapshot now", "restore snapshot" (restore itself snapshots current state first).
 - Library screen: grid/list of games, last played, total size, sync status badge.
 - Bundled minimal registry for offline use + fetch/update from remote registry.
 
-**Acceptance:** with a real RetroArch saves folder and a Peanuts Native saves folder granted, games appear correctly matched; snapshot → modify file → restore works and is byte-exact (verified by test).
+**Acceptance:** with a real saves folder of a runner profile (Peanuts Native on the maintainer's device; RetroArch is covered by synthetic tests only) granted, games appear correctly matched; snapshot → modify file → restore works and is byte-exact (verified by test).
 
 ### Phase 2 — Session-aware sync between devices (WebDAV)
 

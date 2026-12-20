@@ -43,6 +43,9 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.13 `:app`: manual add game + Registry settings screen (version, update now)
 - [x] 1.14 `tether-registry`: GitHub Actions workflow validating `games/` on every push/PR; README/CONTRIBUTING updates
 - [x] 1.15 Docs: ADR 0002 (storage layering + SAF), ADR 0003 (registry schema ownership), `docs/dependencies.md`, README, CHANGELOG
+- [x] 1.15a Design correction: data-driven runner profiles (matcher, folder bindings, lock UX, RE2/J everywhere), ADR 0004, SPEC section 2/4
+- [x] 1.15b `:registry-schema`: runner schema + semantic validation, `build-index`/`check-index`, bundled registry + drift check (test + CI job)
+- [x] 1.15c `tether-registry`: `runners/peanuts-native.json`, `runners/retroarch.json`, `games/mario-kart-8-deluxe.json`, `games/hollow-knight.json`
 - [ ] 1.16 Device acceptance: instrumented byte-exact restore test on device + real-folder matching (needs maintainer's folders), API 29 coverage (see plan)
 
 ### Follow-ups (not in Phase 1)

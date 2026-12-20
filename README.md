@@ -2,7 +2,7 @@
 
 Tether is an open-source Android app that handles **saves, playtime and achievements** for games on Android
 handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Game knowledge (save
-locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game.
+locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game, and runner-specific save layouts are data too (runner profiles).
 
 > **Status: Phase 1 (local save library) in progress.** The app can scan granted save folders, list games,
 > snapshot and restore their saves locally. There is no sync yet.
@@ -16,11 +16,12 @@ Tether is split over two repositories that **must be cloned side by side**:
 ```
 workspace/
 ├── tether/            # this repo: Android app + SDK
-└── tether-registry/   # community game profiles and transforms
+└── tether-registry/   # community runner/game profiles and transforms
 ```
 
 The registry's JSON Schema and validator live in **this** repo (`registry-schema`). The registry repo's CI runs
-them from a pinned tag of this repo, bumped deliberately (see ADR 0003).
+them from a pinned tag of this repo, bumped deliberately (see ADR 0003). The registry bundled in the app is generated from a pinned registry commit
+(`registry-pin.txt`) and CI fails if it drifts (see ADR 0004).
 
 ```sh
 git clone https://github.com/devZiyad/tether.git
