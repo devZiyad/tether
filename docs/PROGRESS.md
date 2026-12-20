@@ -438,9 +438,14 @@ natively); presence is visible to a friend account during a session.
 Knight shows "available through family sharing"; the cloud listing matches V1. A refresh-token logon was accepted once,
 then a second logon two seconds later was refused (`AccessDenied`) while the first was still logging off, and the saved
 sign-in kept being refused after a 15-minute wait until the user signed in again by QR. Since each logon now waits for
-the previous one to finish, two logons in a row both succeeded. **V6 note:** overlapping logons with the same login id
-seem to spoil the saved token (not proven; one observation); never run two at once. The two-logon sequence (cloud list
-then ownership) is verified on the phone; token lifetime is still unknown.
+the previous one to finish, two logons in a row both succeeded (keep that: never run two at once). **V6 finding
+(Stage 2 attempt, same day):** a saved sign-in was accepted for the first minutes and refused (`AccessDenied`) after
+about 15 to 25 minutes, every time: not caused by overlap, a reinstall, or the network (the same on mobile data and on
+Wi-Fi). The token's own claims (logged at each logon: issued, expiry, audience, never the account id) said about 210
+days and audience `client, web, renew, derive`. **Likely cause, fixed in code, not yet verified:** the adapter never set
+`AuthSessionDetails.persistentSession`, whose JavaSteam default is `false` (a temporary session). Every sign-in now asks
+for a persistent one (`JavaSteamAuth.newDetails`, with a test). To verify: sign in again, then log on again 25 minutes
+later. Stage 2 stays blocked until a saved sign-in has survived that wait.
 
 ### Phase 3 open verification items (ADR 0007 section 4)
 

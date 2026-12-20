@@ -29,7 +29,7 @@ import java.util.concurrent.CompletableFuture
 internal class JavaSteamAuth : SteamAuthPort {
     override suspend fun signInWithQr(onChallenge: (String) -> Unit): SteamSession =
         withLink { link ->
-            val details = AuthSessionDetails()
+            val details = newDetails()
             val qr =
                 link.client.authentication
                     .beginAuthSessionViaQR(details)
@@ -52,7 +52,7 @@ internal class JavaSteamAuth : SteamAuthPort {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             try {
                 val details =
-                    AuthSessionDetails().apply {
+                    newDetails().apply {
                         username = accountName
                         this.password = password
                         authenticator = guardBridge(scope, guard)
@@ -173,6 +173,13 @@ internal class JavaSteamAuth : SteamAuthPort {
                 return future
             }
         }
+
+    /**
+     * What every sign-in asks Steam for. **The session must be persistent**: JavaSteam's default is a temporary one,
+     * whose saved token Steam accepts for the first minutes and then refuses (`AccessDenied`) although the token still
+     * claims 210 days (found on a real phone: accepted at once, refused after 15 to 25 minutes, on any network).
+     */
+    internal fun newDetails(): AuthSessionDetails = AuthSessionDetails().apply { persistentSession = true }
 
     private fun sessionOf(
         result: AuthPollResult,

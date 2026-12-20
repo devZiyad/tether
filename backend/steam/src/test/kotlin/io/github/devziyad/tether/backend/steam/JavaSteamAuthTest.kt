@@ -17,6 +17,12 @@ class JavaSteamAuthTest {
     }
 
     @Test
+    fun everySignInAsksForAPersistentSession() {
+        // JavaSteam's default is a temporary session that Steam stops accepting after minutes (real phone, 2026-12-20).
+        assertEquals(true, auth.newDetails().persistentSession)
+    }
+
+    @Test
     fun theSteamIdIsTheSubClaimOfTheToken() {
         assertEquals(
             76561190000000001L,
