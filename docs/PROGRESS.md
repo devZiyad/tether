@@ -268,3 +268,43 @@ runner" follow-up in Phase 1.
   frontier heads, never from single-head base hashes, and Syncthing `.sync-conflict-*` files are ignored and
   reported. The Phase 2 `Backend` interface is designed so this needs only a new implementation, no sync-engine
   changes.
+
+## Phase 3 — Steam Cloud, presence, playtime (branch `phase-3-steam`)
+
+Decisions (maintainer, 2026-12-20; ADR 0007): a separate `SteamSyncEngine` (Steam is not a `Backend`); Steam sync is
+per-game opt-in, off by default; QR login first, credentials plus Steam Guard as the fallback; presence only when
+started by Tether's Play button or when the runner hosts exactly one presence-enabled game; acceptance on an alt
+account in the maintainer's Steam Family that owns Hollow Knight by family sharing. Real Steam logins only with the
+maintainer's approval, each time. Automated tests never use a real account.
+
+Acceptance (SPEC §5): a save pushed from Android appears in Steam Cloud and loads on PC (a game whose formats match
+natively); presence is visible to a friend account during a session.
+
+- [x] 3.0 Offline spike (no Steam connection): JavaSteam 1.8.0 resolves from Maven Central, all licenses permissive
+      (`docs/dependencies.md`); dexes at minSdk 29; `SteamSpikeSmokeTest` passes on the API 29 emulator; API surface
+      for auth, Cloud, licenses (incl. `Borrowed`), presence and revoke read from the sources. Cost: debug APK +23 MB.
+      The spike tasks (`spikeLicenses`, `spikeInspect`, `spikeSource`, `spikeParentLicenses`) and the smoke test stay
+      until 3.3 replaces them.
+- [x] 3.1 ADR 0007 and the SPEC §2/§3/Phase 3 wording (single-state remotes, platform handling, family sharing)
+- [ ] 3.2 `SyncRunner` interface extracted from `SyncEngine`; Room v3 (remote kind in `sync_state`, Steam account,
+      per-game Steam switches); migration tests on the emulator
+- [ ] 3.3 `:backend:steam` module setup (JavaSteam stays `implementation`), `SteamClientPort` plus a fake, root-token
+      and glob mapping; spike tasks removed
+- [ ] 3.4 `SteamSyncEngine`: the decision table, snapshot-before-overwrite on both sides, interrupted-upload and
+      change-number-race tests
+- [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Blocked by V1 to V4 (ADR 0007 section 4),
+      which need one read-only real session on the alt account.**
+- [ ] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen (needs a QR
+      encoder: license check first). Resolves V5 to V7.
+- [ ] 3.7 Ownership and the "On Steam" badge, including borrowed licenses (V8)
+- [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt
+- [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
+- [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
+- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9)
+
+### Phase 3 open verification items (ADR 0007 section 4)
+
+V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform
+flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
+PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
+and their cloud · V9 presence on a borrowed game and its effect on the lender. V1 to V4 block task 3.5.
