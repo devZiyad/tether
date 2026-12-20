@@ -11,6 +11,8 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 
 - Work **one phase at a time**, in order (see SPEC section 5). Within a phase, break work into small tasks and finish each before starting the next. Track tasks in `docs/PROGRESS.md`.
 - **Before running any command that installs software, touches files outside these two repos, uses the network beyond Gradle/dependency resolution, or deletes anything: say what it will do and wait for my approval.** Routine `./gradlew` builds, tests and lint inside the repo are fine without asking.
+- **Never edit files with python, sed or other scripts. Use the Edit/Write tools only. No exceptions for docs.**
+- **Instrumented tests on my phone uninstall Tether and wipe its data. Warn me and wait for my OK before running them on the phone; prefer the emulator.**
 - Don't add features beyond the current phase. If the spec is unclear or something seems missing, ask instead of guessing.
 - Fix bugs you find even if the spec doesn't mention them.
 - Don't invent game save formats, hashes or registry data. Mark examples clearly as examples.
