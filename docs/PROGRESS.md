@@ -413,9 +413,25 @@ natively); presence is visible to a friend account during a session.
       licence compatibility with CC-BY-SA-4.0 (ask the maintainer first if unusual), accuracy, and update rate. Values
       from it are never trusted blindly: the read-only preview ("Will sync / Never touched") still checks them against
       what Steam lists for the signed-in account.
+- [ ] **Find a game by name, not by app id.** The link form should search the registry's games by name and fill the
+      Steam app id, folder and patterns from the chosen profile (no typing). If the game is not in the registry, a
+      simple button opens a prefilled GitHub issue in a fixed template (game name, Steam app id, cloud folder, file
+      patterns, format, evidence) so anyone can answer it with a registry PR. Open questions: how the button reaches
+      GitHub without Tether sending anything itself (an `ACTION_VIEW` link to the new-issue page, so the user sees
+      and sends it), the issue template and label, and a CI check that turns a filled issue into a profile PR.
+      **No duplicate requests:** the app should say whether a request already exists. Cleanest design: the registry's
+      CI publishes a small static index of open requests (game name, Steam app id, issue link, state such as
+      "requested" or "being worked on") together with the registry data Tether already fetches, so checking costs no
+      extra network call and sends nothing about the user. The form then shows "Already requested: being worked on"
+      with a link to the issue (so the user can add a thumbs-up or evidence) and offers "Request this game" only
+      when there is none. The match is by Steam app id, not by name.
+- [ ] **Game art.** Show cover art for games in the library and on game pages. Open questions, to decide before any
+      code: where it comes from (Steam's public art for a known app id, the registry, or the user's own picture),
+      licensing and attribution, storage and cache size, and the privacy rule that no request is made without the user
+      opting in. Not part of Phase 3's tested scope; schedule it after testing and before the release.
 - [ ] Stage 1 findings to fix: the ownership read failed silently and left the badge empty (show the reason); one
-      Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off, not yet
-      verified on the phone); "Never touched" lists full cloud paths (show them relative to the folder where they share
+      Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off; fixed and
+      verified on the phone, commit `42b8d3e`); "Never touched" lists full cloud paths (show them relative to the folder where they share
       it); the app has no edit or remove for a game or a folder category (add "Remove game" for manual games).
 
 **Stage 1 observations (alt, 2026-12-20, real phone).** QR sign-in worked; the connection takes about a second. Hollow
