@@ -307,7 +307,11 @@ natively); presence is visible to a friend account during a session.
       encoder: ZXing core 3.5.3 is the candidate, Apache-2.0, to be recorded in `docs/dependencies.md` when added).
       Resolves V5 to V7. Must show the QR within seconds, redraw it when Steam refreshes it, and reconnect and keep
       polling the same session if Steam drops the connection (it drops unauthenticated connections after ~60 s)
-- [ ] 3.7 Ownership and the "On Steam" badge, including borrowed licenses (V8)
+- [x] 3.7 Ownership rules, including borrowed licenses (V8): `SteamOwnership` / `SteamAccess` (owned, borrowed,
+      not owned) from licenses plus the apps each package grants, with the `RegionRestrictionExpired` decision (ADR 0007)
+      and `presenceAllowed` (owned only, until V9). 9 tests on the flag sets seen in the real session. **The "On
+      Steam" / "On Steam (family sharing)" badge itself is wired in 3.8**: it needs the license data, which exists
+      only once login (3.6) and the adapter's read side (3.5) are in, so there is nothing to show before that.
 - [x] Rule change (maintainer, 2026-12-20): **local deletions never propagate to a remote.** Steam: a push sends
       uploads only, a missing local file is pulled back, `SteamSyncEngine.deleteFromCloud` is the only way to remove a
       cloud file (snapshot first, only the game's own files). WebDAV: before this, a file deleted locally was

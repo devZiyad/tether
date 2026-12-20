@@ -166,7 +166,12 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   package, whose flags are `Borrowed` and whose owner is not the alt: it is a borrowed copy, and `Borrowed` plus the
   owner's account id are enough to show "borrowed". The alt's cloud for it has its own files (change number 2), so a
   borrowed game's cloud is the borrower's own. The flag combinations seen were `None`, `RegionRestrictionExpired`
-  and `Borrowed`; whether `RegionRestrictionExpired` should make a license count as not owned is **decided in 3.7**.
+  and `Borrowed`. **Decided in 3.7 (`SteamOwnership`):** a license counts unless it carries `Expired`, `CancelledByUser`,
+  `CancelledByAdmin`, `CancelledByFriendlyFraudLock`, `NotActivated`, `PendingRefund` or `CancelledByPartner`.
+  `RegionRestrictionExpired` does not take a license away (it appeared on the account's own licenses; the reading
+  "the restriction has lapsed" is unverified, and ownership only drives a badge and the opt-ins). A license is
+  borrowed if it has `Borrowed` or belongs to another account; owning beats borrowing; presence is allowed only for
+  owned games, so borrowed ones stay off until V9.
 - **The connection.** Steam closes a connection that has not authenticated within about 60 seconds (JavaSteam's own QR
   sample says so, and the real client reconnects and keeps polling). Four earlier attempts were dropped because the QR
   reached the person scanning too late; the successful run needed a scan inside that window. A reconnect-and-keep-
