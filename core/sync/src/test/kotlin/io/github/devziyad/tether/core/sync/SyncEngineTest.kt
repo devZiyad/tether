@@ -194,6 +194,37 @@ class SyncEngineTest {
     }
 
     @Test
+    fun keepLocalTieBreakLeavesTheLosingHeadsVersionOfAMissingFileRecoverable() {
+        val a = Device("a")
+        val b = Device("b")
+        val c = Device("c")
+        a.write("save.dat", "v1")
+        a.write("extra.dat", "x")
+        a.sync()
+        b.sync()
+        c.sync()
+        a.write("extra.dat", "x-from-a")
+        c.write("extra.dat", "x-from-c")
+        race(a, c)
+        val headC = heads().getValue("c")
+        b.write("save.dat", "b-edit")
+        Files.delete(b.saves.resolve("extra.dat"))
+        assertTrue(b.sync() is SyncOutcome.NeedsResolution)
+        val merged = b.resolve(Resolution.KeepLocal) as SyncOutcome.Merged
+        // The first head in device order ("a") wins the path that is missing here; the next sync brings it back.
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        assertEquals("x-from-a", b.read("extra.dat"))
+        assertEquals("b-edit", b.read("save.dat"))
+        // ... and the merge keeps both heads as parents, so the loser's snapshot and its content stay on the remote.
+        assertTrue(headC in merged.merge.parents, "the losing head is a parent of the merge: ${merged.merge.parents}")
+        val loser = runBlocking { b.backend.getSet(game, headC) }
+        assertNotNull(loser, "the losing head's manifest is still readable")
+        val sha = loser.files.single { it.path == "extra.dat" }.sha256
+        val bytes = runBlocking { b.backend.getObject(sha).use { it.readBytes() } }
+        assertEquals("x-from-c", String(bytes))
+    }
+
+    @Test
     fun keepRemoteSnapshotsTheLocalStateFirstThenTakesTheRemoteFiles() {
         val (a, b, _) = threeInSyncOnV1()
         a.write("save.dat", "edit on a")
