@@ -109,6 +109,7 @@ internal class SteamLink : Closeable {
     suspend fun logOn(session: SteamSession) {
         val result = CompletableDeferred<LoggedOnCallback>()
         val sub = manager.subscribe(LoggedOnCallback::class.java) { result.complete(it) }
+        SteamDiagnostics.note("logon with a token: ${TokenClaims.describe(session.refreshToken)}")
         try {
             user.logOn(
                 LogOnDetails(
