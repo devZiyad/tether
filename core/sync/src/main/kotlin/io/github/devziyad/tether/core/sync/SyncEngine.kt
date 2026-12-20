@@ -119,27 +119,54 @@ public class SyncEngine(
         return if (tree == null) {
             act(target, Decision.Waiting(WaitReason.OBJECTS_NOT_READY))
         } else {
-            act(SyncTarget(target.game, tree, target.base, target.runner, target.pushReason), decision)
+            act(retarget(target, tree), decision)
         }
     }
 
-    /** [target]'s tree plus the files of the single remote head that are missing locally; null if not downloadable. */
+    /**
+     * [target]'s tree plus the files of the remote frontier heads that are missing locally (for several heads, the
+     * first head in device order wins a path); null if those files cannot be downloaded yet.
+     */
     private suspend fun withRemoteOnlyFiles(
         target: SyncTarget,
         remote: FrontierState,
     ): SaveTree? {
-        val head = remote.frontier.singleOrNull()
-        val manifest = head?.let { remote.graph.manifest(it.snapshotId) }
         val local =
             target.tree
                 .list()
                 .map { it.path }
                 .toSet()
-        val missing = manifest?.files.orEmpty().filter { it.path !in local }
+        val missing = LinkedHashMap<String, ManifestFile>()
+        val sources = ArrayList<SnapshotManifest>()
+        for (head in remote.frontier) {
+            val manifest = remote.graph.manifest(head.snapshotId) ?: continue
+            val wanted = manifest.files.filter { it.path !in local && it.path !in missing }
+            wanted.forEach { missing[it.path] = it }
+            if (wanted.isNotEmpty()) sources += manifest
+        }
         return when {
-            manifest == null || missing.isEmpty() -> target.tree
-            !importRemote(manifest) -> null
-            else -> RemoteOnlyOverlay(target.tree, missing.associateBy { it.path }, store)
+            missing.isEmpty() -> target.tree
+            sources.all { importRemote(it) } -> RemoteOnlyOverlay(target.tree, missing, store)
+            else -> null
+        }
+    }
+
+    private fun retarget(
+        target: SyncTarget,
+        tree: SaveTree,
+    ) = SyncTarget(target.game, tree, target.base, target.runner, target.pushReason)
+
+    /** "Keep this device's": publishes the local files, plus the remote's files that are missing here. */
+    private suspend fun keepLocal(
+        target: SyncTarget,
+        remote: FrontierState,
+        parents: List<String>,
+    ): SyncResult {
+        val tree = withRemoteOnlyFiles(target, remote)
+        return if (tree == null) {
+            SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
+        } else {
+            publishMerge(retarget(target, tree), parents, null, emptyList())
         }
     }
 
@@ -182,7 +209,7 @@ public class SyncEngine(
         }
         val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
         return when (resolution) {
-            is Resolution.KeepLocal -> publishMerge(target, parents, null, emptyList())
+            is Resolution.KeepLocal -> keepLocal(target, remote, parents)
             is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
             is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
         }

@@ -99,7 +99,7 @@ that is interrupted leaves the remote unchanged. Steam sync is **per-game opt-in
 **Local deletions never propagate (all remotes).** A save file missing locally means "no local copy", not "delete it
 remotely": sync pulls it back (Steam: when every remaining local file equals its cloud file; WebDAV: when every
 remaining local file is an unchanged copy of the head or the base). A push after an edit keeps the remote's files that
-are missing locally. Removing a file from a remote happens only through an explicit user action with a confirmation
+are missing locally, and so does "keep this device's" on a conflict. Removing a file from a remote happens only through an explicit user action with a confirmation
 dialog, after a snapshot of what is removed (Steam: `SteamSyncEngine.deleteFromCloud`; the UI comes with 3.8).
 
 ---

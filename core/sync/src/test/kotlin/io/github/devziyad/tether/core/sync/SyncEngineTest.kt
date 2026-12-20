@@ -435,6 +435,21 @@ class SyncEngineTest {
     }
 
     @Test
+    fun keepLocalKeepsEveryLocalFileAndTheRemotesFilesThatAreMissingHere() {
+        val (a, b) = twoFilesInSync()
+        a.write("slot1.sav", "one-played-elsewhere")
+        assertTrue(a.sync() is SyncOutcome.Pushed)
+        b.write("slot1.sav", "one-edited-here")
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.NeedsResolution)
+        assertTrue(b.resolve(Resolution.KeepLocal) is SyncOutcome.Merged)
+        assertEquals("one-edited-here", b.read("slot1.sav"))
+        assertTrue(a.sync() is SyncOutcome.Pulled)
+        assertEquals("one-edited-here", a.read("slot1.sav"))
+        assertEquals("two", a.read("slot2.sav"))
+    }
+
+    @Test
     fun aRealEditPlusADeletionStillConflictsWhenTheRemoteMovedOn() {
         val (a, b) = twoFilesInSync()
         a.write("slot1.sav", "one-played-elsewhere")

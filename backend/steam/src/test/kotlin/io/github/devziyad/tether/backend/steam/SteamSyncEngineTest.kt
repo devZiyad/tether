@@ -332,6 +332,23 @@ class SteamSyncEngineTest {
     }
 
     @Test
+    fun `keep this device's keeps every local file and the cloud files that are missing locally`() {
+        write(slot, "a")
+        write(other, "b")
+        sync()
+        write(slot, "a-phone")
+        Files.delete(saves.resolve(other))
+        cloud.otherMachineWrites(root, slot, "a-pc")
+        assertIs<SyncOutcome.NeedsResolution>(sync().outcome)
+        runBlocking { engine.resolve(target(), Resolution.KeepLocal) }.also { base = it.base }
+        assertEquals("a-phone", cloud.text(root, slot))
+        assertEquals("b", cloud.text(root, other))
+        assertIs<SyncOutcome.Pulled>(sync().outcome)
+        assertEquals("b", read(other))
+        assertEquals("a-phone", read(slot))
+    }
+
+    @Test
     fun `emptying the local folder never deletes anything in the cloud`() {
         write(slot, "a")
         write(other, "b")
