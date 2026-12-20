@@ -56,6 +56,7 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:saf"))
     implementation(project(":core:sync"))
+    implementation(project(":core:session"))
     implementation(project(":backend:webdav"))
     implementation(libs.okhttp)
 

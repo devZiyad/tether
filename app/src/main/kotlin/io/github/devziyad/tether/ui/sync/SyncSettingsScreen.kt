@@ -112,6 +112,8 @@ fun SyncSettingsScreen(
             ServerForm(form, saved, busy, viewModel)
             testResult?.let { TestSteps(it) }
             HorizontalDivider()
+            SessionSection()
+            HorizontalDivider()
             Text("Devices", style = MaterialTheme.typography.titleMedium)
             if (devices.isEmpty()) Text("Run \"Test server\" to see the devices that share this server.")
             devices.forEach { DeviceRow(it, enabled = !busy, onRetire = { retiring = it }) }

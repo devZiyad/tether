@@ -111,7 +111,10 @@ compare-and-set cannot work there.
       not pushed): profile `ee0d6ab`, CI pinned to tether `a874948` in `6afcd92`; the bundled registry and
       `registry-pin.txt` here point at `6afcd92`. **Push order matters:** tether `phase-2-sync` first (the registry CI
       checks out that commit), then the registry branch. At release, switch the registry pin to `v0.3.0`.
-- [ ] 2.10 `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
+- [x] 2.10 (done: `SessionTracker`/`SessionMonitor`/`PollPolicy` in `:core:session` with 18 JVM tests; UsageStats source,
+      `specialUse` foreground service, boot restart, permission flow in the Sync screen; 3 emulator tests found and
+      fixed a stop-after-start crash; ADR 0006. Not yet exercised on a real runner: that is acceptance, 2.16.)
+      Original scope: `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
       limits, cheap polling), permission flow; ADR 0006 (incl. per-game attribution comes from the Phase 5 SDK)
 - [ ] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
       mid-session
