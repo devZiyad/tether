@@ -9,6 +9,13 @@ plugins {
 }
 
 android {
+    // Lint's Kotlin analysis sometimes crashes (a FIR resolve error) while analysing a test source, which failed the
+    // build at random (docs/PROGRESS.md). Lint still checks the app's own sources; tests are covered by the unit and
+    // instrumented tests, ktlint and detekt.
+    lint {
+        ignoreTestSources = true
+    }
+
     namespace = "io.github.devziyad.tether"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }

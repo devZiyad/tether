@@ -211,11 +211,17 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
       history screen names every reason; unknown reasons from newer versions read as `UNKNOWN` (also through WebDAV).
 - [x] HTTP 423: `DavClient` retries three times with back-off, then throws `BackendBusyException` (retryable, clear
       message). Tests: temporary lock, permanent lock (heads unchanged), locked download.
-- [~] Flaky `lintAnalyzeDebugAndroidTest`: **root cause not found, not quarantined.** Tried to reproduce with 3 forced
-      runs of the lint tasks, 2 full `build --rerun-tasks` and 2 overlapping full builds on one checkout: every run
-      passed, so there is no error text to analyse and no evidence the flake is outside our control. The pre-push hook
-      now runs `./gradlew build --stacktrace`, so the next occurrence records its cause. Left open: if it appears again,
-      read that output first (parallel execution, build cache and memory with `-Xmx3g` are the unproven suspects).
+- [x] Flaky `lintAnalyzeDebugAndroidTest`: **worked around, 2026-12-20.** It could not be reproduced on demand (3
+      forced lint runs, 2 full `build --rerun-tasks`, 2 overlapping builds). The next failure, caught by the pre-push
+      hook's `--stacktrace`, showed the cause: lint's own Kotlin analysis (a FIR resolve error, "from RAW_FIR to
+      COMPILER_REQUIRED_ANNOTATIONS") crashed while analysing the test source `SyncSettingsStoreTest.kt`. That is a bug
+      in the lint tool (AGP 9.5.3, Kotlin 2.5.0), not in our code. Fix: `lint { ignoreTestSources = true }` in the
+      `:app` module and in the Android library convention plugin, so lint no longer analyses test sources at all (the
+      `lintAnalyzeDebugAndroidTest` and `lintAnalyzeDebugUnitTest` tasks are gone; app sources are still linted).
+      Test sources stay covered by the tests, ktlint and detekt. Checked with 3 forced full lint runs and a full build,
+      all passing; because the flake was never reproducible on demand, "it holds" is judged by construction (the
+      failing task no longer exists), not by run counts. Not tried: a newer AGP, which was not needed. Reopen if a
+      lint task fails with the same "Unexpected failure during lint analysis" on a main source.
 
 ### Phase 5 design input: port launchers (not scheduled; Phase 3 scope is unchanged)
 
@@ -232,9 +238,7 @@ Phases 3 and 4.
   kept off the server (found in acceptance: Mario Kart 8 uploaded because Hollow Knight shares the Peanuts folder).
   Add a per-game "Sync this game" setting, off by default for games the user has not chosen, and make the sync log
   and the library badge show it.
-- **Flaky `lintAnalyzeDebugAndroidTest` (still open, see "Bug-fix release v0.3.1").** It occasionally fails once and
-  passes on an immediate re-run (seen twice during Phase 2) and could not be reproduced in 7 runs. The pre-push hook
-  now prints the stack trace; read it the next time it fails, then fix the cause (or quarantine it with the reason).
+- **Flaky `lintAnalyzeDebugAndroidTest`: closed** (lint no longer analyses test sources; see "Bug-fix release v0.3.1").
 
 - **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
   device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
