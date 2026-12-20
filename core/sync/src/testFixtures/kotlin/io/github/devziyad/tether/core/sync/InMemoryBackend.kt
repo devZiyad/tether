@@ -76,6 +76,8 @@ public class InMemoryRemote {
 
     internal val setStore get() = sets
     internal val objectStore get() = objects
+    private val sessionLogs = HashMap<SessionLogRef, String>()
+    internal val sessionLogStore get() = sessionLogs
     internal val deviceStore get() = devices
     internal val retiredStore get() = retired
     internal val hiddenSetStore get() = hiddenSets
@@ -183,6 +185,25 @@ public class InMemoryBackend(
     override suspend fun retire(deviceId: String) {
         remote.locked { remote.retiredStore += deviceId }
     }
+
+    override suspend fun listSessionLogs(): List<SessionLogRef> =
+        remote.locked { remote.sessionLogStore.keys.sortedWith(compareBy({ it.month }, { it.deviceId })) }
+
+    override suspend fun putOwnSessionLog(
+        month: String,
+        content: String,
+    ) {
+        require(PlaytimeLog.isMonth(month)) { "Not a month: $month" }
+        remote.locked {
+            remote.sessionLogStore[SessionLogRef(month, deviceId)] = content
+            remote.writes += "sessions:$month:$deviceId"
+        }
+    }
+
+    override suspend fun getSessionLog(
+        month: String,
+        deviceId: String,
+    ): String? = remote.locked { remote.sessionLogStore[SessionLogRef(month, deviceId)] }
 }
 
 /**

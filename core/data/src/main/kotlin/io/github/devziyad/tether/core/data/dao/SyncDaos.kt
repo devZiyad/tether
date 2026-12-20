@@ -63,6 +63,9 @@ public interface PlaySessionDao {
     @Query("SELECT * FROM play_session WHERE endedAt IS NULL")
     public suspend fun open(): List<PlaySessionEntity>
 
+    @Query("SELECT * FROM play_session WHERE endedAt IS NOT NULL ORDER BY startedAt")
+    public suspend fun finished(): List<PlaySessionEntity>
+
     @Query("SELECT * FROM play_session WHERE startedAt >= :since ORDER BY startedAt")
     public suspend fun since(since: Long): List<PlaySessionEntity>
 

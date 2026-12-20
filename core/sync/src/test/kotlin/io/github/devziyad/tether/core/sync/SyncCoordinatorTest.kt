@@ -95,6 +95,14 @@ class SyncCoordinatorTest {
 
         override suspend fun isRunning(runnerId: String) = runnerId in running
 
+        var batches = 0
+        var batchFails = false
+
+        override suspend fun afterBatch(backend: Backend) {
+            batches++
+            if (batchFails) throw IOException("playtime upload failed")
+        }
+
         override suspend fun afterSync(
             unit: SyncUnit,
             outcome: SyncOutcome,
@@ -211,6 +219,18 @@ class SyncCoordinatorTest {
 
             one.failing = false
             assertTrue(one.coordinator.syncAll(SyncTrigger.NETWORK).all { it is UnitResult.Done })
+        }
+
+    @Test
+    fun `playtime is published once per batch and its failure does not fail the sync`() =
+        runBlocking {
+            val one = device("one")
+            one.write(gameA, "a.sav", "a")
+            one.batchFails = true
+            val results = one.coordinator.syncAll(SyncTrigger.PERIODIC)
+            assertIs<UnitResult.Done>(results.single())
+            assertEquals(1, one.batches)
+            assertTrue(one.log.any { it.kind == JournalKind.ERROR && "playtime" in it.detail })
         }
 
     @Test

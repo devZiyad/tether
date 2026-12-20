@@ -131,7 +131,10 @@ compare-and-set cannot work there.
       user chooses Start anyway / Try again / Open Tether / Cancel), Play button on the Game screen using the same
       intent, `<queries>` for launcher apps. Not exercised against a real frontend yet (acceptance, 2.16).
 - [ ] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library
-- [ ] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`)
+- [x] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`). Done: `SessionLogStore` added to `Backend`
+      (in-memory, WebDAV, contract tests on both), `PlaytimeLog` (JSON lines, UTC months, bad lines skipped, summary per
+      game / device / unattributed runner), published after every sync batch by rewriting only this device's files
+      (unchanged months skipped); a playtime failure is logged and never fails a sync.
 - [ ] 2.15 Docs: ADR 0005/0006, `docs/dependencies.md`, README, CHANGELOG
 - [ ] 2.16 Acceptance: emulator + throwaway server first; then the two real devices (S23 Ultra, Odin 3 Portal) with
       snapshots taken and approved first

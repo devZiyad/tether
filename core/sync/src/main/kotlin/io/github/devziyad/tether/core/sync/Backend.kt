@@ -68,7 +68,9 @@ public data class DeviceRecord(
  *
  * Network or I/O failures are reported as [java.io.IOException]. A failure never changes any head.
  */
-public interface Backend : DeviceDirectory {
+public interface Backend :
+    DeviceDirectory,
+    SessionLogStore {
     /** The id of this device; the only device whose head and record this instance may write. */
     public val deviceId: String
 
@@ -117,6 +119,33 @@ public interface Backend : DeviceDirectory {
         game: GameKey,
         snapshotId: String,
     ): SnapshotManifest?
+}
+
+/** One play-session log: the sessions that [deviceId] started in [month] (`yyyy-MM`, UTC). */
+public data class SessionLogRef(
+    val month: String,
+    val deviceId: String,
+)
+
+/**
+ * `sessions/<yyyy-mm>/<deviceId>.jsonl`. Like a head, each file has exactly one writer: a device rewrites **only its
+ * own** file for a month, with all its sessions of that month, so there is nothing to merge or conflict on.
+ */
+public interface SessionLogStore {
+    /** Every log that is visible, of every device. */
+    public suspend fun listSessionLogs(): List<SessionLogRef>
+
+    /** Replaces this device's log for [month] with [content] (JSON lines, see [PlaytimeLog]). */
+    public suspend fun putOwnSessionLog(
+        month: String,
+        content: String,
+    )
+
+    /** The log text, or null if it is missing or not readable yet. */
+    public suspend fun getSessionLog(
+        month: String,
+        deviceId: String,
+    ): String?
 }
 
 /** The device records and retirement markers of a backend (`devices/`, `retired/`). Part of every [Backend]. */

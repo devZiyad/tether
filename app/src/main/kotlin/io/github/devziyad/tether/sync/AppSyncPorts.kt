@@ -16,6 +16,9 @@ import io.github.devziyad.tether.core.sync.Base
 import io.github.devziyad.tether.core.sync.GameKey
 import io.github.devziyad.tether.core.sync.JournalEntry
 import io.github.devziyad.tether.core.sync.JournalKind
+import io.github.devziyad.tether.core.sync.PlayRecord
+import io.github.devziyad.tether.core.sync.Playtime
+import io.github.devziyad.tether.core.sync.PlaytimeLog
 import io.github.devziyad.tether.core.sync.SyncEngine
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncPorts
@@ -33,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Only games that come from the registry are synced (SPEC section 2); local-only games are never uploaded.
  */
-@Suppress("LongParameterList") // plain wiring of app services; each one is used
+@Suppress("LongParameterList", "TooManyFunctions") // plain wiring of app services; each one is used
 class AppSyncPorts(
     private val db: TetherDatabase,
     private val access: FolderAccess,
@@ -108,6 +111,26 @@ class AppSyncPorts(
 
     override suspend fun isRunning(runnerId: String): Boolean =
         active.contains(runnerId) || runnerId in probe.runningRunners()
+
+    private val published = ConcurrentHashMap<String, String>()
+
+    /** Publishes this device's finished sessions, one file per month, skipping months that did not change. */
+    override suspend fun afterBatch(backend: Backend) {
+        val records =
+            db.playSessionDao().finished().map {
+                PlayRecord(it.id.toString(), it.runner, it.gameId, it.startedAt, checkNotNull(it.endedAt))
+            }
+        for ((month, list) in records.groupBy { PlaytimeLog.month(it.startedAt) }) {
+            val text = PlaytimeLog.encode(list)
+            if (published[month] != text) {
+                backend.putOwnSessionLog(month, text)
+                published[month] = text
+            }
+        }
+    }
+
+    /** Playtime of every device, as far as their logs are visible. */
+    suspend fun playtime(): Playtime? = backend()?.let { PlaytimeLog.summarize(PlaytimeLog.load(it)) }
 
     override suspend fun afterSync(
         unit: SyncUnit,

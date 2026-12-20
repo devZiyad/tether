@@ -8,6 +8,8 @@ import io.github.devziyad.tether.core.sync.DeviceRecord
 import io.github.devziyad.tether.core.sync.GameKey
 import io.github.devziyad.tether.core.sync.Head
 import io.github.devziyad.tether.core.sync.HeadListing
+import io.github.devziyad.tether.core.sync.PlaytimeLog
+import io.github.devziyad.tether.core.sync.SessionLogRef
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -21,6 +23,7 @@ import java.io.InputStream
 
 private val SAFE_SEGMENT = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 private val FILE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.json")
+private val LOG_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.jsonl")
 private val JSON = Json { ignoreUnknownKeys = true }
 
 /**
@@ -225,6 +228,43 @@ public class WebDavBackend(
     override suspend fun retire(deviceId: String) {
         safe(deviceId)
         putFile(listOf("retired"), "$deviceId.json", octet("""{"deviceId":"$deviceId"}""".toByteArray()))
+    }
+
+    override suspend fun listSessionLogs(): List<SessionLogRef> {
+        val months =
+            dav
+                .list(dav.url("sessions"))
+                .orEmpty()
+                .filter { it.isCollection && PlaytimeLog.isMonth(it.name) }
+                .sortedBy { it.name }
+        return months.flatMap { month ->
+            dav
+                .list(dav.url("sessions", month.name))
+                .orEmpty()
+                .filter { !it.isCollection && LOG_NAME.matches(it.name) }
+                .sortedBy { it.name }
+                .map { SessionLogRef(month.name, it.name.removeSuffix(".jsonl")) }
+        }
+    }
+
+    override suspend fun putOwnSessionLog(
+        month: String,
+        content: String,
+    ) {
+        require(PlaytimeLog.isMonth(month)) { "Not a month" }
+        putFile(listOf("sessions", month), "$deviceId.jsonl", content.toRequestBody("text/plain".toMediaType()))
+    }
+
+    override suspend fun getSessionLog(
+        month: String,
+        deviceId: String,
+    ): String? {
+        require(PlaytimeLog.isMonth(month)) { "Not a month" }
+        safe(deviceId)
+        val reply = dav.send("GET", dav.url(listOf("sessions", month, "$deviceId.jsonl")))
+        if (reply.code == Http.NOT_FOUND) return null
+        dav.check(reply, "download")
+        return reply.text
     }
 }
 

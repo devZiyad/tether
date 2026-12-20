@@ -68,6 +68,9 @@ public interface SyncPorts {
     /** True while the runner's app is in the foreground. Nothing of that runner may be synced then. */
     public suspend fun isRunning(runnerId: String): Boolean
 
+    /** Called once after every batch that reached the server, e.g. to publish this device's play sessions. */
+    public suspend fun afterBatch(backend: Backend) {}
+
     /** Called after a sync changed local or remote state, to index new snapshots and keep the base protected. */
     public suspend fun afterSync(
         unit: SyncUnit,
@@ -155,11 +158,24 @@ public class SyncCoordinator(
             try {
                 val backend = ports.backend() ?: return@withLock emptyList()
                 val engine = ports.engine(backend)
-                ports.units().filter(filter).map { syncUnit(engine, it, trigger) }
+                ports
+                    .units()
+                    .filter(filter)
+                    .map { syncUnit(engine, it, trigger) }
+                    .also { finishBatch(backend) }
             } finally {
                 _running.value = false
             }
         }
+
+    // Playtime is secondary: a failure here is logged and never turns a good sync into a failed one.
+    private suspend fun finishBatch(backend: Backend) {
+        try {
+            ports.afterBatch(backend)
+        } catch (e: IOException) {
+            journal(null, JournalKind.ERROR, "Could not publish playtime: ${e.message ?: "network error"}")
+        }
+    }
 
     private suspend fun syncUnit(
         engine: SyncEngine,

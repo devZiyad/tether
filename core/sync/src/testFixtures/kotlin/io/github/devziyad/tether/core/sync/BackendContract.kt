@@ -132,6 +132,34 @@ public abstract class BackendContract {
         }
 
     @Test
+    public fun sessionLogsAreSharedDeviceOwnedAndReplacedNotMerged(): Unit =
+        runBlocking {
+            val a = newBackend("a")
+            val b = newBackend("b")
+            assertEquals(emptyList(), a.listSessionLogs())
+            assertNull(a.getSessionLog("2026-12", "a"))
+            a.putOwnSessionLog("2026-12", "one\n")
+            b.putOwnSessionLog("2026-12", "two\n")
+            a.putOwnSessionLog("2027-01", "three\n")
+            assertEquals(
+                listOf(SessionLogRef("2026-12", "a"), SessionLogRef("2026-12", "b"), SessionLogRef("2027-01", "a")),
+                b.listSessionLogs(),
+            )
+            assertEquals("one\n", b.getSessionLog("2026-12", "a"))
+            a.putOwnSessionLog("2026-12", "one-v2\n") // rewriting replaces, and never touches b's file
+            assertEquals("one-v2\n", b.getSessionLog("2026-12", "a"))
+            assertEquals("two\n", a.getSessionLog("2026-12", "b"))
+        }
+
+    @Test
+    public fun sessionLogMonthsAreValidated(): Unit =
+        runBlocking {
+            val a = newBackend("a")
+            assertFailsWith<IllegalArgumentException> { a.putOwnSessionLog("../x", "bad") }
+            assertFailsWith<IllegalArgumentException> { a.putOwnSessionLog("2026-13", "bad") }
+        }
+
+    @Test
     public fun devicesAndRetirementAreShared(): Unit =
         runBlocking {
             val a = newBackend("a")
