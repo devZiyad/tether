@@ -16,6 +16,11 @@ public data class RunnerProfile(
     val name: String,
     /** Path on the storage volume the folder picker opens at, for example `Penuts/Saves`. Informational. */
     val suggestedFolder: String? = null,
+    /**
+     * Android package names of the runner's app(s). Session detection watches them and "sync then launch" forwards
+     * only to them. Empty means the runner is synced but not session-detected.
+     */
+    val packages: List<String> = emptyList(),
     /** Extra folders the runner needs for identification. Only `"roms"` is defined. */
     val needs: List<String> = emptyList(),
     /** Default save-format tag of this runner, if it is known. Absent means unknown, never guessed. */

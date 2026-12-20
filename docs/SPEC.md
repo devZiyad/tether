@@ -178,6 +178,7 @@ Everything runner-specific is data. The scanner is generic: it applies a runner 
   "runnerId": "example-runner",
   "name": "Example Runner (synthetic example)",
   "suggestedFolder": "Example/Saves",
+  "packages": ["com.example.runner"],
   "needs": [],
   "format": "example-format",
   "unit": {
@@ -198,6 +199,7 @@ Everything runner-specific is data. The scanner is generic: it applies a runner 
 - `unit.key` / `unit.name` / identity values are templates over the rules' named groups: `{name}` and `{name|lower}` only. Every `save`/`lock` rule must define the groups the templates use.
 - Identities: `switchTitleId` (`value`: template giving the 16-hex ID) or `romSha1` (`romWithBasename`: template giving a ROM file name without extension; the SHA-1 of the ROM with that name in a ROM folder; requires `needs: ["roms"]`).
 - `format` is the default save-format tag; a game profile's location format wins. Tags are opaque to the app.
+- `packages` (optional): the Android package name(s) of the runner's app. Session detection watches exactly these packages, and the "sync then launch" intent forwards launches only to them. Only list packages you have seen on a device. A runner without `packages` is scanned and synced like any other, just not session-detected. One package may belong to one runner only (the validator rejects duplicates), so a detected session always maps to one runner.
 - **Security:** `match` runs on users' devices from community data, so all registry regexes are RE2/J (linear time, no catastrophic backtracking, no backreferences or lookaround), at most 400 characters. The validator rejects anything RE2/J cannot compile. Flags go inline, e.g. `(?i)`. Named groups are `(?<name>...)`.
 - Game profile locations refer to a runner by `runnerId`; a runner id without a dot must have a runner profile, otherwise it is an Android package name (hint-only matching).
 - A game profile's `files` are diagnostic hints; the runner profile decides what is synced.
