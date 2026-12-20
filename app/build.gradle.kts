@@ -58,7 +58,6 @@ dependencies {
     implementation(project(":core:sync"))
     implementation(project(":core:session"))
     implementation(project(":backend:webdav"))
-    implementation(project(":backend:steam")) // SPIKE 3.0: checks that JavaSteam dexes and loads on Android
     implementation(libs.okhttp)
 
     implementation(platform(libs.compose.bom))
@@ -85,4 +84,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.kotlin.test)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+
+    // SteamSpikeSmokeTest: JavaSteam must still dex and load on Android. Replaced by an adapter test in task 3.5; the
+    // app depends on :backend:steam itself again when the engine is wired in (task 3.8).
+    androidTestImplementation(libs.javasteam)
+    androidTestImplementation(libs.protobuf.java)
 }

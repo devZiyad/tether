@@ -280,8 +280,11 @@ natively); presence is visible to a friend account during a session.
       Room v3 adds `steam_account`, `steam_game` (per-game `cloudSync` and `presence`, both off when there is no
       row) and `steam_sync_state` (change number plus file-set hash) as new tables, so no existing table changes.
       Migration tests pass on the emulator (16 tests in `:core:data`)
-- [ ] 3.3 `:backend:steam` module setup (JavaSteam stays `implementation`), `SteamClientPort` plus a fake, root-token
-      and glob mapping; spike tasks removed
+- [x] 3.3 `:backend:steam` module setup; `SteamCloudPort` (the cloud half of the planned `SteamClientPort`; login and
+      licenses join it in 3.6/3.7) plus a test fake; `CloudMapping` (root must match exactly, glob match, unsafe names
+      such as `..` never map) and `SteamHashes` (SHA-1, and a pinned canonical set hash over SHA-1 values). The spike
+      Gradle tasks are gone. JavaSteam leaves the module until the adapter (3.5); `SteamSpikeSmokeTest` stays and now
+      gets JavaSteam through `androidTestImplementation`
 - [ ] 3.4 `SteamSyncEngine`: the decision table, snapshot-before-overwrite on both sides, interrupted-upload and
       change-number-race tests
 - [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Blocked by V1 to V4 (ADR 0007 section 4),
