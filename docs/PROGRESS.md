@@ -80,10 +80,11 @@ compare-and-set cannot work there.
       (ETags are fine) → fallback chosen
 - [x] 2.1a Protocol decision recorded: SPEC section 1 ("Who Tether serves"), 2 (frontier rules), 3 (remote layout),
       Phase 2 Backend bullet; ADR 0005
-- [ ] 2.2 `:core:model` manifest `parents` (+ new snapshot reasons); `:core:sync` `Backend` interface and model,
+- [x] 2.2 `:core:model` manifest `parents` (+ new snapshot reasons); `:core:sync` `Backend` interface and model,
       `InMemoryBackend`, fault-injecting backend, shared Backend contract tests
-- [ ] 2.3 Parent graph + frontier computation (retired devices, pending/incomplete handling); tests
-- [ ] 2.4 Sync decision function (SPEC section 2 table); table tests
+- [x] 2.3 Parent graph + frontier computation (retired devices, pending/incomplete handling); tests
+- [x] 2.4 Sync decision function (SPEC section 2 table); table tests, incl. "resolving collapses the frontier"
+      for 2 and 3 diverged devices
 - [ ] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
       overwrite invariant; interrupted-push tests
 - [ ] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET/HEAD/DELETE) implementing `Backend`; contract tests against
