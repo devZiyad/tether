@@ -135,41 +135,41 @@ public sealed interface UnitResult {
 public class SyncCoordinator(
     private val ports: SyncPorts,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : Syncer {
     private val mutex = Mutex()
     private val _conflicts = MutableStateFlow<Map<GameKey, PendingConflict>>(emptyMap())
     private val _running = MutableStateFlow(false)
 
-    public val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
+    override val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
 
     private val _finished = MutableStateFlow(0L)
 
     /** True while a sync batch or a conflict resolution is running (for a "syncing" indicator). */
-    public val running: StateFlow<Boolean> = _running.asStateFlow()
+    override val running: StateFlow<Boolean> = _running.asStateFlow()
 
     /**
      * How many sync batches and conflict resolutions have finished since the app started. Local save files may change
      * during one, so a screen that shows them re-reads them whenever this changes. It is a counter, not a flag like
      * [running]: a flag that goes true and false before a collector wakes up is never seen, a counter always is.
      */
-    public val finished: StateFlow<Long> = _finished.asStateFlow()
+    override val finished: StateFlow<Long> = _finished.asStateFlow()
 
     /** Syncs everything (periodic, network and manual "Sync all"). */
-    public suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
+    override suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
 
     /** Syncs the games of one runner, for example after its session ended. */
-    public suspend fun syncRunner(
+    override suspend fun syncRunner(
         runnerId: String,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.runner == runnerId }
 
-    public suspend fun syncGame(
+    override suspend fun syncGame(
         game: GameKey,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.game == game }
 
     /** Every save set of one game (a game can have more than one format). */
-    public suspend fun syncGameId(
+    override suspend fun syncGameId(
         gameId: String,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.game.gameId == gameId }
@@ -310,7 +310,7 @@ public class SyncCoordinator(
      * Read-only look at a runner's games: which ones have a newer save on the server. Used at the start of a play
      * session, when nothing may be written. Returns the games that would be pulled.
      */
-    public suspend fun preview(runnerId: String): List<SyncUnit> =
+    override suspend fun preview(runnerId: String): List<SyncUnit> =
         exclusive {
             val engine = ports.runner() ?: return@exclusive emptyList()
             ports.units().filter { it.runner == runnerId }.filter { unit -> newerOnServer(engine, unit, runnerId) }
@@ -338,7 +338,7 @@ public class SyncCoordinator(
     }
 
     /** Applies the user's choice for a conflict found earlier. Returns the result, or null if no server is set up. */
-    public suspend fun resolve(
+    override suspend fun resolve(
         game: GameKey,
         resolution: Resolution,
     ): UnitResult? =
