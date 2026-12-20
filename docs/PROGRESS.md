@@ -352,6 +352,17 @@ natively); presence is visible to a friend account during a session.
       off-by-default switch and "Remove files from Steam Cloud…" (pick files, confirm, snapshot first). The real
       connection still returns "unavailable" until the JavaSteam adapter exists. The screens were compiled and the
       vault tested on the emulator, but **the new screens were not yet looked at on a screen**
+- [x] 3.8b "Link to Steam Cloud" for manually added games (approved by the maintainer 2026-12-20, needed for 3.11
+      because Hollow Knight has no registry `steamCloud` entry). `steam_game` gains nullable `cloudRoot` and
+      `cloudFiles` (Room version 4, `MIGRATION_3_4`, `4.json`, two migration tests on the emulator); the pure
+      `CloudLinkCheck` (8 tests) classifies a root and patterns against Steam's listing into errors (block saving) and
+      warnings ("Save anyway"); the form previews "Will sync / Never touched" and only saves exactly what was
+      previewed; `SteamSyncPorts` turns a linked manual game into a config and a unit (the SPEC says only registry
+      games sync: this is the one deliberate exception, Steam only, by explicit link); `JavaSteamServices` caches the
+      licenses for 10 minutes so game pages do not each cause a Steam logon. **Follow-up after acceptance (not
+      blocking):** add `steamCloud` to the registry's hollow-knight profile using only values verified in the
+      read-only session (app id, root, `user?.dat`) and mark the format as the PC format, distinct from
+      peanuts-native
 - [x] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9.
       Done against fakes. `PresenceAttribution` (pure), `PresenceController` over a `SteamPresencePort`, and
       `SteamSessionPresence` in the app, hooked into `SessionSyncListener` (start, resume, end) and fed by the Play
