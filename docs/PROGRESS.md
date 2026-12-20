@@ -151,6 +151,19 @@ compare-and-set cannot work there.
 
 ### Follow-ups (not in Phase 2)
 
+- **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
+  device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
+- **Open the game directly after sync-then-launch.** Today Play starts the runner (Peanuts Native) and the user
+  opens the game by hand. Lead: Peanuts Native supports home-screen shortcuts per game. Investigate (read-only,
+  later) which intent a pinned shortcut uses, for example `adb shell dumpsys shortcut` after the user creates one,
+  and prefer reusing it over a file `VIEW` intent (Peanuts' `Open` activity takes `VIEW` on a file or content URI,
+  but Tether does not know where the game file is). Design it as an **optional runner-profile `launch` template**
+  using placeholders such as `{titleId}` (this changes the runner-profile schema and SPEC, so it needs approval
+  first). Also consider asking Peanuts Native upstream for a documented launch intent.
+- **Game screen file list is stale after a sync or restore** (shows the old modified time until the screen is
+  reopened); re-read the files when a sync finishes.
+- **Manual "Sync now" snapshots are labelled `SESSION_END`**; give pushes triggered by other reasons their own label.
+
 - **Runner-native sync awareness.** Optional runner-profile field (for example `"nativeSync": ["webdav", "steamcloud",
   "icloud"]`) and a per-runner setting: *Tether manages* / *runner manages* (Tether only displays and snapshots) /
   *off*, so Tether never fights a runner's own sync (RetroArch has built-in cloud sync).
