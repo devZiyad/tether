@@ -92,7 +92,10 @@ compare-and-set cannot work there.
       WebDAV-specific tests (partial upload, interrupted head write, junk heads, path safety, auth, no host in errors)
       against the in-process server. `hasObject` now takes the size so a half-uploaded blob counts as absent. Objects
       live in a shared `objects/<sha256>` (SPEC §3 corrected).
-- [ ] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `sessions`, `devices`
+- [x] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `play_session`, `device`.
+      `MIGRATION_1_2` is registered through `addTetherMigrations()` (never destructive). Migration tests (API 29
+      emulator, 3 passing): v1 rows survive, the migrated schema equals `2.json`, deleting a game removes its
+      `sync_state` but keeps its log lines, the new DAOs work through Room.
 - [ ] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
       for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise
 - [ ] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);

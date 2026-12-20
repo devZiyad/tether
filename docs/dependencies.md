@@ -52,6 +52,7 @@ each dependency is there.
 |---|---|---|
 | `kotlin-test` | Apache-2.0 | Assertions |
 | `com.squareup.okhttp3:mockwebserver3` | Apache-2.0 | Fake HTTP server for the registry fetcher tests |
+| `androidx.room:room-testing` | Apache-2.0 | `MigrationTestHelper` for the Room migration tests (instrumented, test-only) |
 | JUnit Jupiter (JUnit 5) + `junit-platform-launcher` | EPL-2.0 | Approved by the maintainer for test-only use; not shipped in the app |
 
 `android-junit5` (JUnit 5 for Android modules) is **not** used yet. Add it here when an Android module
