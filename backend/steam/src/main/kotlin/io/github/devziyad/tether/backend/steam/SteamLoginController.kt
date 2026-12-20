@@ -31,6 +31,8 @@ public sealed interface LoginState {
 
     public data class Failed(
         val reason: SteamAuthFailure,
+        /** What went wrong, in the exception's words (never a token or an account name), for the screen to show. */
+        val detail: String? = null,
     ) : LoginState
 
     /** Signed out. [revokeFailed]: the token could not be revoked on Steam's side; remove the device there by hand. */
@@ -126,11 +128,9 @@ public class SteamLoginController(
                         vault.save(session)
                         LoginState.SignedIn(session.accountName)
                     } catch (e: SteamAuthException) {
-                        LoginState.Failed(e.reason)
-                    } catch (
-                        @Suppress("SwallowedException") e: IOException, // the screen only needs the reason
-                    ) {
-                        LoginState.Failed(SteamAuthFailure.UNAVAILABLE)
+                        LoginState.Failed(e.reason, e.message?.takeIf { it != e.reason.name })
+                    } catch (e: IOException) {
+                        LoginState.Failed(SteamAuthFailure.UNAVAILABLE, "${e.javaClass.simpleName}: ${e.message}")
                     }
             }
     }

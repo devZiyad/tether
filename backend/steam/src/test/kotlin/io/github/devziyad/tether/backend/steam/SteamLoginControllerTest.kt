@@ -138,7 +138,7 @@ class SteamLoginControllerTest {
         auth.qr = { throw IOException("network down") }
         controller.startQr()
         assertEquals(
-            LoginState.Failed(SteamAuthFailure.UNAVAILABLE),
+            LoginState.Failed(SteamAuthFailure.UNAVAILABLE, "IOException: network down"),
             awaitState {
                 it is LoginState.Failed &&
                     it.reason == SteamAuthFailure.UNAVAILABLE

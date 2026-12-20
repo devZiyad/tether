@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.Closeable
 import java.util.concurrent.CompletableFuture
@@ -80,7 +81,7 @@ internal class SteamLink : Closeable {
             }
         startPump()
         dropped = false
-        client.connect()
+        connectOffMainThread()
         awaitOrUnavailable(CONNECT_TIMEOUT_MS, "Steam did not answer in time") { connected.await() }
     }
 
@@ -90,12 +91,18 @@ internal class SteamLink : Closeable {
         val sub = manager.subscribe(ConnectedCallback::class.java) { connected.complete(Unit) }
         try {
             dropped = false
-            client.connect()
+            connectOffMainThread()
             awaitOrUnavailable(CONNECT_TIMEOUT_MS, "Steam did not answer in time") { connected.await() }
         } finally {
             sub.close()
         }
     }
+
+    /**
+     * JavaSteam looks up Steam's server list on the calling thread, which Android refuses on the main thread
+     * (`NetworkOnMainThreadException`, found on a real phone), so the call is always made from the IO dispatcher.
+     */
+    private suspend fun connectOffMainThread() = withContext(Dispatchers.IO) { client.connect() }
 
     /** Logs on with a refresh token. Maps Steam's refusals to the exceptions the sync layer understands. */
     suspend fun logOn(session: SteamSession) {
@@ -149,13 +156,17 @@ internal class SteamLink : Closeable {
 
     /** Logs off if logged on and always disconnects and stops the pump. Safe to call twice. */
     override fun close() {
-        try {
-            if (client.isConnected) user.logOff()
-        } finally {
-            subscriptions.forEach { closeQuietly(it) }
-            subscriptions.clear()
-            client.disconnect()
-            scope.cancel()
+        subscriptions.forEach { closeQuietly(it) }
+        subscriptions.clear()
+        // Logging off and disconnecting write to the socket, which Android refuses on the main thread, so the cleanup
+        // runs on the IO dispatcher (a scope of its own: [scope] is cancelled only when the cleanup is over).
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (client.isConnected) user.logOff()
+            } finally {
+                client.disconnect()
+                scope.cancel()
+            }
         }
     }
 

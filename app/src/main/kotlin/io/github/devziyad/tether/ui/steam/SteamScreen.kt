@@ -158,7 +158,10 @@ private fun SignedOut(
             )
         }
     }
-    (state as? LoginState.Failed)?.let { Text(failureText(it.reason), color = MaterialTheme.colorScheme.error) }
+    (state as? LoginState.Failed)?.let {
+        Text(failureText(it.reason), color = MaterialTheme.colorScheme.error)
+        it.detail?.let { detail -> Text(detail, style = MaterialTheme.typography.bodySmall) }
+    }
     if (!accepted) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

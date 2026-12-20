@@ -120,3 +120,17 @@ The code is in `:backend:steam` (pure Kotlin: decider, engine, ownership, login 
 app's `sync/Steam*.kt` and `ui/steam/`. The rest of the app sees Steam only through `SteamServices`; until the
 adapter exists `UnavailableSteamServices` is bound. Steam is not a `Backend`: it is one state, not per-device heads,
 so it has its own `SteamSyncEngine`, run by the same coordinator beside WebDAV (`CompositeSyncer`).
+
+### Debugging a Steam failure
+
+In a **debuggable build**, JavaSteam's own log (which Steam servers were tried, why a connection dropped) is forwarded
+to logcat under the tag `TetherSteam` (`SteamDiagnostics`, wired in `TetherApp`). Release builds never do this.
+
+```
+adb logcat -s TetherSteam
+```
+
+The login screen also shows the exception text under its message (never a token or account name). Keep both: the
+screen's one-line reason hides the cause. Lesson from the first real run: JavaSteam looks up the server list on the
+thread that calls `connect()`, so every connect, log-off and disconnect must run on `Dispatchers.IO`
+(`NetworkOnMainThreadException` on Android otherwise, shown only as "No CM servers available").
