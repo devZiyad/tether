@@ -36,6 +36,26 @@ public class FolderRepository(
         )
     }
 
+    /** Renames a folder in Tether's list only. The folder on the device keeps its name. */
+    public suspend fun rename(
+        id: Long,
+        displayName: String,
+    ) {
+        if (displayName.isNotBlank()) dao.setDisplayName(id, displayName.trim())
+    }
+
+    /**
+     * Changes what a folder is for. Only the label changes: no file is read or written. The caller rescans so that
+     * games are matched against the new role; locations the scan no longer finds there are dropped (their snapshots
+     * stay), and a manual game's location is kept.
+     */
+    public suspend fun rebind(
+        id: Long,
+        binding: FolderBinding,
+    ) {
+        dao.setBinding(id, binding)
+    }
+
     /**
      * Forgets a folder. Its locations and ROM-hash cache go with it; games and snapshots stay, so no saved data
      * is ever lost by removing access.

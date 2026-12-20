@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * database holds the snapshot index. Append new migrations here.
  */
 public fun <T : RoomDatabase> RoomDatabase.Builder<T>.addTetherMigrations(): RoomDatabase.Builder<T> =
-    addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
 /**
  * Version 1 (v0.2.0) to 2 (Phase 2): adds the sync tables. No existing table or row is touched.
@@ -91,5 +91,21 @@ public val MIGRATION_3_4: Migration =
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE `steam_game` ADD COLUMN `cloudRoot` TEXT")
             db.execSQL("ALTER TABLE `steam_game` ADD COLUMN `cloudFiles` TEXT")
+        }
+    }
+
+/**
+ * Version 4 to 5 (Phase 3): a game can be hidden from the library and can have syncing paused. Both start off for
+ * every existing game, so nothing changes until the user asks.
+ *
+ * The statements are copied from the exported schema (`schemas/.../5.json`); the migration test fails if they
+ * ever differ from what Room expects.
+ */
+@Suppress("MagicNumber") // the two version numbers are the migration's identity
+public val MIGRATION_4_5: Migration =
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `game` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `game` ADD COLUMN `syncPaused` INTEGER NOT NULL DEFAULT 0")
         }
     }

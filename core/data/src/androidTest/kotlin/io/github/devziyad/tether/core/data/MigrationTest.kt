@@ -155,6 +155,26 @@ class MigrationTest {
     }
 
     @Test
+    fun version4GamesStayVisibleAndSyncedAfterTheMigration() {
+        helper.createDatabase(name, 4).apply {
+            execSQL(
+                "INSERT INTO game (gameId, name, origin, createdAt) VALUES ('example-game', 'Example', 'REGISTRY', 5)",
+            )
+            close()
+        }
+
+        // Fails if the migrated schema differs from 5.json in any way.
+        val db = helper.runMigrationsAndValidate(name, 5, true, MIGRATION_4_5)
+
+        db.query("SELECT name, hidden, syncPaused FROM game").use {
+            it.moveToFirst()
+            assertEquals("Example", it.getString(0))
+            assertEquals(0, it.getInt(1), "an existing game is not hidden")
+            assertEquals(0, it.getInt(2), "an existing game is not paused")
+        }
+    }
+
+    @Test
     fun aManualLinkRoundTripsThroughTheMigratedDatabase() {
         helper.createDatabase(name, 1).close()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

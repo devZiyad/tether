@@ -28,6 +28,10 @@ public interface SyncStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun upsert(state: SyncStateEntity)
+
+    /** Forgets what this device agreed on with the server for the game (its files or location changed). */
+    @Query("DELETE FROM sync_state WHERE gameId = :gameId")
+    public suspend fun clear(gameId: String)
 }
 
 @Dao
@@ -132,6 +136,14 @@ public interface SteamDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     public suspend fun putGame(game: SteamGameEntity)
+
+    /** Forgets the game's Steam settings and link (the game itself and its files are untouched). */
+    @Query("DELETE FROM steam_game WHERE gameId = :gameId")
+    public suspend fun deleteGame(gameId: String)
+
+    /** Turns the Steam Cloud switch off for the game, keeping its link and presence setting. */
+    @Query("UPDATE steam_game SET cloudSync = 0 WHERE gameId = :gameId")
+    public suspend fun switchCloudSyncOff(gameId: String)
 
     @Query("SELECT * FROM steam_sync_state WHERE gameId = :gameId")
     public suspend fun syncState(gameId: String): SteamSyncStateEntity?
