@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.core.sync
 
+import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.SaveTree
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +130,17 @@ public class SyncCoordinator(
 
     public val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
 
+    private val _finished = MutableStateFlow(0L)
+
+    /** True while a sync batch or a conflict resolution is running (for a "syncing" indicator). */
     public val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    /**
+     * How many sync batches and conflict resolutions have finished since the app started. Local save files may change
+     * during one, so a screen that shows them re-reads them whenever this changes. It is a counter, not a flag like
+     * [running]: a flag that goes true and false before a collector wakes up is never seen, a counter always is.
+     */
+    public val finished: StateFlow<Long> = _finished.asStateFlow()
 
     /** Syncs everything (periodic, network and manual "Sync all"). */
     public suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
@@ -167,6 +178,7 @@ public class SyncCoordinator(
                     .also { finishBatch(backend) }
             } finally {
                 _running.value = false
+                _finished.update { it + 1 }
             }
         }
 
@@ -197,7 +209,8 @@ public class SyncCoordinator(
             return skipped(unit, "$runner is running; saves are synced after it closes")
         }
         return try {
-            val result = engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner))
+            val result =
+                engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner, trigger.pushReason))
             record(unit, result, trigger)
             UnitResult.Done(unit, result.outcome)
         } catch (e: CancellationException) {
@@ -325,6 +338,7 @@ public class SyncCoordinator(
             if (runner != null && ports.isRunning(runner)) {
                 return@exclusive skipped(unit, "$runner is running; resolve after it closes")
             }
+            _running.value = true // like a sync batch: the save files may change, so screens re-read them after
             try {
                 val result =
                     ports
@@ -337,8 +351,20 @@ public class SyncCoordinator(
                 throw e
             } catch (e: IOException) {
                 failed(unit, e.message ?: "Could not resolve", retryable = true)
+            } finally {
+                _running.value = false
+                _finished.update { it + 1 }
             }
         }
+
+    /** Why a snapshot made by a push is taken, so history says what really happened. */
+    private val SyncTrigger.pushReason: SnapshotReason
+        get() =
+            when (this) {
+                SyncTrigger.SESSION_END -> SnapshotReason.SESSION_END
+                SyncTrigger.MANUAL -> SnapshotReason.MANUAL_SYNC
+                SyncTrigger.PERIODIC, SyncTrigger.NETWORK, SyncTrigger.BEFORE_LAUNCH -> SnapshotReason.AUTO_SYNC
+            }
 
     private val SyncTrigger.label: String
         get() =

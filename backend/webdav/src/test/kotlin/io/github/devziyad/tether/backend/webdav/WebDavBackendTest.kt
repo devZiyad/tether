@@ -2,8 +2,10 @@
 
 package io.github.devziyad.tether.backend.webdav
 
+import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.CanonicalHash
 import io.github.devziyad.tether.core.sync.Backend
+import io.github.devziyad.tether.core.sync.BackendBusyException
 import io.github.devziyad.tether.core.sync.BackendContract
 import io.github.devziyad.tether.core.sync.GameKey
 import io.github.devziyad.tether.core.sync.Head
@@ -83,6 +85,54 @@ class WebDavBackendTest : BackendContract() {
         server.dropPuts = null
         runBlocking { a.putObject(sha, bytes.size.toLong()) { ByteArrayInputStream(bytes) } }
         assertEquals(bytes.toList(), runBlocking { a.getObject(sha).use { it.readBytes() } }.toList())
+    }
+
+    @Test
+    fun aManifestWithASnapshotReasonFromANewerVersionStillReads() {
+        val a = backend("a")
+        runBlocking { a.listGames() }
+        val id = "snap-future"
+        val json =
+            """{"snapshotId":"$id","gameId":"example-game","format":"example-fmt","device":"b","createdAt":1,
+               "reason":"SOME_FUTURE_REASON","setHash":"h","files":[],"parents":[]}"""
+        server.putFile("/Tether/v1/games/example-game/example-fmt/sets/$id.json", json)
+        val manifest = runBlocking { a.getSet(game, id) }
+        assertEquals(SnapshotReason.UNKNOWN, manifest?.reason)
+    }
+
+    @Test
+    fun aTemporaryLockIsRetriedAfterAWaitAndTheWriteThenSucceeds() {
+        val waits = listOf(1L, 1L, 1L)
+        val a = WebDavBackend(server.url, "u", "p", "a", lockedBackoffMillis = waits)
+        runBlocking { a.putOwnHead(game, Head("s1", "h1", "a", 1)) } // creates the folders first
+        server.requests.clear()
+        server.lockedAnswers.set(2)
+        runBlocking { a.putOwnHead(game, Head("s2", "h2", "a", 2)) }
+        assertEquals(0, server.lockedAnswers.get())
+        assertEquals(listOf("s2"), runBlocking { a.listHeads(game) }.heads.map { it.snapshotId })
+        assertEquals(3, server.requests.count { it.startsWith("PUT ") && it.endsWith("/heads/a.json") })
+    }
+
+    @Test
+    fun aLockThatDoesNotGoAwayFailsAsBusyWithoutChangingAnyHead() {
+        val a = WebDavBackend(server.url, "u", "p", "a", lockedBackoffMillis = listOf(1L, 1L))
+        runBlocking { a.putOwnHead(game, Head("s1", "h1", "a", 1)) }
+        server.lockedAnswers.set(100)
+        val e = assertFailsWith<BackendBusyException> { runBlocking { a.putOwnHead(game, Head("s2", "h2", "a", 2)) } }
+        assertTrue("423" in e.message.orEmpty() && "127.0.0.1" !in e.message.orEmpty(), e.message)
+        assertEquals(3, 100 - server.lockedAnswers.get(), "one try plus two retries, then it gives up")
+        server.lockedAnswers.set(0)
+        assertEquals(listOf("s1"), runBlocking { a.listHeads(game) }.heads.map { it.snapshotId })
+    }
+
+    @Test
+    fun aLockedDownloadIsRetriedToo() {
+        val a = WebDavBackend(server.url, "u", "p", "a", lockedBackoffMillis = listOf(1L, 1L))
+        val bytes = "example".toByteArray()
+        val hash = CanonicalHash.sha256(bytes)
+        runBlocking { a.putObject(hash, bytes.size.toLong()) { ByteArrayInputStream(bytes) } }
+        server.lockedAnswers.set(1)
+        assertEquals("example", runBlocking { a.getObject(hash).use { it.readBytes().toString(Charsets.UTF_8) } })
     }
 
     @Test

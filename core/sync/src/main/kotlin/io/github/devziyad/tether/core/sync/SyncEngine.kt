@@ -17,12 +17,14 @@ import java.io.FileNotFoundException
  * @property tree the game's save files, already limited to the location's patterns (the engine deletes files of the
  * tree that are not in a pulled snapshot).
  * @property base the last synced snapshot, kept by the caller; null if never synced.
+ * @property pushReason the reason recorded on the snapshot if this sync turns out to be a push (why the sync ran).
  */
 public class SyncTarget(
     public val game: GameKey,
     public val tree: SaveTree,
     public val base: Base?,
     public val runner: String? = null,
+    public val pushReason: SnapshotReason = SnapshotReason.SESSION_END,
 )
 
 public sealed interface SyncOutcome {
@@ -168,7 +170,7 @@ public class SyncEngine(
         target: SyncTarget,
         parents: List<String>,
     ): SyncResult {
-        val snapshot = snapshotAndPublish(target, SnapshotReason.SESSION_END, parents)
+        val snapshot = snapshotAndPublish(target, target.pushReason, parents)
         return SyncResult(
             SyncOutcome.Pushed(snapshot.manifest, snapshot.objects, snapshot.bytes),
             Base(snapshot.manifest.snapshotId, snapshot.manifest.setHash),

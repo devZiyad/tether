@@ -10,7 +10,9 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 
 echo "pre-push: running ./gradlew build (skip with --no-verify)" >&2
-if ! ./gradlew build; then
+# --stacktrace: if the occasional lintAnalyzeDebugAndroidTest failure (docs/PROGRESS.md) shows up here, the output
+# then has the real cause instead of just "a task failed".
+if ! ./gradlew build --stacktrace; then
     echo "pre-push: the build failed, push aborted." >&2
     exit 1
 fi

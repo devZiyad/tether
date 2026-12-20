@@ -17,6 +17,18 @@ public enum class SnapshotReason {
     /** Taken automatically when a play session ended, so it can be pushed (Phase 2). */
     SESSION_END,
 
+    /** Pushed because the user pressed "Sync now" (a single game or all games). */
+    MANUAL_SYNC,
+
+    /** Pushed by a sync nobody asked for: the periodic or network-back sync, or the sync before a launch. */
+    AUTO_SYNC,
+
+    /**
+     * A reason this version does not know: the manifest was written by a newer version. Never written by this
+     * version; it exists so that such a manifest still reads (the reason is informational only).
+     */
+    UNKNOWN,
+
     /** Created by resolving a sync conflict; its parents are every diverged frontier head (ADR 0005). */
     MERGE,
 
@@ -51,7 +63,7 @@ public data class SnapshotManifest(
     val createdAt: Long,
     val runner: String? = null,
     val sessionId: String? = null,
-    val reason: SnapshotReason,
+    val reason: SnapshotReason = SnapshotReason.UNKNOWN,
     val setHash: String,
     val files: List<ManifestFile>,
     val parents: List<String> = emptyList(),
@@ -65,6 +77,9 @@ public data class SnapshotManifest(
             Json {
                 prettyPrint = true
                 encodeDefaults = true
+
+                // A newer version may add a reason; an unknown one reads as UNKNOWN instead of failing the manifest.
+                coerceInputValues = true
             }
 
         public fun fromJson(text: String): SnapshotManifest = JSON.decodeFromString(text)

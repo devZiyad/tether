@@ -17,6 +17,7 @@ import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.RestoreException
 import io.github.devziyad.tether.core.storage.SaveTree
+import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ data class LocationFiles(
     val error: String?,
 )
 
+@Suppress("LongParameterList") // plain wiring of injected services; each one is used
 @HiltViewModel
 class GameViewModel
     @Inject
@@ -47,6 +49,7 @@ class GameViewModel
         private val snapshots: SnapshotService,
         private val access: FolderAccess,
         private val scanner: ScanOrchestrator,
+        coordinator: SyncCoordinator,
     ) : ViewModel() {
         val gameId: String = checkNotNull(savedState["gameId"])
 
@@ -66,6 +69,13 @@ class GameViewModel
 
         private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val messages: SharedFlow<String> = _messages
+
+        // After the properties above: `Dispatchers.Main.immediate` may run this at once, and it reads `locations`.
+        init {
+            // A sync (any trigger) or a conflict resolution may have written the save files, and the locations did not
+            // change, so nothing else would tell this screen: read the files again whenever one has finished.
+            viewModelScope.launch { coordinator.finished.collect { refreshFiles() } }
+        }
 
         /** Reads the files of every location again (cheap enough to do on open and after each action). */
         fun refreshFiles() {
