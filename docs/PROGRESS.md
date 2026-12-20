@@ -311,7 +311,21 @@ natively); presence is visible to a friend account during a session.
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
       unminified debug figure (maintainer request, 2026-12-20)
-- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9)
+- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9).
+      **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private and the port only has
+      per-slot import/export (slots 1 to 4), so the test uses manual export/import through
+      `/sdcard/Tether-test/HollowKnight/`. Slot 1 exports as `user1.dat` (64,454 B), which matches the cloud name
+      (V1). The cloud also holds `shared.dat` and `user1_1.5.12620.dat`, which the export does not include and Tether
+      must never touch.
+      - Setup: a manually added game linked to Hollow Knight's Steam Cloud, root
+        `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`, file glob `user?.dat` (the glob syntax has no `[1-4]`; do not
+        use `*.dat` or `user*.dat`, they match the version file). `GlobScopeTest` guards the scoping.
+      - Before any write: compare the exported `user1.dat` with the cloud's current one (size and structure). If the
+        format differs, stop and report.
+      - Android to PC: push `user1.dat` to the alt's cloud; the alt loads slot 1 on the PC.
+      - PC to Android: play on the PC, Tether pulls `user1.dat`, the maintainer imports it into the port, and it
+        loads.
+      - Every write on the alt needs the maintainer's approval first (this also covers the V3 write test and V4).
 
 ### Phase 3 open verification items (ADR 0007 section 4)
 

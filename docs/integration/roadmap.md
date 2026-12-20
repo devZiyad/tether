@@ -69,6 +69,12 @@ All four are described as GPL-3.0 Android projects (to verify).
 - **PORTAL** (`github.com/montotech/PORTAL`): a native-port launcher.
 - **Frontends** (Cocoon, ES-DE, Daijishō and similar): `SYNC_THEN_LAUNCH`, as in `frontends.md`.
 
+**First SDK-adoption candidate: the Hollow Knight PC port** (installed through DroidDeck; reported by the maintainer,
+not reviewed in code here). Its saves are app-private and the port offers only per-slot import and export (slots 1 to
+4), so no folder grant can reach them and syncing needs a manual export and import. It is also the Phase 3 acceptance
+game (`docs/PROGRESS.md`, task 3.11), using `/sdcard/Tether-test/HollowKnight/` as the manual bridge. With the SDK
+the port would hand its slot files to Tether itself and the manual step disappears.
+
 **Approach.** Once Phase 3 works, open an issue with each project proposing levels 1 and 2, with a demo, ideally with a
 ready pull request. Not before: a proposal that cannot be demonstrated is a request for work.
 
