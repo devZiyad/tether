@@ -50,6 +50,12 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 
 ### Follow-ups (not in Phase 1)
 
+- **Auto-detect the runner when adding a folder.** After the user picks a folder, dry-run every runner profile's
+  rules against its contents (using the generic `RunnerMatcher`, nothing persisted), rank the profiles by how many
+  units/files they match, pre-select the best one in the runner dialog, and let the user confirm or change it.
+  Must stay data-driven: no runner-specific code, only the registry's runner profiles. Decide how to handle ties
+  and "no match" (fall back to the current manual choice), and cap the cost of the dry run on large folders.
+
 - **Zipped ROMs in RetroArch setups.** Phase 1 only hashes plain ROM files; a save whose ROM is a `.zip`/`.7z`
   is shown as an unmatched game with a note (`RetroArchScanner`). A `.zip` central directory stores a CRC32 per
   entry, so zipped ROMs could be matched against registry `romCrc32` identities without extracting anything
