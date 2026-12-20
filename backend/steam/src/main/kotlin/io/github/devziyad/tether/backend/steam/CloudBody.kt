@@ -3,7 +3,9 @@
 package io.github.devziyad.tether.backend.steam
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -39,12 +41,28 @@ internal object CloudBody {
                 if (zip.nextEntry == null) {
                     null
                 } else {
-                    zip.readNBytes((rawSize + 1).toInt()).takeIf { it.size.toLong() <= rawSize }
+                    readAtMost(zip, rawSize + 1).takeIf { it.size.toLong() <= rawSize }
                 }
             }
         } catch (_: IOException) {
             null
         }
+
+    private fun readAtMost(
+        input: InputStream,
+        limit: Long,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (out.size() < limit) {
+            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - out.size()).toInt())
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private const val BUFFER_SIZE = 8192
 
     fun sha1Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
