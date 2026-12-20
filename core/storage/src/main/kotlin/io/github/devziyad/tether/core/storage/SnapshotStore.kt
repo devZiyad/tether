@@ -59,6 +59,7 @@ public class SnapshotStore(
         format: String,
         reason: SnapshotReason,
         runner: String? = null,
+        parents: List<String> = emptyList(),
     ): SnapshotManifest =
         lock.withLock {
             val files = tree.list().sortedBy { it.path }.map { f -> storeBlob(tree, f.path, f.mtime) }
@@ -73,6 +74,7 @@ public class SnapshotStore(
                     reason = reason,
                     setHash = CanonicalHash.setHash(files.associate { it.path to it.sha256 }),
                     files = files,
+                    parents = parents,
                 )
             writeAtomically(sets.resolve("${manifest.snapshotId}.json"), manifest.toJson().toByteArray())
             manifest

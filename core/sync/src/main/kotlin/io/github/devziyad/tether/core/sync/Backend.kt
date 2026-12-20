@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.core.sync
+
+import io.github.devziyad.tether.core.model.SnapshotManifest
+import kotlinx.serialization.Serializable
+import java.io.InputStream
+
+/** One synced save set: a game in one save format (SPEC section 2). */
+@Serializable
+public data class GameKey(
+    val gameId: String,
+    val format: String,
+)
+
+/**
+ * The head a device publishes for one [GameKey] (`heads/<deviceId>.json`). A head is just a pointer into the
+ * snapshot graph. [updatedAt] is for display only: no sync decision may read it (ADR 0005).
+ */
+@Serializable
+public data class Head(
+    val snapshotId: String,
+    val setHash: String,
+    val device: String,
+    val updatedAt: Long,
+    val schema: Int = 1,
+)
+
+/**
+ * What a backend found when listing the heads of a game.
+ *
+ * @property heads the heads that could be read, at most one per device.
+ * @property ignored names of files that looked like heads but were not usable (a file that did not parse, a
+ * Syncthing `.sync-conflict-*` copy, ...). They are reported in the sync log and never treated as heads.
+ */
+public data class HeadListing(
+    val heads: List<Head>,
+    val ignored: List<String> = emptyList(),
+)
+
+/** `devices/<deviceId>.json`. [lastSeen] is for display only. */
+@Serializable
+public data class DeviceRecord(
+    val deviceId: String,
+    val name: String,
+    val lastSeen: Long,
+)
+
+/**
+ * Where synced snapshots live (SPEC section 3, ADR 0005).
+ *
+ * The contract is deliberately small and needs **no atomic primitive**: no compare-and-set and no locks. Every
+ * mutable remote file has exactly one writer (the device that owns it), and everything else is immutable and
+ * written once. Any store that can put, get and list files can implement it, a plain folder included.
+ *
+ * An instance is bound to the id of **this** device and can only write this device's head and device record.
+ * Implementations must make "not there yet" observable as `null` / absence rather than an error, because with
+ * eventually consistent stores (Syncthing, Nextcloud sync) files can arrive in any order.
+ *
+ * Network or I/O failures are reported as [java.io.IOException]. A failure never changes any head.
+ */
+public interface Backend : DeviceDirectory {
+    /** The id of this device; the only device whose head and record this instance may write. */
+    public val deviceId: String
+
+    /** Every game that has at least one head file. */
+    public suspend fun listGames(): List<GameKey>
+
+    /** Heads of all devices for [game], including retired devices' (callers filter with [listRetired]). */
+    public suspend fun listHeads(game: GameKey): HeadListing
+
+    /** Publishes this device's head for [game], replacing its previous head. Must be the last step of a push. */
+    public suspend fun putOwnHead(
+        game: GameKey,
+        head: Head,
+    )
+
+    public suspend fun hasObject(sha256: String): Boolean
+
+    /** Stores a blob under its SHA-256. Idempotent: writing an existing object again is harmless. */
+    public suspend fun putObject(
+        sha256: String,
+        size: Long,
+        open: () -> InputStream,
+    )
+
+    /** Opens the blob. Throws [java.io.IOException] if it is missing (not yet visible). */
+    public suspend fun getObject(sha256: String): InputStream
+
+    /** Stores an immutable set manifest. Idempotent. */
+    public suspend fun putSet(
+        game: GameKey,
+        manifest: SnapshotManifest,
+    )
+
+    /** Returns the manifest, or null if it is missing or not readable yet (pending, never an error). */
+    public suspend fun getSet(
+        game: GameKey,
+        snapshotId: String,
+    ): SnapshotManifest?
+}
+
+/** The device records and retirement markers of a backend (`devices/`, `retired/`). Part of every [Backend]. */
+public interface DeviceDirectory {
+    public suspend fun listDevices(): List<DeviceRecord>
+
+    /** Writes this device's own record. A device may only write its own. */
+    public suspend fun putOwnDevice(record: DeviceRecord)
+
+    /** Ids of retired devices. */
+    public suspend fun listRetired(): Set<String>
+
+    /** Marks [deviceId] as retired (any device may do it; the marker's content is the same for everyone). */
+    public suspend fun retire(deviceId: String)
+}

@@ -55,8 +55,10 @@ Conflicts are detected by reading, never prevented by locking.**
 
 ### Backend interface (shaped for a folder backend)
 
+(The last four functions are declared in `DeviceDirectory`, which `Backend` extends.)
+
 ```kotlin
-interface Backend {
+interface Backend : DeviceDirectory {
     suspend fun listGames(): List<GameKey>                             // (gameId, format) pairs that have any head
     suspend fun listHeads(game: GameKey): HeadListing                  // readable heads + names of ignored files
     suspend fun putOwnHead(game: GameKey, head: Head)                  // single writer: this device only
