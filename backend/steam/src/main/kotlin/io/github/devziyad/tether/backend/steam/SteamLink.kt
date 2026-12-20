@@ -116,7 +116,8 @@ internal class SteamLink : Closeable {
                     username = session.accountName,
                     accessToken = session.refreshToken,
                     loginID = TETHER_LOGIN_ID,
-                    shouldRememberPassword = false,
+                    // The real client logs on with this set; with false, saved sign-ins were refused after a while.
+                    shouldRememberPassword = true,
                 ),
             )
             val answer = awaitOrUnavailable(LOGON_TIMEOUT_MS, "Steam did not answer the logon") { result.await() }
