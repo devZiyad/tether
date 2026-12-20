@@ -437,13 +437,19 @@ natively); presence is visible to a friend account during a session.
 
 ### Release checklist for v0.4.0 (decided by the maintainer, 2026-12-21)
 
-- [ ] **No intermediate tag.** The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml`
-      form, the volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until the release. At the
-      release, as in Phase 2: tag tether `v0.4.0`, then in the registry branch bump `TETHER_REF` to `v0.4.0` as its own
-      commit (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch. The new `steam-` format rule
-      of the validator is only enforced by the registry's CI after that bump (the app's catalog enforces it already).
-- [ ] Re-bundle the registry (`registry-pin.txt` and the bundled `registry.json`) from the merged registry.
-- [ ] R8 and keep rules (item above), then CHANGELOG `0.4.0`, merge `--no-ff --signoff`, tag.
+No intermediate tag. The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml` form, the
+volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until step 3. Order:
+
+1. [ ] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
+      `registry-pin.txt` and regenerate `app/src/main/assets/registry.json` with `build-index`), then R8 with keep rules
+      (item above) and the CHANGELOG `0.4.0` entry. All of it passes the full build, including the drift check.
+2. [ ] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.**
+3. [ ] **Registry:** bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
+      (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch and tag the registry. The bump
+      changes only the workflow file, so the profile content and the app's bundled copy stay identical and the drift
+      check still passes. (The new `steam-` format rule is enforced by the registry's CI only after this bump; the app's
+      catalog already enforces it.) The registry commit that `registry-pin.txt` names must stay reachable: merge it
+      with a merge commit, never squash, and do not delete the commit.
 
 **Stage 1 observations (alt, 2026-12-20, real phone).** QR sign-in worked; the connection takes about a second. Hollow
 Knight shows "available through family sharing"; the cloud listing matches V1. A refresh-token logon was accepted once,
