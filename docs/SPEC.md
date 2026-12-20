@@ -137,10 +137,10 @@ Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by 
 
 ```
 /<root>/Tether/v1/
+  objects/<sha256>              blobs, shared by all games (deduplicated)          (immutable, written once)
   games/<gameId>/<format>/
     heads/<deviceId>.json       {schema, snapshotId, setHash, device, updatedAt}   (written only by that device)
     sets/<snapshotId>.json      manifest incl. parents: [snapshotId...]            (immutable, written once)
-    objects/<sha256>            blobs                                              (immutable, written once)
   devices/<deviceId>.json       {deviceId, name, lastSeen}                         (written only by that device)
   retired/<deviceId>.json       {deviceId, retiredAt}   marker; may be written by any device (same content)
   sessions/<yyyy-mm>/<deviceId>.jsonl   playtime log; each device rewrites only its own file

@@ -119,8 +119,13 @@ public class InMemoryBackend(
         }
     }
 
-    override suspend fun hasObject(sha256: String): Boolean =
-        remote.locked { sha256 in remote.objectStore && sha256 !in remote.hiddenObjectStore }
+    override suspend fun hasObject(
+        sha256: String,
+        size: Long,
+    ): Boolean =
+        remote.locked {
+            sha256 !in remote.hiddenObjectStore && remote.objectStore[sha256]?.size?.toLong() == size
+        }
 
     override suspend fun putObject(
         sha256: String,
@@ -209,7 +214,10 @@ public class FaultyBackend(
         delegate.putOwnHead(game, head)
     }
 
-    override suspend fun hasObject(sha256: String): Boolean = delegate.hasObject(sha256).also { step("hasObject") }
+    override suspend fun hasObject(
+        sha256: String,
+        size: Long,
+    ): Boolean = delegate.hasObject(sha256, size).also { step("hasObject") }
 
     override suspend fun putObject(
         sha256: String,

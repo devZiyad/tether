@@ -112,10 +112,12 @@ public abstract class BackendContract {
             val b = newBackend("b")
             val bytes = "synthetic save bytes".toByteArray()
             val sha = CanonicalHash.sha256(bytes)
-            assertTrue(!b.hasObject(sha))
-            a.putObject(sha, bytes.size.toLong()) { ByteArrayInputStream(bytes) }
-            a.putObject(sha, bytes.size.toLong()) { ByteArrayInputStream(bytes) }
-            assertTrue(b.hasObject(sha))
+            val size = bytes.size.toLong()
+            assertTrue(!b.hasObject(sha, size))
+            a.putObject(sha, size) { ByteArrayInputStream(bytes) }
+            a.putObject(sha, size) { ByteArrayInputStream(bytes) }
+            assertTrue(b.hasObject(sha, size))
+            assertTrue(!b.hasObject(sha, size + 1), "a different size means a partial or wrong file")
             assertEquals(bytes.toList(), b.getObject(sha).use { it.readBytes() }.toList())
             assertFailsWith<java.io.FileNotFoundException> { b.getObject(CanonicalHash.sha256("other".toByteArray())) }
         }
@@ -126,7 +128,7 @@ public abstract class BackendContract {
             val a = newBackend("a")
             val sha = CanonicalHash.sha256("expected".toByteArray())
             assertFailsWith<IOException> { a.putObject(sha, 7) { ByteArrayInputStream("tampere".toByteArray()) } }
-            assertTrue(!a.hasObject(sha))
+            assertTrue(!a.hasObject(sha, 7))
         }
 
     @Test

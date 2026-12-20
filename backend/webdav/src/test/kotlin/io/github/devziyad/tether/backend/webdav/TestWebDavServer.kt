@@ -56,6 +56,21 @@ internal class TestWebDavServer(
         synchronized(lock) { entries[path] = Entry(ByteArray(0), nextEtag(0)) }
     }
 
+    /** Stores a file (or, with a null [content], an empty folder), creating missing parent folders. */
+    fun putFile(
+        path: String,
+        content: String?,
+    ) {
+        synchronized(lock) {
+            var parent = ""
+            path.trim('/').split('/').dropLast(if (content == null) 0 else 1).forEach { seg ->
+                parent += "/$seg"
+                entries.getOrPut(parent) { Entry(null, "\"c${++counter}\"") }
+            }
+            if (content != null) entries[path] = Entry(content.toByteArray(), nextEtag(content.length))
+        }
+    }
+
     fun body(path: String): String? = synchronized(lock) { entries[path]?.body?.toString(Charsets.UTF_8) }
 
     private fun nextEtag(size: Int): String =
@@ -69,6 +84,7 @@ internal class TestWebDavServer(
     ) {
         etag?.let { ex.responseHeaders.add("ETag", it) }
         val head = ex.requestMethod == "HEAD"
+        if (head && body.isNotEmpty()) ex.responseHeaders.set("Content-Length", body.size.toString())
         ex.sendResponseHeaders(code, if (head || body.isEmpty()) -1 else body.size.toLong())
         if (!head && body.isNotEmpty()) ex.responseBody.use { it.write(body) }
         ex.close()
@@ -91,7 +107,7 @@ internal class TestWebDavServer(
         synchronized(lock) {
             val entry = entries[path]
             when (method) {
-                "PROPFIND" -> propfind(ex, entry)
+                "PROPFIND" -> propfind(ex, path, entry)
                 "MKCOL" -> mkcol(ex, path, entry)
                 "PUT" -> put(ex, path, entry, requestBody)
                 "GET", "HEAD" -> if (entry?.body == null) reply(ex, 404) else reply(ex, 200, entry.body, entry.etag)
@@ -103,8 +119,59 @@ internal class TestWebDavServer(
 
     private fun propfind(
         ex: HttpExchange,
+        path: String,
         entry: Entry?,
-    ) = if (entry == null) reply(ex, 404) else reply(ex, 207, "<multistatus xmlns=\"DAV:\"/>".toByteArray())
+    ) {
+        if (entry == null) return reply(ex, 404)
+        val children =
+            if (ex.requestHeaders.getFirst("Depth") == "1" && entry.body == null) {
+                entries.keys.filter { it != path && parent(it) == path }.sorted()
+            } else {
+                emptyList()
+            }
+        val xml =
+            (listOf(path) + children).joinToString("", "<d:multistatus xmlns:d=\"DAV:\">", "</d:multistatus>") { p ->
+                val e = entries.getValue(p)
+                val href =
+                    (
+                        if (p ==
+                            "/"
+                        ) {
+                            "/"
+                        } else {
+                            p
+                                .split(
+                                    "/",
+                                ).joinToString("/") { seg ->
+                                    java.net.URLEncoder
+                                        .encode(seg, "UTF-8")
+                                        .replace("+", "%20")
+                                }
+                        }
+                    ) +
+                        (if (e.body == null && p != "/") "/" else "")
+                val kind =
+                    if (e.body ==
+                        null
+                    ) {
+                        "<d:resourcetype><d:collection/></d:resourcetype>"
+                    } else {
+                        "<d:resourcetype/>"
+                    }
+                val length = e.body?.let { "<d:getcontentlength>${it.size}</d:getcontentlength>" }.orEmpty()
+                "<d:response><d:href>$href</d:href><d:propstat><d:prop>$kind$length</d:prop>" +
+                    "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            }
+        reply(ex, 207, xml.toByteArray())
+    }
+
+    /** Paths of every stored entry, for assertions about what is (not) on the server. */
+    fun paths(): Set<String> = synchronized(lock) { entries.keys.toSet() }
+
+    /** Makes matching PUTs fail: the body is read, [keepHalf] stores its first half, the connection then drops. */
+    @Volatile var dropPuts: ((String) -> Boolean)? = null
+
+    @Volatile var keepHalf: Boolean = false
 
     private fun mkcol(
         ex: HttpExchange,
@@ -135,18 +202,35 @@ internal class TestWebDavServer(
         entry: Entry?,
         body: ByteArray,
     ) {
-        if (!entries.containsKey(parent(path))) return reply(ex, 409)
-        if (behaviour != Behaviour.IGNORES_PRECONDITIONS) {
-            val ifMatch = ex.requestHeaders.getFirst("If-Match")
-            val ifNoneMatch = ex.requestHeaders.getFirst("If-None-Match")
-            val failed =
-                (ifNoneMatch == "*" && entry != null) ||
-                    (ifMatch != null && (entry == null || (ifMatch != "*" && ifMatch != entry.etag)))
-            if (failed) return reply(ex, 412)
+        val status =
+            when {
+                !entries.containsKey(parent(path)) -> 409
+                dropPuts?.invoke(path) == true -> -1
+                behaviour != Behaviour.IGNORES_PRECONDITIONS && preconditionFails(ex, entry) -> 412
+                else -> 0
+            }
+        when (status) {
+            0 -> {
+                val etag = nextEtag(body.size)
+                entries[path] = Entry(body, etag)
+                reply(ex, if (entry == null) 201 else 204, etag = etag)
+            }
+            -1 -> {
+                if (keepHalf) entries[path] = Entry(body.copyOf(body.size / 2), nextEtag(body.size / 2))
+                ex.close() // no response at all: the client sees a broken connection
+            }
+            else -> reply(ex, status)
         }
-        val etag = nextEtag(body.size)
-        entries[path] = Entry(body, etag)
-        reply(ex, if (entry == null) 201 else 204, etag = etag)
+    }
+
+    private fun preconditionFails(
+        ex: HttpExchange,
+        entry: Entry?,
+    ): Boolean {
+        val ifMatch = ex.requestHeaders.getFirst("If-Match")
+        val ifNoneMatch = ex.requestHeaders.getFirst("If-None-Match")
+        return (ifNoneMatch == "*" && entry != null) ||
+            (ifMatch != null && (entry == null || (ifMatch != "*" && ifMatch != entry.etag)))
     }
 
     private fun parent(path: String) = path.substringBeforeLast('/').ifEmpty { "/" }

@@ -88,8 +88,10 @@ compare-and-set cannot work there.
 - [x] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
       overwrite invariant; interrupted-push tests (a mutation that publishes the head before the upload is caught by
       3 tests)
-- [ ] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET/HEAD/DELETE) implementing `Backend`; contract tests against
-      the in-process server
+- [x] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET) implementing `Backend`; the shared `BackendContract` plus
+      WebDAV-specific tests (partial upload, interrupted head write, junk heads, path safety, auth, no host in errors)
+      against the in-process server. `hasObject` now takes the size so a half-uploaded blob counts as absent. Objects
+      live in a shared `objects/<sha256>` (SPEC §3 corrected).
 - [ ] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `sessions`, `devices`
 - [ ] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
       for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise

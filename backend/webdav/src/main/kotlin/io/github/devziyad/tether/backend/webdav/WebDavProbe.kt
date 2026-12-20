@@ -44,16 +44,6 @@ public data class ProbeReport(
     val checks: List<ProbeCheck>,
 )
 
-private object Http {
-    const val CREATED = 201
-    const val MULTI_STATUS = 207
-    const val NOT_FOUND = 404
-    const val PRECONDITION_FAILED = 412
-    const val OK = 200
-    const val NO_CONTENT = 204
-    val SUCCESS = OK..NO_CONTENT
-}
-
 private const val WRITERS = 8
 private const val ROUNDS = 5
 private const val REWRITES = 30

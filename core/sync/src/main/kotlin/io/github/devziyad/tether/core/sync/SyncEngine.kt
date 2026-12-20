@@ -193,7 +193,7 @@ public class SyncEngine(
         var objects = 0
         var bytes = 0L
         for (file in manifest.files.distinctBy { it.sha256 }) {
-            if (!backend.hasObject(file.sha256)) {
+            if (!backend.hasObject(file.sha256, file.size)) {
                 backend.putObject(file.sha256, file.size) { store.openBlob(file.sha256) }
                 objects++
                 bytes += file.size

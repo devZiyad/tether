@@ -7,9 +7,14 @@ plugins {
 }
 
 dependencies {
+    api(project(":core:sync"))
     implementation(project(":core:model"))
-    implementation(project(":core:sync"))
+    implementation(project(":core:storage"))
     implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(testFixtures(project(":core:sync")))
 }
 
 // Runs the conditional-write compatibility probe against the WebDAV test server configured in the gitignored

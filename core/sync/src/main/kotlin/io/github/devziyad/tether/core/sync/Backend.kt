@@ -75,7 +75,14 @@ public interface Backend : DeviceDirectory {
         head: Head,
     )
 
-    public suspend fun hasObject(sha256: String): Boolean
+    /**
+     * True only if the object exists **and has [size] bytes**. A file with the right name but the wrong size is a
+     * partial upload; it counts as absent so the next push replaces it.
+     */
+    public suspend fun hasObject(
+        sha256: String,
+        size: Long,
+    ): Boolean
 
     /** Stores a blob under its SHA-256. Idempotent: writing an existing object again is harmless. */
     public suspend fun putObject(
