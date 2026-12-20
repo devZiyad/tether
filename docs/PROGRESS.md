@@ -303,10 +303,17 @@ natively); presence is visible to a friend account during a session.
       session"). **Still open: V4** (does an upload need the auth session's `clientID`) and the V3 write test, both of
       which need a write on the alt account and the maintainer's approval. Also: refuse a push beyond the game's quota
       or file count (the cloud definition lists 10,000,000 bytes and 16 files for the test game)
-- [ ] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen (needs a QR
-      encoder: ZXing core 3.5.3 is the candidate, Apache-2.0, to be recorded in `docs/dependencies.md` when added).
-      Resolves V5 to V7. Must show the QR within seconds, redraw it when Steam refreshes it, and reconnect and keep
-      polling the same session if Steam drops the connection (it drops unauthenticated connections after ~60 s)
+- [~] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen.
+      **Done against fakes:** `SteamAuthPort` (QR and password sign-in, Steam Guard prompts, revoke) and
+      `SteamTokenVault`; `SteamLoginController`, the login state machine (QR with redraw on refresh, guard code
+      prompts incl. a wrong code and a mobile-app approval, cancel, failures as reasons, sign-out that revokes and
+      still forgets the token locally when the revoke fails, restore); `QrMatrix` (ZXing core 3.5.3, Apache-2.0,
+      recorded in `docs/dependencies.md`; round-trip tested). 17 tests, nothing real.
+      **Left:** the JavaSteam implementation of `SteamAuthPort`, which must show the QR within seconds, reconnect and
+      keep polling the same QR session when Steam drops the connection (after ~60 s unauthenticated), and answer
+      the revoke (written with the adapter, below); the Keystore-backed `SteamTokenVault`, the login, disclosure and
+      sign-out screens and the Hilt wiring (they need the app to depend on `:backend:steam` again, so they come with
+      3.8); and the real tests of V5 to V7, which need a real session (3.11)
 - [x] 3.7 Ownership rules, including borrowed licenses (V8): `SteamOwnership` / `SteamAccess` (owned, borrowed,
       not owned) from licenses plus the apps each package grants, with the `RegionRestrictionExpired` decision (ADR 0007)
       and `presenceAllowed` (owned only, until V9). 9 tests on the flag sets seen in the real session. **The "On

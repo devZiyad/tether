@@ -12,4 +12,5 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:storage"))
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.zxing.core)
 }

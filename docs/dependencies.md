@@ -31,6 +31,7 @@ file) by `./gradlew :backend:steam:spikeLicenses --no-configuration-cache`. All 
 | Dependency | License | Used for |
 |---|---|---|
 | `in.dragonbra:javasteam` 1.8.0 | MIT | Steam client protocol: login (QR, credentials, Steam Guard), Cloud, licenses, presence. Unofficial; see ADR 0007 |
+| `com.google.zxing:core` 3.5.3 | Apache-2.0 | QR-code encoder for the Steam login QR (pure Java, no Android or network use; its decoder is used by the encoder's round-trip test) |
 | `com.google.protobuf:protobuf-java` 4.31.1 | BSD-3-Clause (in `protobuf-parent`'s POM) | Message types of the Steam protocol. JavaSteam gives it runtime scope only, so the module declares it itself |
 | `io.ktor:ktor-client-core`, `-cio`, `-websockets`, `-http`, `-io`, `-network`, `-network-tls`, `-utils`, `-events`, `-sse`, `-serialization`, `-websocket-serialization` 3.3.3 | Apache-2.0 | Transitive of JavaSteam: its connection to Steam's servers (TCP and WebSocket) |
 | `org.jetbrains.kotlinx:kotlinx-io-core`, `-bytestring` 0.8.0 | Apache-2.0 | Transitive of Ktor |
@@ -88,5 +89,4 @@ first gets JUnit 5 tests.
 
 ## Not yet added (later phases, per SPEC)
 
-Chicory, rcheevos, and (Phase 3, task 3.6) a QR-code encoder (ZXing core is the candidate; its license is checked
-before it is added) — each gets a row here when added.
+Chicory and rcheevos: each gets a row here when added.
