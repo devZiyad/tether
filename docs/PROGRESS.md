@@ -53,6 +53,11 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - **Auto-detect the runner when adding a folder.** After the user picks a folder, dry-run every runner profile's
   rules against its contents (using the generic `RunnerMatcher`, nothing persisted), rank the profiles by how many
   units/files they match, pre-select the best one in the runner dialog, and let the user confirm or change it.
+  This also **reverses the Add folder flow**: 1) pick the folder in the system picker, 2) Tether dry-runs all
+  runner profiles against its contents and pre-selects the best match, 3) the user confirms, picks another
+  runner, or chooses "Other". The current runner-first order goes away (the picker can no longer open at a
+  runner's `suggestedFolder`, so decide what that field is still used for). The current runner-first flow stays
+  as is for the Phase 1 acceptance test.
   Must stay data-driven: no runner-specific code, only the registry's runner profiles. Decide how to handle ties
   and "no match" (fall back to the current manual choice), and cap the cost of the dry run on large folders.
 
