@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,8 @@ import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.launch.SyncThenLaunch
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
+import io.github.devziyad.tether.ui.sync.GameSyncSection
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +61,7 @@ fun GameScreen(
     val busy by viewModel.busy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val playContext = LocalContext.current
+    val scope = rememberCoroutineScope()
     var restoring by remember { mutableStateOf<SnapshotEntity?>(null) }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -86,6 +90,9 @@ fun GameScreen(
                         Text("Play")
                     }
                 }
+            }
+            if (locations.isNotEmpty()) {
+                item { GameSyncSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
             }
             if (identities.isNotEmpty()) {
                 item { Section("Identity") }

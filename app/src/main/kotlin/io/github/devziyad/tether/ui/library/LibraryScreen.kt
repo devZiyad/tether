@@ -44,6 +44,7 @@ import io.github.devziyad.tether.core.data.dao.LibraryRow
 import io.github.devziyad.tether.scan.ScanStatus
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
+import io.github.devziyad.tether.ui.sync.formatPlaytime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun LibraryScreen(
     val grid by viewModel.grid.collectAsState()
     val status by viewModel.scanStatus.collectAsState()
     val problems by viewModel.problems.collectAsState()
+    val badges by viewModel.badges.collectAsState()
 
     Scaffold(
         topBar = {
@@ -139,7 +141,7 @@ fun LibraryScreen(
                             onAddGame,
                         )
                     } else {
-                        Games(state.rows, grid, onOpenGame)
+                        Games(state.rows, grid, badges, onOpenGame)
                     }
             }
         }
@@ -168,6 +170,7 @@ private fun Empty(
 private fun Games(
     rows: List<LibraryRow>,
     grid: Boolean,
+    badges: Map<String, SyncBadge>,
     onOpen: (String) -> Unit,
 ) {
     if (grid) {
@@ -176,10 +179,10 @@ private fun Games(
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) { items(rows, key = { it.gameId }) { GameCard(it, onOpen) } }
+        ) { items(rows, key = { it.gameId }) { GameCard(it, badges[it.gameId] ?: SyncBadge.LOCAL_ONLY, onOpen) } }
     } else {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(rows, key = { it.gameId }) { GameCard(it, onOpen) }
+            items(rows, key = { it.gameId }) { GameCard(it, badges[it.gameId] ?: SyncBadge.LOCAL_ONLY, onOpen) }
         }
     }
 }
@@ -187,6 +190,7 @@ private fun Games(
 @Composable
 private fun GameCard(
     row: LibraryRow,
+    badge: SyncBadge,
     onOpen: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -198,8 +202,24 @@ private fun GameCard(
                 row.lastModified?.let { "Last modified ${formatDateTime(context, it)}" } ?: "No save files yet",
                 style = MaterialTheme.typography.bodySmall,
             )
-            // Sync arrives in Phase 2; until then every save is local only.
-            AssistChip(onClick = {}, label = { Text("Local only") })
+            if (row.playtimeMillis > 0) {
+                Text(
+                    "Played ${formatPlaytime(row.playtimeMillis)} on this device",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            AssistChip(
+                onClick = { onOpen(row.gameId) },
+                label = {
+                    Text(
+                        when (badge) {
+                            SyncBadge.LOCAL_ONLY -> "Local only"
+                            SyncBadge.SYNCED -> "Synced"
+                            SyncBadge.CONFLICT -> "Needs your decision"
+                        },
+                    )
+                },
+            )
         }
     }
 }

@@ -23,6 +23,8 @@ public data class LibraryRow(
     val lastModified: Long?,
     val locationCount: Int,
     val snapshotCount: Int,
+    /** Time played on this device that was credited to this game (other devices' time is on the Game screen). */
+    val playtimeMillis: Long = 0,
 )
 
 @Dao
@@ -96,7 +98,9 @@ public interface GameDao {
             "COALESCE((SELECT SUM(l.totalBytes) FROM save_location l WHERE l.gameId = g.gameId), 0) AS totalBytes, " +
             "(SELECT MAX(l.newestMtime) FROM save_location l WHERE l.gameId = g.gameId) AS lastModified, " +
             "(SELECT COUNT(*) FROM save_location l WHERE l.gameId = g.gameId) AS locationCount, " +
-            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount " +
+            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount, " +
+            "COALESCE((SELECT SUM(p.endedAt - p.startedAt) FROM play_session p " +
+            "WHERE p.gameId = g.gameId AND p.endedAt IS NOT NULL), 0) AS playtimeMillis " +
             "FROM game g ORDER BY g.name COLLATE NOCASE, g.gameId",
     )
     public fun observeLibrary(): Flow<List<LibraryRow>>

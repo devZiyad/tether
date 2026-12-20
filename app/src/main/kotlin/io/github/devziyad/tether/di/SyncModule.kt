@@ -25,6 +25,7 @@ import io.github.devziyad.tether.session.ForegroundProbe
 import io.github.devziyad.tether.session.UsageStatsSource
 import io.github.devziyad.tether.sync.ActiveRunners
 import io.github.devziyad.tether.sync.AppSyncPorts
+import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.SessionSyncListener
 import io.github.devziyad.tether.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +71,9 @@ object SyncModule {
         active: ActiveRunners,
         probe: ForegroundProbe,
     ) = AppSyncPorts(db, access, store, snapshots, settings, factory, active, probe)
+
+    @Provides
+    fun conflictDetails(ports: AppSyncPorts) = ConflictDetails(ports)
 
     @Provides
     fun launchPlanner(

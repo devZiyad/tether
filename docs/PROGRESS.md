@@ -130,7 +130,12 @@ compare-and-set cannot work there.
       `LaunchViewModel` (20 s timeout; on failure, conflict or "still uploading" the game is not started until the
       user chooses Start anyway / Try again / Open Tether / Cancel), Play button on the Game screen using the same
       intent, `<queries>` for launcher apps. Not exercised against a real frontend yet (acceptance, 2.16).
-- [ ] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library
+- [x] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library. Done: Game screen "Sync"
+      card (last result, "Sync now", conflict card), conflict prompt per SPEC §2 (device, time, size, playtime per side;
+      Keep this device's / Keep this one / Keep this one and also keep mine), Library badge (Local only / Synced / Needs
+      your decision) and local playtime, Sync log screen with "Sync all now" (Sync settings → log). The prompt reads
+      remote sides on demand; the resolution logic itself is covered by the engine and coordinator tests. Compose UI
+      itself is not covered by automated tests (checked by hand in 2.16).
 - [x] 2.14 Playtime log sync (`sessions/<yyyy-mm>/<deviceId>.jsonl`). Done: `SessionLogStore` added to `Backend`
       (in-memory, WebDAV, contract tests on both), `PlaytimeLog` (JSON lines, UTC months, bad lines skipped, summary per
       game / device / unattributed runner), published after every sync batch by rewriting only this device's files

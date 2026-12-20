@@ -76,6 +76,7 @@ private class FormState {
 @Composable
 fun SyncSettingsScreen(
     onBack: () -> Unit,
+    onOpenLog: () -> Unit,
     viewModel: SyncSettingsViewModel = hiltViewModel(),
 ) {
     val saved by viewModel.settings.collectAsState()
@@ -113,6 +114,8 @@ fun SyncSettingsScreen(
             testResult?.let { TestSteps(it) }
             HorizontalDivider()
             SessionSection()
+            HorizontalDivider()
+            OutlinedButton(onClick = onOpenLog) { Text("Sync log and \"Sync all\"") }
             HorizontalDivider()
             Text("Devices", style = MaterialTheme.typography.titleMedium)
             if (devices.isEmpty()) Text("Run \"Test server\" to see the devices that share this server.")
