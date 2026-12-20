@@ -115,7 +115,7 @@ A per-game card with the game's hero image as the background and the name in fro
 - To settle in the design: the cache size and how it is cleared, and each source's terms for personal use.
 
 
-## 3. Catalog idea: suggest game profiles from launcher catalogs
+## 6. Catalog idea: suggest game profiles from launcher catalogs
 
 These catalogs map ports to store games (Decomp Buddy's title-matching rules are in `src/stores.js`). Tether could read
 them **at runtime** to suggest a game profile (port package to Steam app id), or a launcher catalog could carry an
@@ -126,7 +126,7 @@ same port once.
 the authors' permission first. A suggestion is never applied without the user confirming it, and Tether never invents
 save formats, hashes or app ids (CLAUDE.md).
 
-## 4. Open design questions
+## 7. Open design questions
 
 - What may a launcher register without the user's approval (nothing beyond an approved launcher, probably)?
 - How is a registered port that has no registry profile shown, and how does it reach the registry (the local-profile
@@ -135,7 +135,7 @@ save formats, hashes or app ids (CLAUDE.md).
   launcher telling Tether what auto-detection would otherwise have to guess.
 - How does a port that moves from level 2 to the SDK (level 1.1) keep its history and its Steam link?
 
-## 5. Parked (only if a real need appears)
+## 8. Parked (only if a real need appears)
 
 **Game-file acquisition as an SDK service.** Many ports and launchers each implement their own Steam login, game-file
 download and per-port save sync, and none of these is stable. Evidence (reported by the maintainer, not reviewed in
