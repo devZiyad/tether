@@ -109,11 +109,16 @@ class SyncCoordinatorTest {
             if (batchFails) throw IOException("playtime upload failed")
         }
 
+        /** What `coordinator.running` said each time a sync or a resolution finished a unit. */
+        val runningDuringSync = ArrayList<Boolean>()
+
         override suspend fun afterSync(
             unit: SyncUnit,
             outcome: SyncOutcome,
             base: Base?,
-        ) = Unit
+        ) {
+            runningDuringSync += coordinator.running.value
+        }
     }
 
     @AfterEach
@@ -157,6 +162,25 @@ class SyncCoordinatorTest {
                 val result = one.coordinator.syncGame(game, trigger).single() as UnitResult.Done
                 assertEquals(reason, assertIs<SyncOutcome.Pushed>(result.outcome).snapshot.reason, "trigger $trigger")
             }
+        }
+
+    @Test
+    fun `running is true while a sync or a resolution may change files, and false after`() =
+        runBlocking {
+            val one = device("one")
+            val two = device("two")
+            one.write(gameA, "a.sav", "from-one")
+            two.write(gameA, "a.sav", "from-two")
+            one.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.syncAll(SyncTrigger.SESSION_END) // a conflict, held for the user
+            assertEquals(listOf(true), two.runningDuringSync)
+            assertTrue(!two.coordinator.running.value)
+            assertEquals(1L, two.coordinator.finished.value)
+
+            two.coordinator.resolve(gameA, Resolution.KeepRemote(remote.headsOf(gameA).getValue("one")))
+            assertEquals(listOf(true, true), two.runningDuringSync, "the resolution writes files, so it counts")
+            assertTrue(!two.coordinator.running.value)
+            assertEquals(2L, two.coordinator.finished.value, "a resolution counts as a finished batch, too")
         }
 
     @Test

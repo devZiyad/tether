@@ -22,11 +22,22 @@ import io.github.devziyad.tether.core.registry.scan.LocationStats
 import io.github.devziyad.tether.core.storage.InMemorySaveTree
 import io.github.devziyad.tether.core.storage.SaveTree
 import io.github.devziyad.tether.core.storage.SnapshotStore
+import io.github.devziyad.tether.core.sync.Backend
+import io.github.devziyad.tether.core.sync.Base
+import io.github.devziyad.tether.core.sync.GameKey
+import io.github.devziyad.tether.core.sync.JournalEntry
+import io.github.devziyad.tether.core.sync.SyncCoordinator
+import io.github.devziyad.tether.core.sync.SyncEngine
+import io.github.devziyad.tether.core.sync.SyncOutcome
+import io.github.devziyad.tether.core.sync.SyncPorts
+import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.SyncUnit
 import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -60,6 +71,36 @@ class GameViewModelTest {
             rootPath: String,
         ): SaveTree = tree
     }
+
+    /** No server is set up, so a sync batch does nothing but report that it ran, which is all the screen watches. */
+    private class NoServerPorts : SyncPorts {
+        override suspend fun backend(): Backend? = null
+
+        override fun engine(backend: Backend): SyncEngine = error("not used without a server")
+
+        override suspend fun units(): List<SyncUnit> = emptyList()
+
+        override suspend fun base(game: GameKey): Base? = null
+
+        override suspend fun saveBase(
+            game: GameKey,
+            base: Base?,
+            at: Long,
+            result: String,
+        ) = Unit
+
+        override suspend fun journal(entry: JournalEntry) = Unit
+
+        override suspend fun isRunning(runnerId: String) = false
+
+        override suspend fun afterSync(
+            unit: SyncUnit,
+            outcome: SyncOutcome,
+            base: Base?,
+        ) = Unit
+    }
+
+    private val coordinator = SyncCoordinator(NoServerPorts())
 
     private lateinit var db: TetherDatabase
     private lateinit var dir: File
@@ -102,7 +143,15 @@ class GameViewModelTest {
             val scanner = ScanOrchestrator(folders, library, RomHashRepository(db), access, RegistryManager(registry))
             val service = SnapshotService(db, SnapshotStore(File(dir, "snaps").toPath(), "test-device"))
             viewModel =
-                GameViewModel(SavedStateHandle(mapOf("gameId" to gameId)), library, folders, service, access, scanner)
+                GameViewModel(
+                    SavedStateHandle(mapOf("gameId" to gameId)),
+                    library,
+                    folders,
+                    service,
+                    access,
+                    scanner,
+                    coordinator,
+                )
         }
 
     @After
@@ -141,6 +190,32 @@ class GameViewModelTest {
             assertContentEquals("not a save".toByteArray(), tree.snapshot().getValue("notes.txt"))
             // A restore leaves a pre-restore snapshot behind, so it can be undone.
             historyWith(2)
+        }
+
+    @Test
+    fun theFileListIsReadAgainWhenASyncFinishes() =
+        runBlocking<Unit> {
+            // `locations` only has a value while it is collected, as the screen does.
+            val screen = launch { viewModel.locations.collect { } }
+            withTimeout(TIMEOUT_MS) { viewModel.locations.first { it.isNotEmpty() } }
+            viewModel.refreshFiles()
+            withTimeout(TIMEOUT_MS) {
+                viewModel.files.first { f ->
+                    f.values.any {
+                        it.files.map { file -> file.path } ==
+                            listOf("slot1.sav")
+                    }
+                }
+            }
+
+            // A pull writes save files without changing the game's locations; the screen has to notice by itself.
+            tree.openWrite("pulled.sav").use { it.write(byteArrayOf(9)) }
+            coordinator.syncAll(SyncTrigger.MANUAL)
+
+            withTimeout(TIMEOUT_MS) {
+                viewModel.files.first { f -> f.values.any { loc -> loc.files.any { it.path == "pulled.sav" } } }
+            }
+            screen.cancel()
         }
 
     private companion object {
