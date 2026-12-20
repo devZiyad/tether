@@ -58,6 +58,7 @@ dependencies {
     implementation(project(":core:sync"))
     implementation(project(":core:session"))
     implementation(project(":backend:webdav"))
+    implementation(project(":backend:steam")) // SPIKE 3.0: checks that JavaSteam dexes and loads on Android
     implementation(libs.okhttp)
 
     implementation(platform(libs.compose.bom))
