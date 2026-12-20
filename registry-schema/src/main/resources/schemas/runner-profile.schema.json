@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/devZiyad/tether/main/registry-schema/src/main/resources/schemas/runner-profile.schema.json",
+  "title": "Tether runner profile",
+  "description": "How one runner (emulator, port, Peanuts Native, ...) lays out its saves (runners/<runnerId>.json). All 'match' patterns are RE2 regular expressions (https://github.com/google/re2/wiki/Syntax): no backreferences, no lookaround. Named groups are written (?<name>...). See docs/SPEC.md section 4 and ADR 0004.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["runnerId", "name", "unit", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "runnerId": {
+      "description": "Stable slug; must equal the file name without .json. Game profiles refer to it in locations[].runner. Has no dots (Android package names always do), which is how the two are told apart.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "suggestedFolder": {
+      "description": "Where the folder picker should open, relative to the primary storage volume, e.g. Penuts/Saves. Informational; the user can pick anything.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$"
+    },
+    "needs": {
+      "description": "Extra folders needed to identify games. 'roms': a ROM folder (for romWithBasename identities).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["roms"] }
+    },
+    "format": {
+      "description": "Default save-format tag of this runner. Omit if it is not known; a game profile's location format wins over it.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 64
+    },
+    "unit": {
+      "description": "One 'unit' is one game's save set. Templates use {group} and {group|lower} over the named groups of the rules; a rule of kind save or lock must define every group used here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name"],
+      "properties": {
+        "key": { "description": "Stable key of the unit across rescans.", "type": "string", "minLength": 1, "maxLength": 200 },
+        "name": { "description": "Display name when no game profile matches.", "type": "string", "minLength": 1, "maxLength": 200 },
+        "identity": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type"],
+            "properties": {
+              "type": { "enum": ["switchTitleId", "romSha1"] },
+              "value": { "description": "switchTitleId: template giving the 16-digit hex title ID.", "type": "string", "minLength": 1 },
+              "romWithBasename": { "description": "romSha1: template giving a ROM file name without extension; the SHA-1 of the ROM with that name (in a ROM folder) is the identity.", "type": "string", "minLength": 1 }
+            },
+            "oneOf": [
+              { "required": ["value"], "not": { "required": ["romWithBasename"] }, "properties": { "type": { "const": "switchTitleId" } } },
+              { "required": ["romWithBasename"], "not": { "required": ["value"] }, "properties": { "type": { "const": "romSha1" } } }
+            ]
+          }
+        }
+      }
+    },
+    "rules": {
+      "description": "Tried in order against each path relative to the granted folder; the first rule whose 'match' is found in the path decides. A file matching no rule is ignored.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "notes": { "type": "string", "maxLength": 2000 }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "as"],
+      "properties": {
+        "match": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "as": { "enum": ["ignore", "save", "lock"] },
+        "include": {
+          "description": "save rules only: glob template (relative to the folder) added to the unit's save set; without it the matched file itself is added.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$"
+        },
+        "effect": { "description": "lock rules only. warn (default): ask before restoring. block: refuse.", "enum": ["warn", "block"] },
+        "meaning": { "description": "lock rules only: what the signal means, once known. Do not guess.", "type": "string", "maxLength": 500 }
+      },
+      "allOf": [
+        { "if": { "properties": { "as": { "not": { "const": "save" } } } }, "then": { "not": { "required": ["include"] } } },
+        { "if": { "properties": { "as": { "not": { "const": "lock" } } } }, "then": { "not": { "anyOf": [{ "required": ["effect"] }, { "required": ["meaning"] }] } } }
+      ]
+    }
+  }
+}

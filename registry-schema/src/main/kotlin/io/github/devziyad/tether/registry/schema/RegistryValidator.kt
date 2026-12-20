@@ -3,8 +3,14 @@
 package io.github.devziyad.tether.registry.schema
 
 import com.networknt.schema.InputFormat
+import com.networknt.schema.Schema
 import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SpecificationVersion
+import io.github.devziyad.tether.core.registry.RunnerProfile
+import io.github.devziyad.tether.core.registry.scan.CompiledRunner
+import io.github.devziyad.tether.core.registry.scan.RunnerProfileException
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Files
@@ -19,25 +25,59 @@ public data class Problem(
 }
 
 /**
- * Validates registry game profiles: JSON Schema (`schemas/game-profile.schema.json`) plus the rules JSON Schema
- * cannot express: the `gameId` must equal the file name, and no identity (ROM SHA-1, Steam appId, Switch title
- * ID) may belong to two profiles, because the app could not tell which game a match refers to.
+ * Validates a registry: game profiles (`games/<gameId>.json`) and runner profiles (`runners/<runnerId>.json`).
+ *
+ * JSON Schema covers the structure. The rest is checked here, with the same code the app runs:
+ * - a `gameId` / `runnerId` must equal its file name;
+ * - no identity (ROM SHA-1, Steam appId, Switch title ID) may belong to two game profiles;
+ * - a runner profile must compile: every `match` is an RE2 regex (so no backreferences or lookaround, no
+ *   catastrophic backtracking), every template only uses groups its rules define, and so on;
+ * - a game location whose `runner` has no dot (Android package names always have one) must name an existing
+ *   runner profile.
  */
 public object RegistryValidator {
-    private const val SCHEMA_RESOURCE = "/schemas/game-profile.schema.json"
-    private val mapper = JsonMapper.builder().build()
+    internal val mapper = JsonMapper.builder().build()
+    private val decoder = Json { ignoreUnknownKeys = true }
 
-    private val schema by lazy {
-        val stream =
-            RegistryValidator::class.java.getResourceAsStream(SCHEMA_RESOURCE)
-                ?: error("Missing resource $SCHEMA_RESOURCE")
-        stream.use { SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(it) }
+    private val gameSchema by lazy { loadSchema("/schemas/game-profile.schema.json") }
+    private val runnerSchema by lazy { loadSchema("/schemas/runner-profile.schema.json") }
+
+    private fun loadSchema(resource: String): Schema {
+        val stream = RegistryValidator::class.java.getResourceAsStream(resource) ?: error("Missing resource $resource")
+        return stream.use { SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(it) }
     }
 
-    /** Validates a single profile document. [fileName] (e.g. `foo.json`) enables the gameId/file-name check. */
+    /** Validates a single game profile. [fileName] (e.g. `foo.json`) enables the gameId/file-name check. */
     public fun validateProfile(
         json: String,
         fileName: String? = null,
+    ): List<Problem> = validateDocument(json, fileName, gameSchema, "gameId") { emptyList() }
+
+    /** Validates a single runner profile, including compiling its rules. */
+    public fun validateRunner(
+        json: String,
+        fileName: String? = null,
+    ): List<Problem> = validateDocument(json, fileName, runnerSchema, "runnerId") { compileProblems(json, fileName) }
+
+    private fun compileProblems(
+        json: String,
+        fileName: String?,
+    ): List<Problem> =
+        try {
+            CompiledRunner.compile(decoder.decodeFromString(RunnerProfile.serializer(), json))
+            emptyList()
+        } catch (e: RunnerProfileException) {
+            listOf(Problem(fileName, e.message.orEmpty()))
+        } catch (e: SerializationException) {
+            listOf(Problem(fileName, "Cannot read runner profile: ${e.message}"))
+        }
+
+    private fun validateDocument(
+        json: String,
+        fileName: String?,
+        schema: Schema,
+        idField: String,
+        extra: () -> List<Problem>,
     ): List<Problem> {
         val node =
             try {
@@ -46,21 +86,20 @@ public object RegistryValidator {
                 return listOf(Problem(fileName, "Not valid JSON: ${e.originalMessage}"))
             }
         val problems = schema.validate(json, InputFormat.JSON).map { Problem(fileName, it.toString()) }.toMutableList()
-        val gameId = node.path("gameId").asString(null)
-        if (fileName != null && gameId != null && gameId + ".json" != fileName) {
-            problems += Problem(fileName, "gameId '$gameId' must equal the file name without .json")
+        val id = node.path(idField).asString(null)
+        if (fileName != null && id != null && "$id.json" != fileName) {
+            problems += Problem(fileName, "$idField '$id' must equal the file name without .json")
         }
+        // Semantic checks only make sense on a structurally valid document.
+        if (problems.isEmpty()) problems += extra()
         return problems
     }
 
-    /** Validates every `*.json` file directly inside [dir] and checks identities are unique across profiles. */
+    /** Validates every `*.json` file directly inside [dir] (game profiles); identities must be unique. */
     public fun validateDirectory(dir: Path): List<Problem> {
-        require(Files.isDirectory(dir)) { "Not a directory: $dir" }
-        val files =
-            Files.newDirectoryStream(dir, "*.json").use { it.toList() }.sortedBy { it.fileName.toString() }
         val problems = mutableListOf<Problem>()
         val owners = HashMap<String, String>() // identity key -> file name
-        for (path in files) {
+        for (path in jsonFiles(dir)) {
             val name = path.fileName.toString()
             val text = Files.readString(path)
             val fileProblems = validateProfile(text, name)
@@ -69,6 +108,52 @@ public object RegistryValidator {
         }
         return problems
     }
+
+    /** Validates every `*.json` file directly inside [dir] as a runner profile. */
+    public fun validateRunnerDirectory(dir: Path): List<Problem> =
+        jsonFiles(dir).flatMap { validateRunner(Files.readString(it), it.fileName.toString()) }
+
+    /** Validates a registry checkout: `<root>/games` and `<root>/runners` (each may be absent) and their links. */
+    public fun validateRegistry(root: Path): List<Problem> {
+        require(Files.isDirectory(root)) { "Not a directory: $root" }
+        val games = root.resolve("games")
+        val runners = root.resolve("runners")
+        val problems = mutableListOf<Problem>()
+        problems += validateRunnerDirectory(runners).map { it.under("runners") }
+        problems += validateDirectory(games).map { it.under("games") }
+        if (problems.isEmpty()) problems += unknownRunners(games, runners)
+        return problems
+    }
+
+    private fun Problem.under(dir: String) = copy(file = file?.let { "$dir/$it" } ?: dir)
+
+    private fun unknownRunners(
+        games: Path,
+        runners: Path,
+    ): List<Problem> {
+        val known = jsonFiles(runners).map { it.fileName.toString().removeSuffix(".json") }.toSet()
+        return jsonFiles(games).flatMap { path ->
+            mapper
+                .readTree(Files.readString(path))
+                .path("locations")
+                .mapNotNull { it.path("runner").asString(null) }
+                .filter { '.' !in it && it !in known }
+                .map {
+                    Problem(
+                        "games/${path.fileName}",
+                        "location runner '$it' has no runner profile (runners/$it.json). " +
+                            "Runners without a profile must be Android package names (they contain a dot).",
+                    )
+                }
+        }
+    }
+
+    internal fun jsonFiles(dir: Path): List<Path> =
+        if (Files.isDirectory(dir)) {
+            Files.newDirectoryStream(dir, "*.json").use { it.toList() }.sortedBy { it.fileName.toString() }
+        } else {
+            emptyList()
+        }
 
     private fun claimIdentities(
         name: String,
