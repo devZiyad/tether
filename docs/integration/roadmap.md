@@ -94,6 +94,15 @@ save formats, hashes or app ids (CLAUDE.md).
 
 ## 5. Parked (only if a real need appears)
 
+**Game-file acquisition as an SDK service.** Many ports and launchers each implement their own Steam login, game-file
+download and per-port save sync, and none of these is stable. Evidence (reported by the maintainer, not reviewed in
+code here): on 2026-12-20 Recompa's Steam file download failed to fetch the maintainer's game files, and its recent
+commits show file downloading is still being reworked. A shared service in Tether's SDK (one login, one download path,
+saves handled by the save sync) could replace those per-launcher copies. It is **not scheduled and does not change
+Phase 3 or Phase 5 scope**; save sync stays first. It would reuse Tether's Steam session, so the account risks and
+disclosure in ADR 0007 apply to it too, and it needs its own decision before any design work: downloading game
+content is a larger step than syncing saves, and it must never bypass ownership or DRM.
+
 A `steam_api` compatibility shim for ports that already call Steamworks (for example through steamworks4j): the port
 would call Steamworks as usual and the shim would forward cloud, achievements and presence to Tether's own Steam
 session. It must **never bypass ownership or DRM**: a game the account does not own gets nothing. It would share all the
