@@ -55,4 +55,14 @@ class GlobTest {
         assertFalse(Glob.matchesAny(emptyList(), "a.srm"))
         assertEquals("*.srm", globs.first().pattern)
     }
+
+    /** With a backtracking regex engine this would take (path length)^8 steps and effectively never finish. */
+    @Test
+    fun hostileGlobsRunInLinearTime() {
+        val glob = Glob.compile("**a**a**a**a**a**a**a**a**b")
+        val path = "a".repeat(5_000)
+        val started = System.nanoTime()
+        assertFalse(glob.matches(path))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000, "glob matching must not backtrack")
+    }
 }

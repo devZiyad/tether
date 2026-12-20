@@ -4,7 +4,6 @@ package io.github.devziyad.tether.core.registry.scan
 
 import io.github.devziyad.tether.core.model.Glob
 import io.github.devziyad.tether.core.model.SaveFile
-import io.github.devziyad.tether.core.registry.RUNNER_RETROARCH
 import io.github.devziyad.tether.core.registry.RegistryCatalog
 
 /**
@@ -13,7 +12,8 @@ import io.github.devziyad.tether.core.registry.RegistryCatalog
  * [folderPath] is the folder's path on its storage volume without the volume (`Android/media/com.x/save`).
  * A profile location matches if the hint points at the folder itself, or at a directory inside it (then the
  * location's root is that subdirectory), **and** at least one file below that root matches the location's
- * `files` globs. Hints with `<placeholders>` and RetroArch locations are never matched this way.
+ * `files` globs. Hints with `<placeholders>` are never matched, nor are locations of runners that have a
+ * runner profile (the runner profile governs those).
  */
 public object HintMatcher {
     public fun scan(
@@ -24,7 +24,7 @@ public object HintMatcher {
         val folder = normalise(folderPath)
         return catalog.games.flatMap { game ->
             game.locations
-                .filter { it.runner != RUNNER_RETROARCH && !it.hint.isNullOrBlank() && '<' !in it.hint }
+                .filter { catalog.runner(it.runner) == null && !it.hint.isNullOrBlank() && '<' !in it.hint }
                 .mapNotNull { loc ->
                     val root = rootWithin(folder, normalise(loc.hint.orEmpty())) ?: return@mapNotNull null
                     val globs = loc.files.map(Glob::compile)

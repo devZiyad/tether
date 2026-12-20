@@ -11,7 +11,7 @@ import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.registry.FetchResult
 import io.github.devziyad.tether.core.registry.RegistryRepository
@@ -63,6 +63,21 @@ class ScanOrchestratorTest {
         ): SaveTree = InMemorySaveTree()
     }
 
+    private companion object {
+        // Synthetic runner profiles: one folder per title ID with a lock file, one named after the ROM.
+        const val TITLE_RUNNER =
+            """{"runnerId":"title-runner","name":"Title runner","unit":{"key":"{id|lower}","name":"Switch title {id|lower}",
+            "identity":[{"type":"switchTitleId","value":"{id}"}]},
+            "rules":[{"match":"^(?<id>[0-9a-f]{16})\\.work/","as":"ignore"},
+            {"match":"^(?<id>[0-9a-f]{16})\\.lock${'$'}","as":"lock","effect":"warn"},
+            {"match":"^(?<id>[0-9a-f]{16})/","as":"save","include":"{id}/**"}]}"""
+        const val ROM_RUNNER =
+            """{"runnerId":"rom-runner","name":"ROM runner","needs":["roms"],"unit":{"key":"{dir}{base}","name":"{base}",
+            "identity":[{"type":"romSha1","romWithBasename":"{base}"}]},
+            "rules":[{"match":"(?i)\\.state\\d*${'$'}","as":"ignore"},
+            {"match":"^(?<dir>[^/]+/)?(?<base>[^/]+?)(\\.[^./]*)?${'$'}","as":"save"}]}"""
+    }
+
     private lateinit var db: TetherDatabase
     private lateinit var folders: FolderRepository
     private lateinit var library: LibraryRepository
@@ -83,11 +98,11 @@ class ScanOrchestratorTest {
             access = FakeAccess()
             cacheDir = File(context.cacheDir, "scan-test-registry").also { it.deleteRecursively() }
             val registryDoc =
-                """{"schemaVersion":1,"version":"t","games":[
+                """{"schemaVersion":1,"version":"t","runners":[$TITLE_RUNNER,$ROM_RUNNER],"games":[
                   {"gameId":"ra-game","name":"RA Game (synthetic)","identities":{"romSha1":["$romSha1"]},
-                   "locations":[{"runner":"retroarch","format":"fmt-ra","files":["*.srm"]}]},
+                   "locations":[{"runner":"rom-runner","format":"fmt-ra","files":["*.srm"]}]},
                   {"gameId":"switch-game","name":"Switch Game (synthetic)","identities":{"switchTitleId":"$titleKnown"},
-                   "locations":[{"runner":"com.example.peanuts","format":"fmt-sw","files":["**"]}]}]}"""
+                   "locations":[{"runner":"title-runner","format":"fmt-sw","files":["**"]}]}]}"""
             val repo =
                 RegistryRepository(
                     cacheDir.toPath(),
@@ -107,10 +122,10 @@ class ScanOrchestratorTest {
 
     private suspend fun addFolder(
         name: String,
-        role: FolderRole,
+        binding: FolderBinding,
         files: List<SaveFile>,
     ): Long {
-        val id = folders.add("content://tree/$name", name, role)
+        val id = folders.add("content://tree/$name", name, binding)
         access.files[id] = files
         return id
     }
@@ -118,8 +133,9 @@ class ScanOrchestratorTest {
     @Test
     fun retroArchSavesAreMatchedThroughRomHashAndOthersStayLocal() =
         runBlocking<Unit> {
-            val saves = addFolder("saves", FolderRole.RETROARCH_SAVES, f("Known.srm", "Known.state", "Mystery.srm"))
-            val roms = addFolder("roms", FolderRole.RETROARCH_ROMS, f("Known.bin", "Other.bin"))
+            val saves =
+                addFolder("saves", FolderBinding.Runner("rom-runner"), f("Known.srm", "Known.state", "Mystery.srm"))
+            val roms = addFolder("roms", FolderBinding.Roms, f("Known.bin", "Other.bin"))
             access.contents["$roms/Known.bin"] = romBytes
 
             val results = scanner.scanAll()
@@ -139,8 +155,8 @@ class ScanOrchestratorTest {
     @Test
     fun romHashesAreCachedAcrossScans() =
         runBlocking<Unit> {
-            addFolder("saves", FolderRole.RETROARCH_SAVES, f("Known.srm"))
-            val roms = addFolder("roms", FolderRole.RETROARCH_ROMS, f("Known.bin"))
+            addFolder("saves", FolderBinding.Runner("rom-runner"), f("Known.srm"))
+            val roms = addFolder("roms", FolderBinding.Roms, f("Known.bin"))
             access.contents["$roms/Known.bin"] = romBytes
             scanner.scanAll()
             scanner.scanAll()
@@ -153,7 +169,7 @@ class ScanOrchestratorTest {
         runBlocking<Unit> {
             addFolder(
                 "peanuts",
-                FolderRole.PEANUTS_SAVES,
+                FolderBinding.Runner("title-runner"),
                 f("$titleKnown/slot.bin", "fedcba9876543210/x.bin", "readme.txt"),
             )
             scanner.scanAll()
@@ -164,7 +180,7 @@ class ScanOrchestratorTest {
     @Test
     fun revokedOrUnreadableFoldersAreReportedAndNeverEmptied() =
         runBlocking<Unit> {
-            val id = addFolder("peanuts", FolderRole.PEANUTS_SAVES, f("$titleKnown/slot.bin"))
+            val id = addFolder("peanuts", FolderBinding.Runner("title-runner"), f("$titleKnown/slot.bin"))
             scanner.scanAll()
             assertEquals(1, library.observeLibrary().first().size)
 
@@ -182,7 +198,7 @@ class ScanOrchestratorTest {
     @Test
     fun savesDeletedOnDiskDisappearFromTheLibraryOnRescan() =
         runBlocking<Unit> {
-            val id = addFolder("saves", FolderRole.RETROARCH_SAVES, f("A.srm", "B.srm"))
+            val id = addFolder("saves", FolderBinding.Runner("rom-runner"), f("A.srm", "B.srm"))
             scanner.scanAll()
             access.files[id] = f("A.srm")
             scanner.scanAll()
@@ -202,9 +218,9 @@ class ScanOrchestratorTest {
                     { _, _, _ -> FetchResult.Failed("offline") },
                 )
             scanner = ScanOrchestrator(folders, library, RomHashRepository(db), access, RegistryManager(repo))
-            val id = addFolder("port", FolderRole.OTHER, f("slot.sav"))
+            val id = addFolder("port", FolderBinding.Other, f("slot.sav"))
             access.paths[id] = "Android/media/com.example.port/save"
-            val other = addFolder("elsewhere", FolderRole.OTHER, f("x.sav"))
+            val other = addFolder("elsewhere", FolderBinding.Other, f("x.sav"))
             access.paths[other] = "Documents/misc"
 
             scanner.scanAll()
@@ -212,5 +228,48 @@ class ScanOrchestratorTest {
             val rows = library.observeLibrary().first()
             assertEquals(listOf("Port (synthetic)"), rows.map { it.name })
             assertNull(rows.firstOrNull { it.name == "x" })
+        }
+
+    @Test
+    fun saveSetTotalsCoverTheRunnersIncludeGlobAndLockFilesAreRecorded() =
+        runBlocking<Unit> {
+            addFolder(
+                "titles",
+                FolderBinding.Runner("title-runner"),
+                f("$titleKnown/a.bin", "$titleKnown/sub/b.bin", "$titleKnown.work/a.bin", "$titleKnown.lock"),
+            )
+            scanner.scanAll()
+
+            val row = library.observeLibrary().first().single()
+            assertEquals(20, row.totalBytes) // the two files in <id>/, not the work copy or the lock file
+            val location = library.observeLocations(row.gameId).first().single()
+            assertEquals("$titleKnown.lock", location.lockPath)
+            assertEquals(false, location.lockBlocks)
+
+            // The lock goes away: the next scan clears the flag.
+            access.files[access.files.keys.single()] = f("$titleKnown/a.bin")
+            scanner.scanAll()
+            assertNull(
+                library
+                    .observeLocations(row.gameId)
+                    .first()
+                    .single()
+                    .lockPath,
+            )
+        }
+
+    @Test
+    fun aFolderWhoseRunnerIsNotInTheRegistryIsAnErrorAndKeepsItsGames() =
+        runBlocking<Unit> {
+            val id = addFolder("titles", FolderBinding.Runner("title-runner"), f("$titleKnown/a.bin"))
+            scanner.scanAll()
+            assertEquals(1, library.observeLibrary().first().size)
+
+            folders.add("content://tree/titles", "titles", FolderBinding.Runner("vanished-runner"))
+            val result = scanner.scanAll().single()
+
+            assertTrue("not in the registry" in result.error.orEmpty())
+            assertEquals(1, library.observeLibrary().first().size, "games survive a missing runner profile")
+            assertNotNull(folders.get(id))
         }
 }

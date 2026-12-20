@@ -99,22 +99,42 @@ class GameViewModel
                 say("Snapshot saved: ${m.files.size} files.")
             }
 
-        fun restore(snapshot: SnapshotEntity) =
-            launchBusy {
-                val location = snapshot.locationId?.let { library.getLocation(it) }
-                val tree = location?.let { treeFor(it) }
-                if (location == null ||
-                    tree == null
-                ) {
-                    return@launchBusy say("The location of this snapshot is not available.")
-                }
-                try {
-                    snapshots.restore(snapshot.snapshotId, location.id, location.runner, tree)
-                    say("Restored. The previous state was saved as a snapshot too.")
-                } catch (e: RestoreException) {
-                    say(describe(e))
-                }
+        /**
+         * Restores [snapshot]. The runner's lock signal is looked at again right now (a fresh scan), because it may
+         * have appeared since the screen was drawn: a `block` lock refuses, a `warn` lock needs [lockConfirmed].
+         */
+        fun restore(
+            snapshot: SnapshotEntity,
+            lockConfirmed: Boolean,
+        ) = launchBusy {
+            scanner.scanAll()
+            val location = snapshot.locationId?.let { library.getLocation(it) }
+            val tree = location?.let { treeFor(it) }
+            when {
+                location == null || tree == null -> say("The location of this snapshot is not available.")
+                location.lockPath != null && location.lockBlocks ->
+                    say("Not restored: the runner marks this game as in use (${location.lockPath}).")
+                location.lockPath != null && !lockConfirmed ->
+                    say(
+                        "Not restored: the runner may be using this game (${location.lockPath}). " +
+                            "Try again and confirm.",
+                    )
+                else -> doRestore(snapshot, location, tree)
             }
+        }
+
+        private suspend fun doRestore(
+            snapshot: SnapshotEntity,
+            location: SaveLocationEntity,
+            tree: SaveTree,
+        ) {
+            try {
+                snapshots.restore(snapshot.snapshotId, location.id, location.runner, tree)
+                say("Restored. The previous state was saved as a snapshot too.")
+            } catch (e: RestoreException) {
+                say(describe(e))
+            }
+        }
 
         private fun describe(e: RestoreException): String =
             when (e) {

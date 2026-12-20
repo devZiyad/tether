@@ -57,7 +57,16 @@ public class SafFolders(
 
     public companion object {
         /** `content://` URI of the primary volume's root, usable as `EXTRA_INITIAL_URI` for the folder picker. */
-        public fun primaryRootInitialUri(): Uri =
-            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:")
+        public fun primaryRootInitialUri(): Uri = primaryInitialUri("")
+
+        /**
+         * Initial picker location for [path] on the primary volume (for example `Penuts/Saves`). It is only a hint
+         * to the picker; the user can navigate anywhere, and nothing is granted until they confirm.
+         */
+        public fun primaryInitialUri(path: String): Uri =
+            DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:" + path.trim('/'),
+            )
     }
 }

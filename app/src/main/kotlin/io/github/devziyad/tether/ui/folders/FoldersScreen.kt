@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -43,11 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.saf.SafFolders
 import io.github.devziyad.tether.core.storage.FolderLevel
-import io.github.devziyad.tether.ui.common.roleDescription
-import io.github.devziyad.tether.ui.common.roleLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,15 +57,17 @@ fun FoldersScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    var pickingRole by rememberSaveable { mutableStateOf<FolderRole?>(null) }
+    val choices by viewModel.choices.collectAsState()
+    // The binding being picked a folder for, in its stored text form so it survives rotation.
+    var pickingBinding by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingRole by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<FolderItem?>(null) }
 
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            val role = pickingRole
-            if (uri != null && role != null) viewModel.add(uri, role)
-            pickingRole = null
+            val binding = pickingBinding?.let(FolderBinding::decode)
+            if (uri != null && binding != null) viewModel.add(uri, binding)
+            pickingBinding = null
         }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -107,11 +109,14 @@ fun FoldersScreen(
 
     if (choosingRole) {
         RoleDialog(
+            choices = choices,
             onDismiss = { choosingRole = false },
-            onChosen = { role ->
+            onChosen = { choice ->
                 choosingRole = false
-                pickingRole = role
-                launcher.launch(SafFolders.primaryRootInitialUri())
+                pickingBinding = choice.binding.encode()
+                launcher.launch(
+                    choice.suggestedFolder?.let(SafFolders::primaryInitialUri) ?: SafFolders.primaryRootInitialUri(),
+                )
             },
         )
     }
@@ -154,7 +159,7 @@ private fun FolderCard(
         Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.name, style = MaterialTheme.typography.titleMedium)
-                Text(roleLabel(item.role), style = MaterialTheme.typography.labelLarge)
+                Text(item.label, style = MaterialTheme.typography.labelLarge)
                 Text(item.path, style = MaterialTheme.typography.bodySmall)
                 if (!item.accessible) {
                     Text(
@@ -182,34 +187,36 @@ private fun FolderCard(
 
 @Composable
 private fun RoleDialog(
+    choices: List<FolderChoice>,
     onDismiss: () -> Unit,
-    onChosen: (FolderRole) -> Unit,
+    onChosen: (FolderChoice) -> Unit,
 ) {
-    var selected by remember { mutableStateOf(FolderRole.RETROARCH_SAVES) }
+    var selected by remember(choices) { mutableStateOf(choices.firstOrNull()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("What is in this folder?") },
         text = {
-            Column {
-                FolderRole.entries.forEach { role ->
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                choices.forEach { choice ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = role == selected, role = Role.RadioButton) {
-                                selected =
-                                    role
+                            .selectable(selected = choice == selected, role = Role.RadioButton) {
+                                selected = choice
                             }.padding(vertical = 6.dp),
                     ) {
-                        RadioButton(selected = role == selected, onClick = null)
+                        RadioButton(selected = choice == selected, onClick = null)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(roleLabel(role), style = MaterialTheme.typography.titleSmall)
-                            Text(roleDescription(role), style = MaterialTheme.typography.bodySmall)
+                            Text(choice.label, style = MaterialTheme.typography.titleSmall)
+                            Text(choice.description, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onChosen(selected) }) { Text("Choose folder") } },
+        confirmButton = {
+            TextButton(onClick = { selected?.let(onChosen) }, enabled = selected != null) { Text("Choose folder") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

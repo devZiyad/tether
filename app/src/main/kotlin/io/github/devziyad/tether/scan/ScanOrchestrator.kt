@@ -7,17 +7,16 @@ import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
 import io.github.devziyad.tether.core.data.repo.ScannedGame
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.registry.RegistryCatalog
 import io.github.devziyad.tether.core.registry.scan.DetectedGame
 import io.github.devziyad.tether.core.registry.scan.HintMatcher
 import io.github.devziyad.tether.core.registry.scan.LocationStats
-import io.github.devziyad.tether.core.registry.scan.PeanutsScanner
-import io.github.devziyad.tether.core.registry.scan.RetroArchScanner
 import io.github.devziyad.tether.core.registry.scan.RomFile
 import io.github.devziyad.tether.core.registry.scan.RomHash
 import io.github.devziyad.tether.core.registry.scan.RomIndex
+import io.github.devziyad.tether.core.registry.scan.RunnerMatcher
 import io.github.devziyad.tether.data.RegistryManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,8 +71,8 @@ class ScanOrchestrator(
             withContext(Dispatchers.IO) {
                 val catalog = registry.current().catalog
                 val all = folders.getAll()
-                val roms = RomSources(all.filter { it.role == FolderRole.RETROARCH_ROMS })
-                val results = all.filter { it.role != FolderRole.RETROARCH_ROMS }.map { scanFolder(it, catalog, roms) }
+                val roms = RomSources(all.filter { it.binding == FolderBinding.Roms })
+                val results = all.filter { it.binding != FolderBinding.Roms }.map { scanFolder(it, catalog, roms) }
                 _status.value = ScanStatus.Done(results)
                 results
             }
@@ -124,11 +123,20 @@ class ScanOrchestrator(
         catalog: RegistryCatalog,
         roms: RomSources,
     ): List<DetectedGame> =
-        when (folder.role) {
-            FolderRole.RETROARCH_SAVES -> RetroArchScanner.scan(files, roms.index(), catalog)
-            FolderRole.PEANUTS_SAVES -> PeanutsScanner.scan(files, catalog)
-            FolderRole.OTHER -> HintMatcher.scan(access.volumePath(folder).orEmpty(), files, catalog)
-            FolderRole.RETROARCH_ROMS -> emptyList()
+        when (val binding = folder.binding) {
+            is FolderBinding.Runner -> {
+                // A runner that is not in the registry (any more) is an error, never "no games": the folder's
+                // locations must not be removed just because its runner profile is unavailable.
+                val runner =
+                    catalog.runner(binding.runnerId)
+                        ?: error(
+                            "Runner '${binding.runnerId}' is not in the registry. " +
+                                "Update the registry or change the folder.",
+                        )
+                RunnerMatcher.scan(runner, files, if (runner.needsRoms) roms.index() else RomIndex.EMPTY, catalog)
+            }
+            FolderBinding.Other -> HintMatcher.scan(access.volumePath(folder).orEmpty(), files, catalog)
+            FolderBinding.Roms -> emptyList()
         }
 
     private suspend fun refreshManualLocations(

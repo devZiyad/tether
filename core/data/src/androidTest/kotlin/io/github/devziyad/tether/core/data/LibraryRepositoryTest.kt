@@ -9,7 +9,7 @@ import io.github.devziyad.tether.core.data.entity.SnapshotEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.ManualGame
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.registry.scan.LocationStats
 import kotlinx.coroutines.flow.first
@@ -37,7 +37,7 @@ class LibraryRepositoryTest {
             db = inMemoryDb()
             folders = FolderRepository(db) { now }
             library = LibraryRepository(db) { now++ }
-            folderId = folders.add("content://tree/one", "Saves", FolderRole.RETROARCH_SAVES)
+            folderId = folders.add("content://tree/one", "Saves", FolderBinding.Runner("example-runner"))
         }
 
     @After
@@ -208,16 +208,16 @@ class LibraryRepositoryTest {
     @Test
     fun addingTheSameFolderTwiceReturnsTheSameFolder() =
         runBlocking<Unit> {
-            val again = folders.add("content://tree/one", "Renamed", FolderRole.OTHER)
+            val again = folders.add("content://tree/one", "Renamed", FolderBinding.Other)
             assertEquals(folderId, again)
-            assertEquals(FolderRole.OTHER, folders.get(folderId)?.role)
+            assertEquals(FolderBinding.Other, folders.get(folderId)?.binding)
             assertEquals(1, folders.getAll().size)
         }
 
     @Test
     fun identicalLocationKeysInDifferentFoldersDoNotCollide() =
         runBlocking<Unit> {
-            val other = folders.add("content://tree/two", "Other", FolderRole.RETROARCH_SAVES)
+            val other = folders.add("content://tree/two", "Other", FolderBinding.Runner("example-runner"))
             library.applyScan(folderId, listOf(unmatched("Alpha")))
             library.applyScan(other, listOf(unmatched("Alpha")))
             assertEquals(2, library.observeLibrary().first().size) // separate local games per folder

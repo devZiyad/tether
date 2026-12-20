@@ -6,9 +6,6 @@ import io.github.devziyad.tether.core.model.Identity
 import io.github.devziyad.tether.core.model.IdentityType
 import kotlinx.serialization.Serializable
 
-/** Well-known runner id for RetroArch (all other runners are Android package names). */
-public const val RUNNER_RETROARCH: String = "retroarch"
-
 /** One game of the registry (`games/<gameId>.json`, SPEC section 4). Schema: `:registry-schema`. */
 @Serializable
 public data class GameProfile(
@@ -38,6 +35,7 @@ public data class ProfileIdentities(
 
 @Serializable
 public data class ProfileLocation(
+    /** A runner id from `runners/`, or an Android package name for runners without a profile (hint matching). */
     val runner: String,
     val core: String? = null,
     val format: String,
@@ -62,11 +60,12 @@ public data class SteamCloud(
     val files: List<String>,
 )
 
-/** The distributable registry (`registry.json`): every profile in one file. */
+/** The distributable registry (`registry.json`): every runner and game profile in one file. */
 @Serializable
 public data class RegistryDocument(
     val schemaVersion: Int,
     val version: String,
     val generatedAt: String? = null,
+    val runners: List<RunnerProfile> = emptyList(),
     val games: List<GameProfile>,
 )

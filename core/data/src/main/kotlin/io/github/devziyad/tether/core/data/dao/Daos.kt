@@ -48,10 +48,10 @@ public interface FolderDao {
         time: Long,
     )
 
-    @Query("UPDATE granted_folder SET role = :role WHERE id = :id")
-    public suspend fun setRole(
+    @Query("UPDATE granted_folder SET binding = :binding WHERE id = :id")
+    public suspend fun setBinding(
         id: Long,
-        role: io.github.devziyad.tether.core.model.FolderRole,
+        binding: io.github.devziyad.tether.core.model.FolderBinding,
     )
 
     @Query("DELETE FROM granted_folder WHERE id = :id")

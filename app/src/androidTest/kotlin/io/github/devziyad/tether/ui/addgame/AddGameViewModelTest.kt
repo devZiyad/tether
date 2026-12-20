@@ -11,7 +11,7 @@ import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.registry.FetchResult
 import io.github.devziyad.tether.core.registry.RegistryRepository
@@ -70,7 +70,7 @@ class AddGameViewModelTest {
             dir = File(context.cacheDir, "add-game-test").also { it.deleteRecursively() }
             val folders = FolderRepository(db)
             library = LibraryRepository(db)
-            val id = folders.add("content://tree/synthetic", "Synthetic", FolderRole.OTHER)
+            val id = folders.add("content://tree/synthetic", "Synthetic", FolderBinding.Other)
             folder = checkNotNull(folders.get(id))
             val access =
                 Access(listOf(SaveFile("slots/a.sav", 100, 1), SaveFile("slots/b.sav", 50, 2), SaveFile("x.txt", 1, 3)))

@@ -8,6 +8,7 @@ plugins {
 dependencies {
     api(project(":core:model"))
     implementation(libs.okhttp)
+    implementation(libs.re2j)
 
     testImplementation(libs.okhttp.mockwebserver)
 }

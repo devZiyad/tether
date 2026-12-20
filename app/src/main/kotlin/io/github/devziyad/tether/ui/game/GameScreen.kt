@@ -96,29 +96,48 @@ fun GameScreen(
 
     restoring?.let { s ->
         val context = LocalContext.current
+        val lock = locations.firstOrNull { it.id == s.locationId }?.takeIf { it.lockPath != null }
+        val blocked = lock?.lockBlocks == true
         AlertDialog(
             onDismissRequest = { restoring = null },
             title = { Text("Restore this snapshot?") },
             text = {
-                Text(
-                    "Files in this location will be replaced by the ${s.fileCount} files from " +
-                        "${formatDateTime(
-                            context,
-                            s.createdAt,
-                        )}, and files that are not part of the snapshot are removed. " +
-                        "The current state is saved as a snapshot first, so you can undo this.",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Files in this location will be replaced by the ${s.fileCount} files from " +
+                            "${formatDateTime(context, s.createdAt)}, and files that are not part of the snapshot " +
+                            "are removed. The current state is saved as a snapshot first, so you can undo this.",
+                    )
+                    lock?.let {
+                        Text(
+                            lockText(it) +
+                                if (blocked) {
+                                    " Restoring is not possible while it exists."
+                                } else {
+                                    " Close the runner first, or restore anyway."
+                                },
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.restore(s)
-                    restoring = null
-                }) { Text("Restore") }
+                if (!blocked) {
+                    TextButton(onClick = {
+                        viewModel.restore(s, lockConfirmed = lock != null)
+                        restoring = null
+                    }) { Text(if (lock != null) "Restore anyway" else "Restore") }
+                }
             },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
         )
     }
 }
+
+/** Describes a runner's lock signal; the meaning is shown only if the runner profile documents it. */
+private fun lockText(loc: SaveLocationEntity): String =
+    "The runner has a lock signal here (${loc.lockPath})" +
+        (loc.lockMeaning?.let { ": $it" } ?: ", so the game may be in use; what it means is not documented.")
 
 @Composable
 private fun Section(title: String) = Text(title, style = MaterialTheme.typography.titleMedium)
@@ -139,6 +158,7 @@ private fun LocationCard(
             val count = listing?.files?.size ?: loc.fileCount
             Text("$count files, ${formatSize(context, total)}")
             listing?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (loc.lockPath != null) Text(lockText(loc), color = MaterialTheme.colorScheme.tertiary)
             listing?.files?.forEach { f ->
                 Text(
                     "${f.path} — ${formatSize(context, f.size)}, ${formatDateTime(context, f.mtime)}",

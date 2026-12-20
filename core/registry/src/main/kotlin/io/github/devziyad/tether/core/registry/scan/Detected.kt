@@ -4,22 +4,17 @@ package io.github.devziyad.tether.core.registry.scan
 
 import io.github.devziyad.tether.core.model.Identity
 import io.github.devziyad.tether.core.registry.GameProfile
+import io.github.devziyad.tether.core.registry.LockEffect
 
 /** Format tag used when nothing (registry or user) says what the save format is. Never guessed. */
 public const val UNKNOWN_FORMAT: String = "unknown"
-
-/**
- * Logical runner label for saves found in a Peanuts Native "Saves folder" when no registry profile names the
- * runner. This is an internal label, **not** an Android package name.
- */
-public const val RUNNER_PEANUTS_NATIVE: String = "peanuts-native"
 
 /** How a [DetectedGame] was recognised. */
 public enum class MatchKind {
     /** SHA-1 of the ROM equals a registry identity. */
     ROM_HASH,
 
-    /** Folder name equals a registry Switch title ID. */
+    /** A Switch title ID derived by the runner profile equals a registry identity. */
     TITLE_ID,
 
     /** The granted folder is where a registry location's `hint` says saves live. */
@@ -35,16 +30,27 @@ public data class DetectedLocation(
     val rootPath: String,
     /** Globs relative to [rootPath]. */
     val patterns: List<String>,
+    /** Id of the runner profile (or, for hint matches, the registry location's runner). */
     val runner: String,
     val core: String?,
     val format: String,
 )
 
+/** A runner's "may be in use" signal found next to a save set. */
+public data class DetectedLock(
+    /** Path of the signalling file, relative to the granted folder. */
+    val path: String,
+    val effect: LockEffect,
+    /** What the runner profile says the signal means, if known. */
+    val meaning: String?,
+)
+
 /**
  * One game found by a scanner.
  *
- * @property profile the registry profile if matched, otherwise null (then [name] is derived from file names).
- * @property stableKey identifies this game across rescans when [profile] is null, e.g. `retroarch:Core/My Game`.
+ * @property profile the registry profile if matched, otherwise null (then [name] comes from the runner profile).
+ * @property stableKey identifies this game across rescans, e.g. `retroarch:Core/My Game`.
+ * @property lock set if the runner's lock signal exists for this game.
  */
 public data class DetectedGame(
     val name: String,
@@ -54,4 +60,5 @@ public data class DetectedGame(
     val location: DetectedLocation,
     val matchedBy: MatchKind,
     val notes: List<String> = emptyList(),
+    val lock: DetectedLock? = null,
 )

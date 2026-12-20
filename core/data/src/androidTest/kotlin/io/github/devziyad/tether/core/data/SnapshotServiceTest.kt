@@ -6,7 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.SnapshotService
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.InMemorySaveTree
 import io.github.devziyad.tether.core.storage.SnapshotStore
@@ -40,7 +40,7 @@ class SnapshotServiceTest {
             dir = Files.createTempDirectory("tether-svc")
             val store = SnapshotStore(dir, "dev", clock = { 10_000L + seq }, newId = { "snap-${seq++}" })
             service = SnapshotService(db, store, keepLast = 3)
-            val folderId = FolderRepository(db).add("content://t", "F", FolderRole.OTHER)
+            val folderId = FolderRepository(db).add("content://t", "F", FolderBinding.Other)
             val library = LibraryRepository(db)
             library.applyScan(folderId, listOf(unmatched("G")))
             gameId =

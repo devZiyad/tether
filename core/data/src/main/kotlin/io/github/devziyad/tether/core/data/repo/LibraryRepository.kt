@@ -11,6 +11,7 @@ import io.github.devziyad.tether.core.data.entity.GameOrigin
 import io.github.devziyad.tether.core.data.entity.LocationOrigin
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.model.Identity
+import io.github.devziyad.tether.core.registry.LockEffect
 import io.github.devziyad.tether.core.registry.scan.DetectedGame
 import io.github.devziyad.tether.core.registry.scan.LocationStats
 import io.github.devziyad.tether.core.registry.scan.MatchKind
@@ -154,6 +155,9 @@ public class LibraryRepository(
         fileCount = s.stats.fileCount,
         newestMtime = s.stats.newestMtime,
         lastScanAt = now,
+        lockPath = s.detected.lock?.path,
+        lockBlocks = s.detected.lock?.effect == LockEffect.BLOCK,
+        lockMeaning = s.detected.lock?.meaning,
     )
 
     /** Adds a user-defined game with one manual location. Returns the new game id. */

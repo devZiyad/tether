@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
-import io.github.devziyad.tether.ui.common.roleLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,7 +77,7 @@ fun AddGameScreen(
             folders.forEach { f ->
                 Row(Modifier.fillMaxWidth().selectable(f == folder, role = Role.RadioButton) { folder = f }) {
                     RadioButton(selected = f == folder, onClick = null)
-                    Text("${f.displayName} (${roleLabel(f.role)})", Modifier.padding(start = 8.dp))
+                    Text(f.displayName, Modifier.padding(start = 8.dp))
                 }
             }
             OutlinedTextField(

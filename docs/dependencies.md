@@ -20,6 +20,7 @@ each dependency is there.
 | AndroidX DataStore (`datastore-preferences`), `lifecycle-viewmodel-compose`, Compose `material-icons-core` | Apache-2.0 | App settings, ViewModels, basic icons | Phase 1 |
 | kotlinx.coroutines (`-core`, `-android`) | Apache-2.0 | Async work in the app and data layer | Phase 1 |
 | OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
+| RE2/J (`com.google.re2j:re2j` 1.8) | BSD-3-Clause | **All regular expressions that come from registry data** (runner-profile `match` rules, templates, globs): linear-time matching, no backreferences or lookaround, so community data cannot cause catastrophic backtracking (ReDoS). `java.util.regex` / `kotlin.text.Regex` must not be used on registry-supplied patterns (ADR 0004). Pure Java, also runs on Android. | Phase 1 |
 
 ## Build-time only (not shipped)
 

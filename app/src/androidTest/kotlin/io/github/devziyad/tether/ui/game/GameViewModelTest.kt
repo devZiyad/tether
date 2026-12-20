@@ -14,7 +14,7 @@ import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.ManualGame
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
 import io.github.devziyad.tether.core.data.repo.SnapshotService
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.registry.FetchResult
 import io.github.devziyad.tether.core.registry.RegistryRepository
@@ -79,7 +79,7 @@ class GameViewModelTest {
             val folders = FolderRepository(db)
             library = LibraryRepository(db)
             val access = TreeAccess(tree)
-            val folderId = folders.add("content://tree/synthetic", "Synthetic", FolderRole.OTHER)
+            val folderId = folders.add("content://tree/synthetic", "Synthetic", FolderBinding.Other)
             val gameId =
                 library.addManualGame(
                     folderId,
@@ -133,7 +133,7 @@ class GameViewModelTest {
             tree.openWrite("slot1.sav").use { it.write(ByteArray(9000) { 1 }) }
             tree.openWrite("extra.sav").use { it.write(byteArrayOf(1, 2, 3)) }
 
-            viewModel.restore(first)
+            viewModel.restore(first, lockConfirmed = false)
             awaitIdle()
 
             assertContentEquals(original, tree.snapshot().getValue("slot1.sav"))

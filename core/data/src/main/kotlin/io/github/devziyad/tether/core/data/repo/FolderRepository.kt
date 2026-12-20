@@ -4,7 +4,7 @@ package io.github.devziyad.tether.core.data.repo
 
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import kotlinx.coroutines.flow.Flow
 
 /** The folders the user granted. Releasing the OS-level URI permission is the caller's job (`:core:saf`). */
@@ -20,19 +20,19 @@ public class FolderRepository(
 
     public suspend fun get(id: Long): GrantedFolderEntity? = dao.get(id)
 
-    /** Adds a folder, or updates the role/name of an already granted one. Returns the folder id. */
+    /** Adds a folder, or updates the binding/name of an already granted one. Returns the folder id. */
     public suspend fun add(
         treeUri: String,
         displayName: String,
-        role: FolderRole,
+        binding: FolderBinding,
     ): Long {
         val existing = dao.getByUri(treeUri)
         if (existing != null) {
-            dao.setRole(existing.id, role)
+            dao.setBinding(existing.id, binding)
             return existing.id
         }
         return dao.insert(
-            GrantedFolderEntity(treeUri = treeUri, displayName = displayName, role = role, addedAt = clock()),
+            GrantedFolderEntity(treeUri = treeUri, displayName = displayName, binding = binding, addedAt = clock()),
         )
     }
 

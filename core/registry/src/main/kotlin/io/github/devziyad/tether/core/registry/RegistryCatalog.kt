@@ -4,6 +4,8 @@ package io.github.devziyad.tether.core.registry
 
 import io.github.devziyad.tether.core.model.Identity
 import io.github.devziyad.tether.core.model.IdentityType
+import io.github.devziyad.tether.core.registry.scan.CompiledRunner
+import io.github.devziyad.tether.core.registry.scan.RunnerProfileException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -28,7 +30,13 @@ public class RegistryCatalog private constructor(
     public val games: List<GameProfile>,
     private val byId: Map<String, GameProfile>,
     private val byIdentity: Map<Identity, GameProfile>,
+    /** Usable runner profiles, compiled once, in registry order. */
+    public val runners: List<CompiledRunner> = emptyList(),
 ) {
+    private val runnerById: Map<String, CompiledRunner> = runners.associateBy { it.runnerId }
+
+    public fun runner(runnerId: String): CompiledRunner? = runnerById[runnerId]
+
     public fun byGameId(gameId: String): GameProfile? = byId[gameId]
 
     public fun byIdentity(identity: Identity): GameProfile? = byIdentity[identity]
@@ -89,7 +97,27 @@ public class RegistryCatalog private constructor(
                 byId[g.gameId] = g
                 g.identityList().forEach { byIdentity[it] = g }
             }
-            return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity), warnings)
+            val runners = compileRunners(doc.runners, warnings)
+            return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity, runners), warnings)
+        }
+
+        /** A runner profile that does not compile is skipped (with a warning); the others still work. */
+        private fun compileRunners(
+            profiles: List<RunnerProfile>,
+            warnings: MutableList<String>,
+        ): List<CompiledRunner> {
+            val result = LinkedHashMap<String, CompiledRunner>()
+            for (p in profiles) {
+                try {
+                    check(p.runnerId !in result) { "duplicate runnerId" }
+                    result[p.runnerId] = CompiledRunner.compile(p)
+                } catch (e: RunnerProfileException) {
+                    warnings += "Skipped runner '${p.runnerId}': ${e.message}"
+                } catch (e: IllegalStateException) {
+                    warnings += "Skipped runner '${p.runnerId}': ${e.message}"
+                }
+            }
+            return result.values.toList()
         }
 
         private fun problemWith(

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "48a2ae2473f7b6098a773fa7e28339e2",
+    "identityHash": "01bd166a9c0468428f978179eb69528a",
     "entities": [
       {
         "tableName": "granted_folder",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `treeUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `role` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, `lastScanAt` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `treeUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `binding` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, `lastScanAt` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -27,8 +27,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "role",
-            "columnName": "role",
+            "fieldPath": "binding",
+            "columnName": "binding",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -172,7 +172,7 @@
       },
       {
         "tableName": "save_location",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `gameId` TEXT NOT NULL, `folderId` INTEGER NOT NULL, `locationKey` TEXT NOT NULL, `rootPath` TEXT NOT NULL, `runner` TEXT NOT NULL, `core` TEXT, `format` TEXT NOT NULL, `patterns` TEXT NOT NULL, `origin` TEXT NOT NULL, `totalBytes` INTEGER NOT NULL, `fileCount` INTEGER NOT NULL, `newestMtime` INTEGER, `lastScanAt` INTEGER, FOREIGN KEY(`gameId`) REFERENCES `game`(`gameId`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`folderId`) REFERENCES `granted_folder`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `gameId` TEXT NOT NULL, `folderId` INTEGER NOT NULL, `locationKey` TEXT NOT NULL, `rootPath` TEXT NOT NULL, `runner` TEXT NOT NULL, `core` TEXT, `format` TEXT NOT NULL, `patterns` TEXT NOT NULL, `origin` TEXT NOT NULL, `totalBytes` INTEGER NOT NULL, `fileCount` INTEGER NOT NULL, `newestMtime` INTEGER, `lastScanAt` INTEGER, `lockPath` TEXT, `lockBlocks` INTEGER NOT NULL, `lockMeaning` TEXT, FOREIGN KEY(`gameId`) REFERENCES `game`(`gameId`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`folderId`) REFERENCES `granted_folder`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -254,6 +254,22 @@
             "fieldPath": "lastScanAt",
             "columnName": "lastScanAt",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lockPath",
+            "columnName": "lockPath",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lockBlocks",
+            "columnName": "lockBlocks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lockMeaning",
+            "columnName": "lockMeaning",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -483,7 +499,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '48a2ae2473f7b6098a773fa7e28339e2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '01bd166a9c0468428f978179eb69528a')"
     ]
   }
 }

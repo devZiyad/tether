@@ -7,7 +7,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import io.github.devziyad.tether.core.model.FolderRole
+import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.model.IdentityType
 import io.github.devziyad.tether.core.model.SnapshotReason
 
@@ -29,7 +29,8 @@ public data class GrantedFolderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val treeUri: String,
     val displayName: String,
-    val role: FolderRole,
+    /** What the folder is for: a runner's saves, ROMs, or other (see [FolderBinding]). */
+    val binding: FolderBinding,
     val addedAt: Long,
     val lastScanAt: Long? = null,
 )
@@ -92,6 +93,12 @@ public data class SaveLocationEntity(
     val fileCount: Int = 0,
     val newestMtime: Long? = null,
     val lastScanAt: Long? = null,
+    /** Path of the runner's "may be in use" signal file at the last scan, or null if there was none. */
+    val lockPath: String? = null,
+    /** True if the runner profile says the lock forbids restoring (otherwise it only warrants a warning). */
+    val lockBlocks: Boolean = false,
+    /** What the runner profile says the lock means, if it says. */
+    val lockMeaning: String? = null,
 )
 
 /**
