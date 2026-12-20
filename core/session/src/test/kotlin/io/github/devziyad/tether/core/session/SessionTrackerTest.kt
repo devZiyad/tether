@@ -127,11 +127,11 @@ class SessionTrackerTest {
         val p = PollPolicy()
         assertEquals(5_000L, p.next(runnerInForeground = true))
         val idle = List(6) { p.next(runnerInForeground = false) }
-        assertEquals(listOf(5_000L, 10_000L, 20_000L, 30_000L, 30_000L, 30_000L), idle)
+        assertEquals(listOf(2_000L, 4_000L, 5_000L, 5_000L, 5_000L, 5_000L), idle)
         assertEquals(5_000L, p.next(runnerInForeground = true))
-        assertEquals(5_000L, p.next(runnerInForeground = false), "back-off restarts after activity")
+        assertEquals(2_000L, p.next(runnerInForeground = false), "back-off restarts after activity")
         p.next(false)
         p.reset()
-        assertEquals(5_000L, p.next(false))
+        assertEquals(2_000L, p.next(false))
     }
 }

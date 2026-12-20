@@ -160,7 +160,10 @@ public class PollPolicy(
 
     public companion object {
         public const val ACTIVE_MILLIS: Long = 5_000
-        public const val MIN_IDLE_MILLIS: Long = 5_000
-        public const val MAX_IDLE_MILLIS: Long = 30_000
+        public const val MIN_IDLE_MILLIS: Long = 2_000
+
+        // A runner that opens is noticed within this long (found in acceptance: a 30 s ceiling meant ~15 s on average
+        // before "newer save" could be shown). The query is a cheap local call, and only runs with the screen on.
+        public const val MAX_IDLE_MILLIS: Long = 5_000
     }
 }

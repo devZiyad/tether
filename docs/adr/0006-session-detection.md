@@ -33,8 +33,14 @@ it). Uploads are not done by this service: the coordinator (task 2.11) runs them
 
 **Cheap polling.** The service polls only while the screen is on (a screen on/off receiver cancels the loop and the next
 wake-up replays the missed events), every 5 s while a runner is in the foreground (so its end is noticed promptly) and
-backing off from 5 s to 30 s while none is. No wake locks, no alarms. `PollPolicy` and the screen gating are unit
-tested with virtual time.
+backing off from 2 s to 5 s while none is. (The first design backed off to 30 s; the two-device acceptance run showed
+that meant about 15 s on average before a game opening was noticed, too late to warn about a newer save. Each poll is
+one local `queryEvents` call and only runs with the screen on.) No wake locks, no alarms. `PollPolicy` and the screen
+gating are unit tested with virtual time.
+
+**Restarts.** If the service restarts while a session is open (update, process death), the session continues and the
+listener is told through `onResumed`, so the runner still counts as open and the newer-save check still runs. The
+"before" hashes are lost, so that session stays unattributed.
 
 **Lifecycle.** A start only happens from the foreground (the settings switch, `MainActivity.onStart`, boot). A system
 refusal is swallowed and retried the next time the app opens. A stop within two seconds of a start is delayed:

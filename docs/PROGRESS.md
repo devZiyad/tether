@@ -160,6 +160,14 @@ compare-and-set cannot work there.
   but Tether does not know where the game file is). Design it as an **optional runner-profile `launch` template**
   using placeholders such as `{titleId}` (this changes the runner-profile schema and SPEC, so it needs approval
   first). Also consider asking Peanuts Native upstream for a documented launch intent.
+- **Always show what Tether is doing (design later).** Players should be able to see its state instead of guessing
+  whether to wait, whether something failed, or whether all is fine: for example a short status notification or
+  indicator with "checking for newer save…", "up to date", "newer save available", "uploading…" and "sync failed,
+  tap for details". Decide where it lives (notification, Library header, quick-settings tile) and how it stays quiet
+  when nothing is happening.
+- **A 423 (Locked) from the server should be a retryable failure with back-off.** Found in acceptance: after a
+  connection was cut mid-upload, `rclone serve webdav` answered 423 until restarted. Check how it is classified and
+  that the user is told to wait or check the server.
 - **Game screen file list is stale after a sync or restore** (shows the old modified time until the screen is
   reopened); re-read the files when a sync finishes.
 - **Manual "Sync now" snapshots are labelled `SESSION_END`**; give pushes triggered by other reasons their own label.

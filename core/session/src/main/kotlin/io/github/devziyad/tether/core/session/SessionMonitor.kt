@@ -39,6 +39,12 @@ public interface SessionLog {
 public interface SessionListener {
     public suspend fun onStarted(session: ActiveSession)
 
+    /**
+     * Detection restarted (process death, update) while [session] was open: it continues, it is not a new start. It
+     * is still how a listener learns the runner is open.
+     */
+    public suspend fun onResumed(session: ActiveSession) {}
+
     public suspend fun onEnded(
         session: ActiveSession,
         endedAt: Long,
@@ -91,6 +97,7 @@ public class SessionMonitor(
             tracker.restore(open.second)
             rows[open.second] = open.first
             lastSeen = open.second.startedAt - 1
+            isolated { listener.onResumed(open.second) }
         } else {
             lastSeen = clock()
         }
@@ -104,8 +111,8 @@ public class SessionMonitor(
         for (event in tracker.onEvents(fresh, now)) dispatch(event)
     }
 
-    private suspend fun dispatch(event: SessionEvent) {
-        try {
+    private suspend fun dispatch(event: SessionEvent) =
+        isolated {
             when (event) {
                 is SessionEvent.Started -> {
                     rows[event.session] = log.started(event.session)
@@ -117,6 +124,11 @@ public class SessionMonitor(
                     listener.onEnded(event.session, event.endedAt, row)
                 }
             }
+        }
+
+    private suspend fun isolated(block: suspend () -> Unit) {
+        try {
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (

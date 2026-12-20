@@ -64,6 +64,10 @@ class SessionMonitorTest {
             if (failStart) error("listener broke")
         }
 
+        override suspend fun onResumed(session: ActiveSession) {
+            calls += "resume ${session.runnerId}"
+        }
+
         override suspend fun onEnded(
             session: ActiveSession,
             endedAt: Long,
@@ -100,6 +104,34 @@ class SessionMonitorTest {
         }
 
     @Test
+    fun aRunnerThatOpensAfterALongIdleStretchIsNoticedWithinFiveSeconds() =
+        runTest {
+            val source = FakeSource { currentTime }
+            val listener = Recorder()
+            val screen = MutableStateFlow(true)
+            val job = launch { monitor(source, listener = listener).run(screen) }
+            runCurrent()
+            advanceTimeBy(600_000)
+            source.all += UsageEvent(alpha, true, currentTime + 1)
+            advanceTimeBy(5_100)
+            assertEquals(listOf("start alpha"), listener.calls)
+            job.cancel()
+        }
+
+    @Test
+    fun aSessionThatWasOpenWhenDetectionRestartedIsReportedAsResumedNotAsANewStart() =
+        runTest {
+            val source = FakeSource { currentTime }
+            val listener = Recorder()
+            val open = ActiveSession("alpha", alpha, 500)
+            val screen = MutableStateFlow(true)
+            val job = launch { monitor(source, FakeLog(open = 7L to open), listener).run(screen) }
+            runCurrent()
+            assertEquals(listOf("resume alpha"), listener.calls)
+            job.cancel()
+        }
+
+    @Test
     fun nothingIsPolledWhileTheScreenIsOffAndMissedEventsAreCaughtUpOnWake() =
         runTest {
             val source = FakeSource { currentTime }
@@ -129,7 +161,7 @@ class SessionMonitorTest {
             runCurrent()
             advanceTimeBy(300_000)
             val idleCalls = source.calls
-            assertTrue(idleCalls < 15, "idle polling is sparse: $idleCalls calls in 5 minutes")
+            assertTrue(idleCalls < 90, "idle polling stays cheap: $idleCalls calls in 5 minutes")
             source.all += UsageEvent(alpha, true, currentTime + 1)
             advanceTimeBy(40_000)
             val before = source.calls
@@ -149,7 +181,7 @@ class SessionMonitorTest {
             source.all += UsageEvent(alpha, false, 90_000)
             val job = launch { monitor(source, log, listener).run(MutableStateFlow(true)) }
             advanceTimeBy(1_000)
-            assertEquals(listOf("end alpha 90000 row7"), listener.calls)
+            assertEquals(listOf("resume alpha", "end alpha 90000 row7"), listener.calls)
             assertEquals(listOf(7L to 90_000L), log.ended)
             job.cancel()
         }

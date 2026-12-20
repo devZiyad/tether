@@ -60,11 +60,23 @@ class SessionSyncListener(
     override suspend fun onStarted(session: ActiveSession) {
         active.started(session.runnerId)
         queue.send {
+            // The server look starts first: hashing the save folder must not delay the "newer save" notice.
+            checkServer(session.runnerId)
             before[session.runnerId] = hashes(session.runnerId)
-            scope.launch {
-                val newer = coordinator.preview(session.runnerId)
-                if (newer.isNotEmpty()) effects.newerSaveOnServer(session.runnerId, newer.map { it.name })
-            }
+        }
+    }
+
+    // The restarted service lost the "before" hashes, so the session stays unattributed (see the class comment), but
+    // the runner is open and the user should still be told about a newer save.
+    override suspend fun onResumed(session: ActiveSession) {
+        active.started(session.runnerId)
+        queue.send { checkServer(session.runnerId) }
+    }
+
+    private fun checkServer(runnerId: String) {
+        scope.launch {
+            val newer = coordinator.preview(runnerId)
+            if (newer.isNotEmpty()) effects.newerSaveOnServer(runnerId, newer.map { it.name })
         }
     }
 
