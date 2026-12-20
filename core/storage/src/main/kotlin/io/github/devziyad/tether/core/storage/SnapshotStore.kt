@@ -32,6 +32,7 @@ import kotlin.concurrent.withLock
  * Mutable per-snapshot state such as "pinned" is **not** stored here (manifests are immutable); callers pass
  * the protected snapshot IDs to [retain].
  */
+@Suppress("TooManyFunctions") // one cohesive store; its operations share a lock and the temp/blob layout
 public class SnapshotStore(
     private val root: Path,
     private val deviceId: String,
@@ -125,6 +126,57 @@ public class SnapshotStore(
                     Files.size(p) != f.size ||
                     runCatching { Files.newInputStream(p).use(CanonicalHash::sha256) }.getOrNull() != f.sha256
             }.map { it.path }
+
+    public fun hasBlob(sha256: String): Boolean = Files.isRegularFile(blobPath(sha256))
+
+    /**
+     * Stores a blob that came from elsewhere (a sync pull). The content is hashed while it is copied and only moved
+     * into place if it has the expected [sha256] and [size]; otherwise [CorruptObjectException] is thrown and nothing
+     * is stored.
+     */
+    public fun importBlob(
+        sha256: String,
+        size: Long,
+        input: InputStream,
+    ): Unit =
+        lock.withLock {
+            val target = blobPath(sha256)
+            val temp = Files.createTempFile(tmp, "blob", ".part")
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                var count = 0L
+                input.use { src ->
+                    Files.newOutputStream(temp).use { out ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        var n = src.read(buffer)
+                        while (n >= 0) {
+                            digest.update(buffer, 0, n)
+                            out.write(buffer, 0, n)
+                            count += n
+                            n = src.read(buffer)
+                        }
+                    }
+                }
+                if (count != size || digest.digest().toHex() != sha256) {
+                    throw CorruptObjectException("Downloaded object does not match its hash or size")
+                }
+                if (!Files.exists(target)) Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                Files.deleteIfExists(temp)
+            }
+        }
+
+    /**
+     * Adds a manifest that came from elsewhere, keeping its snapshot id. All of its blobs must already be stored and
+     * valid ([verify]); otherwise [CorruptObjectException] is thrown and nothing is added. Idempotent.
+     */
+    public fun importManifest(manifest: SnapshotManifest): Unit =
+        lock.withLock {
+            val bad = verify(manifest)
+            if (bad.isNotEmpty()) throw CorruptObjectException("Missing or corrupt objects for: ${bad.joinToString()}")
+            val target = sets.resolve("${manifest.snapshotId}.json")
+            if (!Files.exists(target)) writeAtomically(target, manifest.toJson().toByteArray())
+        }
 
     /** Deletes one snapshot's manifest (blobs are only removed by [gc]). Returns true if it existed. */
     public fun delete(snapshotId: String): Boolean =

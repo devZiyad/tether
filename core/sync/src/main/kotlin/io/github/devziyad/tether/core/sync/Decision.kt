@@ -39,6 +39,9 @@ public enum class WaitReason {
 
     /** The parent graph could not be read far enough to decide. */
     INCOMPLETE_GRAPH,
+
+    /** A head's objects are missing or corrupt on the remote (partly uploaded or synced). */
+    OBJECTS_NOT_READY,
 }
 
 /** What the sync engine should do for one game (SPEC section 2). A decision never writes anything itself. */

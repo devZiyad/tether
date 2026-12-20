@@ -117,7 +117,7 @@ public abstract class BackendContract {
             a.putObject(sha, bytes.size.toLong()) { ByteArrayInputStream(bytes) }
             assertTrue(b.hasObject(sha))
             assertEquals(bytes.toList(), b.getObject(sha).use { it.readBytes() }.toList())
-            assertFailsWith<IOException> { b.getObject(CanonicalHash.sha256("other".toByteArray())) }
+            assertFailsWith<java.io.FileNotFoundException> { b.getObject(CanonicalHash.sha256("other".toByteArray())) }
         }
 
     @Test

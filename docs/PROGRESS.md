@@ -85,8 +85,9 @@ compare-and-set cannot work there.
 - [x] 2.3 Parent graph + frontier computation (retired devices, pending/incomplete handling); tests
 - [x] 2.4 Sync decision function (SPEC section 2 table); table tests, incl. "resolving collapses the frontier"
       for 2 and 3 diverged devices
-- [ ] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
-      overwrite invariant; interrupted-push tests
+- [x] 2.5 `SyncEngine`: push, pull, conflict resolution via merge snapshot (frontier collapses, test); snapshot-before-
+      overwrite invariant; interrupted-push tests (a mutation that publishes the head before the upload is caught by
+      3 tests)
 - [ ] 2.6 `:backend:webdav`: client (PROPFIND/MKCOL/PUT/GET/HEAD/DELETE) implementing `Backend`; contract tests against
       the in-process server
 - [ ] 2.7 Room v1→v2 migration: `sync_state` (base snapshot id + setHash), `sync_log`, `sessions`, `devices`

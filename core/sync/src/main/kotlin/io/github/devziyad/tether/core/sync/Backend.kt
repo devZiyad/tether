@@ -84,7 +84,10 @@ public interface Backend : DeviceDirectory {
         open: () -> InputStream,
     )
 
-    /** Opens the blob. Throws [java.io.IOException] if it is missing (not yet visible). */
+    /**
+     * Opens the blob. Throws [java.io.FileNotFoundException] if it is missing (not yet visible), which callers treat
+     * as "pending", and another [java.io.IOException] for real I/O or network failures.
+     */
     public suspend fun getObject(sha256: String): InputStream
 
     /** Stores an immutable set manifest. Idempotent. */
