@@ -29,7 +29,17 @@ public data class SyncStateEntity(
 )
 
 /** What a sync log line is about. */
-public enum class SyncLogKind { PUSHED, PULLED, UP_TO_DATE, CONFLICT, RESOLVED, WAITING, SKIPPED, ERROR }
+public enum class SyncLogKind {
+    PUSHED,
+    PULLED,
+    UP_TO_DATE,
+    CONFLICT,
+    RESOLVED,
+    WAITING,
+    SKIPPED,
+    NEWER_AVAILABLE,
+    ERROR,
+}
 
 /**
  * One line of the sync log shown in the app. It outlives games on purpose (no foreign key), so "what happened to

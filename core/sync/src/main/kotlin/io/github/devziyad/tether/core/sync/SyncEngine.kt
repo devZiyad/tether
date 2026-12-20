@@ -96,6 +96,7 @@ public sealed interface Resolution {
  * The engine does not decide *when* to sync (sessions do, ADR 0006) and does not persist the base: it returns it.
  * Network and I/O failures are thrown as [java.io.IOException].
  */
+@Suppress("TooManyFunctions") // one cohesive protocol: sync, preview, resolve and their publish steps
 public class SyncEngine(
     private val backend: Backend,
     private val store: SnapshotStore,
@@ -108,6 +109,13 @@ public class SyncEngine(
         val remote = readRemote(target.game)
         return act(target, SyncDecider.decide(readLocal(target), remote))
     }
+
+    /**
+     * What [sync] would do, without doing it: reads the remote and decides, and writes nothing, locally or remotely.
+     * Safe to call while a game is running.
+     */
+    public suspend fun preview(target: SyncTarget): Decision =
+        SyncDecider.decide(readLocal(target), readRemote(target.game))
 
     /** Resolves the current conflict. If it is no longer a conflict (it changed meanwhile) the usual sync runs. */
     public suspend fun resolve(

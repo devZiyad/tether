@@ -52,6 +52,13 @@ public interface PlaySessionDao {
         gameId: String?,
     )
 
+    /** Credits a finished session to one game (only when exactly one game's save changed; see ADR 0006). */
+    @Query("UPDATE play_session SET gameId = :gameId WHERE id = :id")
+    public suspend fun attribute(
+        id: Long,
+        gameId: String,
+    )
+
     /** Sessions that were still open when the app was killed; the tracker closes them on its next start. */
     @Query("SELECT * FROM play_session WHERE endedAt IS NULL")
     public suspend fun open(): List<PlaySessionEntity>

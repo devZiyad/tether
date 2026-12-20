@@ -110,6 +110,13 @@ public interface LocationDao {
     @Query("SELECT * FROM save_location WHERE id = :id")
     public suspend fun getLocation(id: Long): SaveLocationEntity?
 
+    /** Locations of games that come from the registry: the only ones that are synced (SPEC section 2). */
+    @Query(
+        "SELECT l.* FROM save_location l JOIN game g ON g.gameId = l.gameId " +
+            "WHERE g.origin = 'REGISTRY' ORDER BY l.gameId, l.format, l.id",
+    )
+    public suspend fun registryLocations(): List<SaveLocationEntity>
+
     @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
     public fun observeLocations(gameId: String): Flow<List<SaveLocationEntity>>
 

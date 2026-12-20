@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.sync
+
+import io.github.devziyad.tether.core.data.TetherDatabase
+import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
+import io.github.devziyad.tether.core.data.entity.SyncLogEntity
+import io.github.devziyad.tether.core.data.entity.SyncLogKind
+import io.github.devziyad.tether.core.data.entity.SyncStateEntity
+import io.github.devziyad.tether.core.data.repo.SnapshotService
+import io.github.devziyad.tether.core.storage.FilteredSaveTree
+import io.github.devziyad.tether.core.storage.SaveSetHasher
+import io.github.devziyad.tether.core.storage.SnapshotStore
+import io.github.devziyad.tether.core.sync.Backend
+import io.github.devziyad.tether.core.sync.Base
+import io.github.devziyad.tether.core.sync.GameKey
+import io.github.devziyad.tether.core.sync.JournalEntry
+import io.github.devziyad.tether.core.sync.JournalKind
+import io.github.devziyad.tether.core.sync.SyncEngine
+import io.github.devziyad.tether.core.sync.SyncOutcome
+import io.github.devziyad.tether.core.sync.SyncPorts
+import io.github.devziyad.tether.core.sync.SyncUnit
+import io.github.devziyad.tether.data.BackendFactory
+import io.github.devziyad.tether.data.SyncSettingsStore
+import io.github.devziyad.tether.scan.FolderAccess
+import io.github.devziyad.tether.session.ForegroundProbe
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Connects the sync coordinator to the app: Room for games, bases and the log, the SAF folders for the save trees, the
+ * Keystore-backed settings for the server, and session detection for "is this runner open right now".
+ *
+ * Only games that come from the registry are synced (SPEC section 2); local-only games are never uploaded.
+ */
+@Suppress("LongParameterList") // plain wiring of app services; each one is used
+class AppSyncPorts(
+    private val db: TetherDatabase,
+    private val access: FolderAccess,
+    private val store: SnapshotStore,
+    private val snapshots: SnapshotService,
+    private val settings: SyncSettingsStore,
+    private val factory: BackendFactory,
+    private val active: ActiveRunners,
+    private val probe: ForegroundProbe,
+) : SyncPorts {
+    private val locationIds = ConcurrentHashMap<GameKey, Long>()
+
+    @Suppress("SwallowedException") // a stored address that is no longer allowed means "no server", never a crash
+    override suspend fun backend(): Backend? {
+        val config = settings.load() ?: return null
+        return try {
+            factory.create(config)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+    }
+
+    override fun engine(backend: Backend) = SyncEngine(backend, store)
+
+    override suspend fun units(): List<SyncUnit> {
+        val names = HashMap<String, String>()
+        val out = LinkedHashMap<GameKey, SyncUnit>()
+        // One unit per (game, format): the first location whose folder is still granted.
+        for (location in db.locationDao().registryLocations()) {
+            val key = GameKey(location.gameId, location.format)
+            val tree = if (key in out) null else treeFor(location)
+            if (tree != null) {
+                val name = names.getOrPut(location.gameId) { gameName(location.gameId) }
+                locationIds[key] = location.id
+                out[key] = SyncUnit(key, location.runner, name, tree)
+            }
+        }
+        return out.values.toList()
+    }
+
+    private suspend fun gameName(gameId: String) = db.gameDao().getGame(gameId)?.name ?: gameId
+
+    private suspend fun treeFor(location: SaveLocationEntity) =
+        db
+            .folderDao()
+            .get(location.folderId)
+            ?.takeIf { access.isAccessible(it) }
+            ?.let { FilteredSaveTree(access.tree(it, location.rootPath), location.patterns) }
+
+    override suspend fun base(game: GameKey): Base? =
+        db.syncStateDao().get(game.gameId, game.format)?.let { state ->
+            val id = state.baseSnapshotId
+            val hash = state.baseSetHash
+            if (id != null && hash != null) Base(id, hash) else null
+        }
+
+    override suspend fun saveBase(
+        game: GameKey,
+        base: Base?,
+        at: Long,
+        result: String,
+    ) {
+        db.syncStateDao().upsert(SyncStateEntity(game.gameId, game.format, base?.snapshotId, base?.setHash, at, result))
+    }
+
+    override suspend fun journal(entry: JournalEntry) {
+        db.syncLogDao().insert(
+            SyncLogEntity(at = entry.at, gameId = entry.gameId, kind = entry.kind.toLog(), detail = entry.detail),
+        )
+        db.syncLogDao().prune(MAX_LOG_LINES)
+    }
+
+    override suspend fun isRunning(runnerId: String): Boolean =
+        active.contains(runnerId) || runnerId in probe.runningRunners()
+
+    override suspend fun afterSync(
+        unit: SyncUnit,
+        outcome: SyncOutcome,
+        base: Base?,
+    ) {
+        if (outcome is SyncOutcome.UpToDate) return
+        snapshots.indexNew(unit.game.gameId, locationIds[unit.game])
+    }
+
+    /**
+     * Content hash of each save set of [runnerId], per game. Used to see which games changed during a session. A tree
+     * that cannot be read is left out (unknown), never reported as changed.
+     */
+    suspend fun hashes(runnerId: String): Map<GameKey, String> {
+        val out = HashMap<GameKey, String>()
+        for (unit in units().filter { it.runner == runnerId }) {
+            hashOrNull(unit)?.let { out[unit.game] = it }
+        }
+        return out
+    }
+
+    @Suppress("SwallowedException") // unreadable means "unknown", see hashes()
+    private fun hashOrNull(unit: SyncUnit): String? =
+        try {
+            if (unit.tree.list().isEmpty()) "" else SaveSetHasher.hash(unit.tree).setHash
+        } catch (e: IOException) {
+            null
+        } catch (e: SecurityException) {
+            null
+        }
+
+    private fun JournalKind.toLog(): SyncLogKind =
+        when (this) {
+            JournalKind.PUSHED -> SyncLogKind.PUSHED
+            JournalKind.PULLED -> SyncLogKind.PULLED
+            JournalKind.UP_TO_DATE -> SyncLogKind.UP_TO_DATE
+            JournalKind.CONFLICT -> SyncLogKind.CONFLICT
+            JournalKind.RESOLVED -> SyncLogKind.RESOLVED
+            JournalKind.WAITING -> SyncLogKind.WAITING
+            JournalKind.SKIPPED -> SyncLogKind.SKIPPED
+            JournalKind.NEWER_AVAILABLE -> SyncLogKind.NEWER_AVAILABLE
+            JournalKind.ERROR -> SyncLogKind.ERROR
+        }
+
+    private companion object {
+        const val MAX_LOG_LINES = 500
+    }
+}

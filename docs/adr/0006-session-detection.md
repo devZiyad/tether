@@ -45,6 +45,14 @@ only if **exactly one game's save changed** during it (`Attribution.gameFor`); o
 runner as "unattributed". Precise per-game attribution needs the runner to say what is being played, which is what the
 Phase 5 SDK is for.
 
+**When syncs run** (`SyncCoordinator`, one batch at a time). After a session ends (the runner's games), every 30
+minutes through WorkManager when the network is up, again when the network returns after a retryable failure, and on
+demand ("Sync now"). At the start of a session only a **read-only preview** runs: it logs that a newer save exists but
+writes nothing. **A runner that is open is never synced, whoever asked**: the coordinator asks the detection service
+and, because the service may be off, also asks UsageStats directly (`ForegroundProbe`, last 12 hours replayed through
+the same tracker, grace period counted as open). If usage access is missing, nothing can be known and syncs are not
+blocked; that is why the Sync screen explains that session detection should be on for the safest behaviour.
+
 ## Consequences
 
 - Detection is best-effort and **late**: a runner is noticed within one poll after it comes to the foreground, so a

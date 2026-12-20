@@ -127,12 +127,7 @@ class SessionService : Service() {
         }
     }
 
-    private suspend fun packageToRunner(): Map<String, String> =
-        registry
-            .current()
-            .catalog.runners
-            .flatMap { runner -> runner.profile.packages.map { it to runner.runnerId } }
-            .toMap()
+    private suspend fun packageToRunner(): Map<String, String> = registry.runnerPackages()
 
     private fun notification(): Notification {
         val channel =

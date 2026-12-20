@@ -116,8 +116,13 @@ compare-and-set cannot work there.
       fixed a stop-after-start crash; ADR 0006. Not yet exercised on a real runner: that is acceptance, 2.16.)
       Original scope: `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
       limits, cheap polling), permission flow; ADR 0006 (incl. per-game attribution comes from the Phase 5 SDK)
-- [ ] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
-      mid-session
+- [x] 2.11 `SyncCoordinator`: session triggers, periodic pull, network trigger, "Sync now" per game and global; never
+      mid-session. Done: `SyncCoordinator`/`SyncPorts` in `:core:sync` (7 JVM tests: push/pull, runner open is skipped,
+      per-runner sync, read-only preview, conflicts held, one failure does not stop others, no server), `SyncEngine.preview`,
+      Room-backed `AppSyncPorts` (registry games only; fills `sync_state`/`sync_log`; indexes new snapshots),
+      `SessionSyncListener` (attribution only if exactly one game's save changed; 4 emulator tests), WorkManager
+      `SyncWorker` (30 min, network constraint, retry when back online), `ForegroundProbe` safety net. **Not yet
+      done here:** the "Sync now" buttons and sync status UI come with 2.13.
 - [ ] 2.12 "Sync then launch" intent (public, documented, guarded to registry packages), Game screen Play button,
       `docs/integration/frontends.md`
 - [ ] 2.13 UI: sync badge, conflict dialog, sync log screen, playtime in the library
