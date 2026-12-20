@@ -52,7 +52,7 @@ public interface SyncPorts {
     /** The backend, or null if no server is set up. */
     public suspend fun backend(): Backend?
 
-    public fun engine(backend: Backend): SyncEngine
+    public fun engine(backend: Backend): SyncRunner
 
     /** Every syncable save set (registry games only). */
     public suspend fun units(): List<SyncUnit>
@@ -200,7 +200,7 @@ public class SyncCoordinator(
     }
 
     private suspend fun syncUnit(
-        engine: SyncEngine,
+        engine: SyncRunner,
         unit: SyncUnit,
         trigger: SyncTrigger,
     ): UnitResult {
@@ -305,7 +305,7 @@ public class SyncCoordinator(
         }
 
     private suspend fun newerOnServer(
-        engine: SyncEngine,
+        engine: SyncRunner,
         unit: SyncUnit,
         runnerId: String,
     ): Boolean {

@@ -8,6 +8,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import io.github.devziyad.tether.core.data.entity.DeviceEntity
 import io.github.devziyad.tether.core.data.entity.PlaySessionEntity
+import io.github.devziyad.tether.core.data.entity.SteamAccountEntity
+import io.github.devziyad.tether.core.data.entity.SteamGameEntity
+import io.github.devziyad.tether.core.data.entity.SteamSyncStateEntity
 import io.github.devziyad.tether.core.data.entity.SyncLogEntity
 import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 import kotlinx.coroutines.flow.Flow
@@ -86,4 +89,35 @@ public interface DeviceDao {
 
     @Query("DELETE FROM device WHERE deviceId NOT IN (:keep)")
     public suspend fun deleteAllExcept(keep: List<String>)
+}
+
+@Dao
+public interface SteamDao {
+    @Query("SELECT * FROM steam_account LIMIT 1")
+    public suspend fun account(): SteamAccountEntity?
+
+    @Query("SELECT * FROM steam_account LIMIT 1")
+    public fun observeAccount(): Flow<SteamAccountEntity?>
+
+    /** Replaces the account: there is never more than one. */
+    @Query("DELETE FROM steam_account")
+    public suspend fun clearAccount()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun putAccount(account: SteamAccountEntity)
+
+    @Query("SELECT * FROM steam_game WHERE gameId = :gameId")
+    public suspend fun game(gameId: String): SteamGameEntity?
+
+    @Query("SELECT * FROM steam_game")
+    public fun observeGames(): Flow<List<SteamGameEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun putGame(game: SteamGameEntity)
+
+    @Query("SELECT * FROM steam_sync_state WHERE gameId = :gameId")
+    public suspend fun syncState(gameId: String): SteamSyncStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    public suspend fun putSyncState(state: SteamSyncStateEntity)
 }

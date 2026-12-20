@@ -82,6 +82,56 @@ class MigrationTest {
     }
 
     @Test
+    fun version2DataSurvivesAndTheSteamTablesAppearEmpty() {
+        helper.createDatabase(name, 2).apply {
+            execSQL(
+                "INSERT INTO game (gameId, name, origin, createdAt) VALUES ('example-game', 'Example', 'REGISTRY', 5)",
+            )
+            execSQL("INSERT INTO sync_state (gameId, format, baseSnapshotId) VALUES ('example-game', 'fmt', 's1')")
+            close()
+        }
+
+        // Fails if the migrated schema differs from 3.json in any way.
+        val db = helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3)
+
+        db.query("SELECT baseSnapshotId FROM sync_state").use {
+            it.moveToFirst()
+            assertEquals("s1", it.getString(0))
+        }
+        for (table in listOf("steam_account", "steam_game", "steam_sync_state")) {
+            db.query("SELECT COUNT(*) FROM $table").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0), table)
+            }
+        }
+    }
+
+    @Test
+    fun aGameWithoutASteamRowHasEverySteamSwitchOffAndDeletingTheGameDropsItsSteamRows() {
+        helper.createDatabase(name, 2).apply {
+            execSQL(
+                "INSERT INTO game (gameId, name, origin, createdAt) VALUES ('example-game', 'Example', 'REGISTRY', 5)",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3)
+        db.execSQL("PRAGMA foreign_keys = ON")
+        db.query("SELECT COUNT(*) FROM steam_game WHERE gameId = 'example-game'").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+        db.execSQL("INSERT INTO steam_game (gameId, appId, cloudSync, presence) VALUES ('example-game', 1, 1, 0)")
+        db.execSQL("INSERT INTO steam_sync_state (gameId, baseChangeNumber) VALUES ('example-game', 7)")
+        db.execSQL("DELETE FROM game WHERE gameId = 'example-game'")
+        for (table in listOf("steam_game", "steam_sync_state")) {
+            db.query("SELECT COUNT(*) FROM $table").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0), table)
+            }
+        }
+    }
+
+    @Test
     fun theMigratedDatabaseOpensThroughRoomAndTheNewDaosWork() {
         helper.createDatabase(name, 1).close()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -107,6 +157,16 @@ class MigrationTest {
                 assertEquals(1, db.playSessionDao().open().size)
                 db.playSessionDao().finish(id, 9, null)
                 assertEquals(0, db.playSessionDao().open().size)
+
+                // Version 1 went through both migrations; the Steam DAO works and holds one account at most.
+                val steam = db.steamDao()
+                steam.putAccount(
+                    io.github.devziyad.tether.core.data.entity
+                        .SteamAccountEntity(steamId = 1, accountName = "example-account", linkedAt = 3),
+                )
+                assertEquals("example-account", steam.account()?.accountName)
+                steam.clearAccount()
+                assertEquals(null, steam.account())
             }
         } finally {
             db.close()

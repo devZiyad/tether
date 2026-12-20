@@ -103,11 +103,11 @@ public class SyncEngine(
     private val backend: Backend,
     private val store: SnapshotStore,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : SyncRunner {
     private val restoreEngine = RestoreEngine(store)
 
     /** Looks at the remote and local state and does what SPEC section 2 says. */
-    public suspend fun sync(target: SyncTarget): SyncResult {
+    override suspend fun sync(target: SyncTarget): SyncResult {
         val remote = readRemote(target.game)
         return act(target, SyncDecider.decide(readLocal(target), remote))
     }
@@ -116,11 +116,11 @@ public class SyncEngine(
      * What [sync] would do, without doing it: reads the remote and decides, and writes nothing, locally or remotely.
      * Safe to call while a game is running.
      */
-    public suspend fun preview(target: SyncTarget): Decision =
+    override suspend fun preview(target: SyncTarget): Decision =
         SyncDecider.decide(readLocal(target), readRemote(target.game))
 
     /** Resolves the current conflict. If it is no longer a conflict (it changed meanwhile) the usual sync runs. */
-    public suspend fun resolve(
+    override suspend fun resolve(
         target: SyncTarget,
         resolution: Resolution,
     ): SyncResult {

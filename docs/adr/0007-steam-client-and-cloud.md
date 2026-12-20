@@ -175,9 +175,13 @@ during real play. Real-account use is limited to the alt account and to steps th
 
 ## 7. Consequences
 
-- `SyncRunner` is extracted from `SyncEngine`, and Room moves to v3 (remote kind in `sync_state`, the Steam account,
-  per-game Steam switches). That is task 3.2.
-- The release APK grows by about 23 MB until R8 is decided.
+- `SyncRunner` is extracted from `SyncEngine`, and Room moves to v3 with three new tables: `steam_account`,
+  `steam_game` (per-game switches) and `steam_sync_state` (the Steam base). A separate base table instead of a column
+  on `sync_state`, because a Steam base is a change number and a file-set hash with no snapshot id, and one game can
+  have a base per remote. The Steam engine reports its remote state as a `Head` (the change number as the snapshot id)
+  so the coordinator and the conflict prompt are shared. That is task 3.2 (done).
+- The release APK grows by about 23 MB until R8 is enabled. **Maintainer decision (2026-12-20): enable R8 with keep
+  rules before the first release that ships Steam, and report the resulting size** (PROGRESS, Phase 3).
 - `SteamClientPort` is the only seam to JavaSteam. All logic is tested with a fake of it, and the adapter is tested
   offline on the emulator.
 - If Valve changes the protocol, JavaSteam updates lag; Steam features may stop until a new JavaSteam release. Nothing

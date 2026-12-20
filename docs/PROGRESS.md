@@ -276,8 +276,10 @@ natively); presence is visible to a friend account during a session.
       The spike tasks (`spikeLicenses`, `spikeInspect`, `spikeSource`, `spikeParentLicenses`) and the smoke test stay
       until 3.3 replaces them.
 - [x] 3.1 ADR 0007 and the SPEC §2/§3/Phase 3 wording (single-state remotes, platform handling, family sharing)
-- [ ] 3.2 `SyncRunner` interface extracted from `SyncEngine`; Room v3 (remote kind in `sync_state`, Steam account,
-      per-game Steam switches); migration tests on the emulator
+- [x] 3.2 `SyncRunner` interface extracted from `SyncEngine` (the coordinator depends on it; `SyncRunnerSeamTest`);
+      Room v3 adds `steam_account`, `steam_game` (per-game `cloudSync` and `presence`, both off when there is no
+      row) and `steam_sync_state` (change number plus file-set hash) as new tables, so no existing table changes.
+      Migration tests pass on the emulator (16 tests in `:core:data`)
 - [ ] 3.3 `:backend:steam` module setup (JavaSteam stays `implementation`), `SteamClientPort` plus a fake, root-token
       and glob mapping; spike tasks removed
 - [ ] 3.4 `SteamSyncEngine`: the decision table, snapshot-before-overwrite on both sides, interrupted-upload and
@@ -290,6 +292,10 @@ natively); presence is visible to a friend account during a session.
 - [ ] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt
 - [ ] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9
 - [ ] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff
+- [ ] **Before the first release that ships Steam:** enable R8 and resource shrinking for release, with keep rules for
+      JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
+      `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
+      unminified debug figure (maintainer request, 2026-12-20)
 - [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9)
 
 ### Phase 3 open verification items (ADR 0007 section 4)

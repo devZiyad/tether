@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * database holds the snapshot index. Append new migrations here.
  */
 public fun <T : RoomDatabase> RoomDatabase.Builder<T>.addTetherMigrations(): RoomDatabase.Builder<T> =
-    addMigrations(MIGRATION_1_2)
+    addMigrations(MIGRATION_1_2, MIGRATION_2_3)
 
 /**
  * Version 1 (v0.2.0) to 2 (Phase 2): adds the sync tables. No existing table or row is touched.
@@ -44,6 +44,35 @@ public val MIGRATION_1_2: Migration =
                 "CREATE TABLE IF NOT EXISTS `device` (`deviceId` TEXT NOT NULL, `name` TEXT NOT NULL, " +
                     "`lastSeen` INTEGER NOT NULL, `retired` INTEGER NOT NULL, `isThisDevice` INTEGER NOT NULL, " +
                     "PRIMARY KEY(`deviceId`))",
+            )
+        }
+    }
+
+/**
+ * Version 2 to 3 (Phase 3): adds the Steam tables (account, per-game switches, Steam sync base). No existing table or
+ * row is touched, and every Steam switch starts off because a game has no `steam_game` row (ADR 0007).
+ *
+ * The statements are copied from the exported schema (`schemas/.../3.json`); the migration test fails if they
+ * ever differ from what Room expects.
+ */
+@Suppress("MagicNumber") // the two version numbers are the migration's identity
+public val MIGRATION_2_3: Migration =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `steam_account` (`steamId` INTEGER NOT NULL, " +
+                    "`accountName` TEXT NOT NULL, `linkedAt` INTEGER NOT NULL, PRIMARY KEY(`steamId`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `steam_game` (`gameId` TEXT NOT NULL, `appId` INTEGER, " +
+                    "`cloudSync` INTEGER NOT NULL, `presence` INTEGER NOT NULL, PRIMARY KEY(`gameId`), " +
+                    "FOREIGN KEY(`gameId`) REFERENCES `game`(`gameId`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `steam_sync_state` (`gameId` TEXT NOT NULL, " +
+                    "`baseChangeNumber` INTEGER, `baseSetHash` TEXT, `lastSyncAt` INTEGER, `lastResult` TEXT, " +
+                    "PRIMARY KEY(`gameId`), FOREIGN KEY(`gameId`) REFERENCES `game`(`gameId`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
             )
         }
     }
