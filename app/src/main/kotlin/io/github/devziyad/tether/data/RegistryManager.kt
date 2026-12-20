@@ -22,10 +22,19 @@ class RegistryManager(
     suspend fun current(): RegistryState =
         _state.value ?: withContext(Dispatchers.IO) { repository.load() }.also { _state.value = it }
 
+    /**
+     * The app allows cleartext traffic so that sync can reach a home server (see `network_security_config.xml`);
+     * [io.github.devziyad.tether.backend.webdav.ServerUrlPolicy] limits that to private addresses. The registry has
+     * no such need, so it stays https-only.
+     */
     suspend fun update(url: String): UpdateResult =
-        withContext(Dispatchers.IO) {
-            val result = repository.update(url)
-            if (result is UpdateResult.Updated) _state.value = repository.load()
-            result
+        if (!url.trim().startsWith("https://", ignoreCase = true)) {
+            UpdateResult.Failed("the registry address must start with https://")
+        } else {
+            withContext(Dispatchers.IO) {
+                val result = repository.update(url)
+                if (result is UpdateResult.Updated) _state.value = repository.load()
+                result
+            }
         }
 }

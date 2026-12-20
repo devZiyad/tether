@@ -55,6 +55,9 @@ dependencies {
     implementation(project(":core:registry"))
     implementation(project(":core:storage"))
     implementation(project(":core:saf"))
+    implementation(project(":core:sync"))
+    implementation(project(":backend:webdav"))
+    implementation(libs.okhttp)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

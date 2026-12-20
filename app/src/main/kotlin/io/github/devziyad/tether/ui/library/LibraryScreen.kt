@@ -51,6 +51,7 @@ fun LibraryScreen(
     onOpenGame: (String) -> Unit,
     onOpenFolders: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSync: () -> Unit,
     onAddGame: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -81,6 +82,13 @@ fun LibraryScreen(
                                 onClick = {
                                     menuOpen = false
                                     onOpenFolders()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sync") },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenSync()
                                 },
                             )
                             DropdownMenuItem(

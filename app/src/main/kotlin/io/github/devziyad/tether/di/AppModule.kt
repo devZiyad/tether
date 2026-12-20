@@ -20,9 +20,13 @@ import io.github.devziyad.tether.core.registry.OkHttpRegistryFetcher
 import io.github.devziyad.tether.core.registry.RegistryRepository
 import io.github.devziyad.tether.core.saf.SafFolders
 import io.github.devziyad.tether.core.storage.SnapshotStore
+import io.github.devziyad.tether.core.sync.SecretCipher
 import io.github.devziyad.tether.data.AppSettings
+import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.DeviceId
+import io.github.devziyad.tether.data.KeystoreKey
 import io.github.devziyad.tether.data.RegistryManager
+import io.github.devziyad.tether.data.SyncSettingsStore
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.SafFolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
@@ -94,6 +98,16 @@ object AppModule {
     fun settings(
         @ApplicationContext context: Context,
     ) = AppSettings(context)
+
+    @Provides
+    @Singleton
+    fun syncSettingsStore(
+        @ApplicationContext context: Context,
+    ) = SyncSettingsStore(context, SecretCipher { KeystoreKey.get() }) { DeviceId.get(context) }
+
+    @Provides
+    @Singleton
+    fun backendFactory() = BackendFactory()
 
     @Provides
     fun contentResolver(

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  Android cannot express "private address ranges only" here (domain rules are exact names, not CIDR), so cleartext is
+  permitted at the platform level and Tether enforces the real rule itself: sync addresses go through
+  ServerUrlPolicy (https, or http for 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10 and *.local only), and the
+  registry downloader refuses anything but https. Every other connection in the app uses https.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

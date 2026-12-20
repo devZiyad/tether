@@ -96,8 +96,13 @@ compare-and-set cannot work there.
       `MIGRATION_1_2` is registered through `addTetherMigrations()` (never destructive). Migration tests (API 29
       emulator, 3 passing): v1 rows survive, the migrated schema equals `2.json`, deleting a game removes its
       `sync_state` but keeps its log lines, the new DAOs work through Room.
-- [ ] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
-      for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise
+- [x] 2.8 Keystore credential vault, Settings screen (server, device name, "Test server", retire device); cleartext only
+      for private addresses (IPv4 RFC1918, IPv6 fc00::/7 and fe80::/10, `.local`), https otherwise.
+      `SecretCipher` (AES-256-GCM, field-bound), `ServerUrlPolicy`, `ServerTester`, `SyncSettingsStore`, `BackendFactory`
+      (re-checks the policy on every use), Sync screen under Library → More → Sync. Cleartext is permitted at the
+      platform level (Android cannot express CIDR ranges), so the policy is the enforcement; the registry downloader is
+      now https-only so that change does not widen it. Vault tests on the API 29 emulator found and fixed a crash on a
+      fresh install. Follow-up: retiring a device could offer to keep its unmerged snapshots as local ones.
 - [ ] 2.9 Registry: runner `packages` field (schema, validator, Peanuts Native package verified on the device);
       registry CI pinned to the exact tether commit SHA until `v0.3.0`
 - [ ] 2.10 `:core:session`: `SessionTracker`, UsageStats source, foreground service (Android 14+ type, Android 15 time
