@@ -123,9 +123,8 @@ class BundledRegistryScanTest {
             val knight = locations.getValue("Hollow Knight")
             assertEquals(listOf("$hk/**"), knight.patterns)
             assertEquals("peanuts-native", knight.format)
-            assertEquals("$hk.lock", knight.lockPath)
-            assertEquals(false, knight.lockBlocks)
-            assertNull(knight.lockMeaning) // the profile documents no meaning: nothing is invented
+            // The .lock files exist while the game is closed, so the real profile ignores them (ADR 0004).
+            assertNull(knight.lockPath)
         }
 
     @Test

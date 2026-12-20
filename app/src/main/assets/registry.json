@@ -1,6 +1,6 @@
 {
   "schemaVersion" : 1,
-  "version" : "bundled-a76e60975560",
+  "version" : "bundled-6905f4bc6b35",
   "runners" : [ {
     "runnerId" : "peanuts-native",
     "name" : "Peanuts Native",
@@ -19,8 +19,7 @@
       "as" : "ignore"
     }, {
       "match" : "^(?<id>[0-9A-Fa-f]{16})\\.lock$",
-      "as" : "lock",
-      "effect" : "warn"
+      "as" : "ignore"
     }, {
       "match" : "^(?<id>[0-9A-Fa-f]{16})_device/",
       "as" : "save",
@@ -30,7 +29,7 @@
       "as" : "save",
       "include" : "{id}/**"
     } ],
-    "notes" : "Layout of the Peanuts Native \"Saves folder\" per game, as observed on one device by the maintainer: <titleID>/ is the committed save; <titleID>.work/ and <titleID>_device.work/ are working copies and are never part of the save set; <titleID>_device/ is the device-save area (a game only gets a pattern for it once it contains files); <titleID>.lock is a 0-byte file whose meaning is NOT known. It is treated as 'the game may be in use' (warn before restoring) and no meaning is documented. The format tag 'peanuts-native' is opaque: whatever this runner writes, not a claim about other Switch emulators."
+    "notes" : "Layout of the Peanuts Native \"Saves folder\" per game, as observed on one device by the maintainer: <titleID>/ is the committed save; <titleID>.work/ and <titleID>_device.work/ are working copies and are never part of the save set; <titleID>_device/ is the device-save area (a game only gets a pattern for it once it contains files). <titleID>.lock is a 0-byte file that exists even when the game is fully closed, so its presence does NOT mean the game is in use (likely a persistent lock file); it is ignored. Real in-use detection belongs to session detection in the app, not to this profile. The format tag 'peanuts-native' is opaque: whatever this runner writes, not a claim about other Switch emulators."
   }, {
     "runnerId" : "retroarch",
     "name" : "RetroArch",

@@ -158,7 +158,7 @@ Everything runner-specific is data. The scanner is generic: it applies a runner 
   },
   "rules": [
     { "match": "^(?<id>[0-9A-Fa-f]{16})\\.work/", "as": "ignore" },
-    { "match": "^(?<id>[0-9A-Fa-f]{16})\\.lock$", "as": "lock", "effect": "warn", "meaning": "..." },
+    { "match": "^(?<id>[0-9A-Fa-f]{16})\\.marker$", "as": "lock", "effect": "warn", "meaning": "..." },
     { "match": "^(?<id>[0-9A-Fa-f]{16})/", "as": "save", "include": "{id}/**" }
   ]
 }
@@ -235,7 +235,7 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 - Onboarding: grant SAF access to folders (RetroArch saves dir, Peanuts Native shared "Saves folder", port save folders, etc.). Persist URI permissions.
 - Each granted folder is bound to a runner (a runner profile from the registry), a ROM folder, or "other".
 - Scan granted folders and match to Games, **generically**: a runner folder is scanned with its runner profile's rules (§4) and the resulting identities are looked up in the registry. Peanuts Native and RetroArch are simply the first two runner profiles; there is no runner-specific code. "Other" folders use registry path hints + manual add.
-- Lock signals from a runner profile are surfaced on the game and confirmed before a restore.
+- Lock signals (only for runners where a file's presence really means "in use"; Peanuts Native's `.lock` does not, ADR 0004) are surfaced on the game and confirmed before a restore. Real in-use detection is Phase 2 session detection.
 - Per-game screen: identity, locations, file list with sizes and mtimes, total size, snapshot history, "snapshot now", "restore snapshot" (restore itself snapshots current state first).
 - Library screen: grid/list of games, last played, total size, sync status badge.
 - Bundled minimal registry for offline use + fetch/update from remote registry.

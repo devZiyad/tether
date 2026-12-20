@@ -50,6 +50,10 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 
 ### Follow-ups (not in Phase 1)
 
+- **Real "in use" detection** belongs to Phase 2 session detection (`UsageStatsManager` on the runner app), not to
+  lock-file presence: Peanuts Native's `.lock` files exist while the game is closed (ADR 0004). Use it to warn
+  before restoring or syncing while the runner app is in the foreground.
+
 - **Auto-detect the runner when adding a folder.** After the user picks a folder, dry-run every runner profile's
   rules against its contents (using the generic `RunnerMatcher`, nothing persisted), rank the profiles by how many
   units/files they match, pre-select the best one in the runner dialog, and let the user confirm or change it.

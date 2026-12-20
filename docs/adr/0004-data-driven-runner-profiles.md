@@ -37,10 +37,15 @@ and `<titleID>_device/` (a device-save area), and none of that can be guessed fr
    cannot compile, a template that uses a group no rule defines, a missing `needs: ["roms"]`, a `runnerId` that
    differs from the file name, or a game location naming a dot-less runner id without a runner profile, fail
    registry CI. Runner ids contain no dots, which is how they are told apart from Android package names.
-7. **Lock files warn, and say what is known.** A `lock` rule records the file on the game's location. With effect
-   `warn` (the default) a restore asks for explicit confirmation ("Restore anyway"); with `block` it is refused.
-   The Peanuts Native `.lock` files are 0 bytes and their meaning is not documented anywhere we could confirm, so
-   the profile uses `warn` and does not state a meaning. The registry must not guess.
+7. **Lock rules exist for runners where a file really signals "in use".** A `lock` rule records the file on the
+   game's location. With effect `warn` (the default) a restore asks for explicit confirmation ("Restore anyway");
+   with `block` it is refused. The registry must not guess a meaning. **Finding (maintainer's device):** Peanuts
+   Native's `<titleID>.lock` files are 0 bytes and are present while the game is fully closed, so their presence
+   does not mean "in use" (probably a persistent lock file). The Peanuts profile therefore *ignores* them. A
+   first version treated them as a `warn` lock, which showed a false warning on every game. Real in-use detection
+   belongs to Phase 2 session detection (`UsageStatsManager` on the runner app), not to file presence. The generic
+   `lock` rule type stays in the schema, and the restore dialog stays, for runners where a file's presence is
+   meaningful.
 8. **The bundled registry is generated and kept honest.** `app/src/main/assets/registry.json` is output of
    `./gradlew :registry-schema:run --args="build-index <registry> <file> --version <v>"` for the tether-registry
    commit in `registry-pin.txt`. Two checks: a unit test validates every bundled profile and that the app loads

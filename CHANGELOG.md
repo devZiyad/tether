@@ -18,7 +18,8 @@ Phase 1 — Local save library (in progress).
   kept as local games.
 - Runner profile JSON Schema, semantic validation and `build-index` / `check-index` commands in `:registry-schema`;
   a registry built from a pinned tether-registry commit is bundled in the app, and CI fails if it drifts.
-- Lock files declared by a runner profile are shown on the game and confirmed (or refused) before a restore.
+- Lock rules in runner profiles: a declared lock file is shown on the game and confirmed (or refused) before a
+  restore. The Peanuts Native profile does not use one: its `.lock` files exist while the game is closed (ADR 0004).
 - Game screen with save locations, file list, snapshot history, "Snapshot now", pin and byte-exact restore that
   always snapshots the current state first and rolls back on failure.
 - Manual "add a game" and a Registry screen (offline-first, update on demand, configurable URL).
