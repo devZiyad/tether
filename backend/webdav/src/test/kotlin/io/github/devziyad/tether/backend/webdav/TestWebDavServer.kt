@@ -42,6 +42,11 @@ internal class TestWebDavServer(
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
 
+    /** The next this-many non-PROPFIND requests are answered HTTP 423 Locked and change nothing. */
+    val lockedAnswers =
+        java.util.concurrent.atomic
+            .AtomicInteger(0)
+
     val url: HttpUrl get() = "http://127.0.0.1:${server.address.port}/".toHttpUrl()
 
     init {
@@ -104,6 +109,9 @@ internal class TestWebDavServer(
             return reply(ex, 401)
         }
         val requestBody = ex.requestBody.readBytes()
+        if (method != "PROPFIND" && lockedAnswers.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
+            return reply(ex, 423) // like `rclone serve webdav` after a cut upload: nothing is changed
+        }
         synchronized(lock) {
             val entry = entries[path]
             when (method) {

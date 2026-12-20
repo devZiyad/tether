@@ -3,6 +3,8 @@
 package io.github.devziyad.tether.backend.webdav
 
 import io.github.devziyad.tether.core.sync.BackendAuthException
+import io.github.devziyad.tether.core.sync.BackendBusyException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -33,6 +35,7 @@ internal object Http {
     const val NOT_FOUND = 404
     const val METHOD_NOT_ALLOWED = 405
     const val PRECONDITION_FAILED = 412
+    const val LOCKED = 423
     val SUCCESS = OK..NO_CONTENT
 }
 
@@ -61,6 +64,8 @@ internal class DavClient(
     private val user: String,
     private val password: String,
     client: OkHttpClient,
+    /** Waits (ms) before each retry of a request the server answered with 423 Locked; its size is the retry count. */
+    private val lockedBackoffMillis: List<Long>,
 ) {
     private val http = client.newBuilder().followRedirects(false).build()
     val base: HttpUrl =
@@ -120,13 +125,23 @@ internal class DavClient(
         body: RequestBody? = null,
         headers: Map<String, String> = emptyMap(),
     ): Reply =
-        execute(build(method, url, body, headers)).use { r ->
-            val length = r.header("Content-Length")?.toLongOrNull() ?: -1L
-            Reply(r.code, if (method == "HEAD") ByteArray(0) else r.body.bytes(), length)
-        }
+        retryWhileLocked(lockedBackoffMillis, { it.code }) {
+            execute(build(method, url, body, headers)).use { r ->
+                val length = r.header("Content-Length")?.toLongOrNull() ?: -1L
+                Reply(r.code, if (method == "HEAD") ByteArray(0) else r.body.bytes(), length)
+            }
+        }.also { if (it.code == Http.LOCKED) throw lockedError() }
 
     /** Sends a GET and returns the open response; the caller must close it (closing its stream does). */
-    suspend fun open(url: HttpUrl): Response = execute(build("GET", url, null, emptyMap()))
+    suspend fun open(url: HttpUrl): Response =
+        retryWhileLocked(lockedBackoffMillis, { it.code }, { it.close() }) {
+            execute(build("GET", url, null, emptyMap()))
+        }.also {
+            if (it.code == Http.LOCKED) {
+                it.close()
+                throw lockedError()
+            }
+        }
 
     /** Turns an unexpected status into an [IOException] without leaking the URL. */
     fun check(
@@ -186,6 +201,34 @@ internal class DavClient(
 }
 
 private const val DAV_NS = "DAV:"
+
+/**
+ * Repeats [attempt] while the server answers 423 Locked, waiting [backoffMillis] between tries. A server such as
+ * `rclone serve webdav` can answer 423 for a while after a connection was cut mid-upload. Every request Tether sends
+ * is safe to repeat (PUTs write the same bytes to the same single-writer or content-addressed path). The last answer
+ * is returned, so a 423 that does not go away reaches the caller. [discard] releases an answer that is replaced.
+ */
+private suspend fun <T> retryWhileLocked(
+    backoffMillis: List<Long>,
+    statusOf: (T) -> Int,
+    discard: (T) -> Unit = {},
+    attempt: suspend () -> T,
+): T {
+    var result = attempt()
+    for (wait in backoffMillis) {
+        if (statusOf(result) != Http.LOCKED) break
+        discard(result)
+        delay(wait)
+        result = attempt()
+    }
+    return result
+}
+
+private fun lockedError() =
+    BackendBusyException(
+        "The server says the file is locked (HTTP 423) and did not unlock after retrying. " +
+            "Tether will try again later; if it keeps happening, check or restart the WebDAV server.",
+    )
 
 /** Everything Tether writes lives under `<root>/Tether/v1/`. */
 private val BASE_SEGMENTS = listOf("Tether", "v1")

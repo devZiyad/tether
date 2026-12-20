@@ -15,6 +15,15 @@ public open class BackendAuthException(
     message: String,
 ) : IOException(message)
 
+/**
+ * The server says a file is locked or busy (WebDAV: HTTP 423), even after the backend waited and retried a few
+ * times. It is temporary: the next sync, after a back-off, normally works. Nothing was changed on the server.
+ * The message never contains the address or the credentials.
+ */
+public class BackendBusyException(
+    message: String,
+) : IOException(message)
+
 /** One synced save set: a game in one save format (SPEC section 2). */
 @Serializable
 public data class GameKey(

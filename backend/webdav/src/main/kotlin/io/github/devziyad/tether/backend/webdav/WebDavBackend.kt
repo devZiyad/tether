@@ -21,6 +21,9 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 
+@Suppress("MagicNumber") // the three waits are the whole point of this constant
+private val DEFAULT_LOCKED_BACKOFF_MILLIS = listOf(1_000L, 2_000L, 4_000L)
+
 private val SAFE_SEGMENT = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 private val FILE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.json")
 private val LOG_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.jsonl")
@@ -46,8 +49,10 @@ public class WebDavBackend(
     password: String,
     override val deviceId: String,
     client: OkHttpClient = OkHttpClient(),
+    /** Waits before each retry of a request answered with 423 Locked: 1 s, 2 s, 4 s by default (3 retries). */
+    lockedBackoffMillis: List<Long> = DEFAULT_LOCKED_BACKOFF_MILLIS,
 ) : Backend {
-    private val dav = DavClient(root, user, password, client)
+    private val dav = DavClient(root, user, password, client, lockedBackoffMillis)
 
     init {
         require(FILE_NAME.matches("$deviceId.json")) { "Unsupported device id" }
