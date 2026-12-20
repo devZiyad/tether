@@ -402,6 +402,30 @@ natively); presence is visible to a friend account during a session.
         loads.
       - Every write on the alt needs the maintainer's approval first (this also covers the V3 write test and V4).
 
+### Phase 3 follow-ups to do before shipping (raised by the maintainer, 2026-12-20, during the Stage 1 trial)
+
+- [ ] **Registry-provided Steam mapping, so users do not type it.** Each game's registry profile should carry the Steam
+      `appId`, cloud `root` and file `patterns` (the `steamCloud` entry already in the schema) and Tether should pull
+      it automatically. The manual "Link to Steam Cloud" form stays as an override: the user may edit or replace the
+      registry's values. Needs a distinct PC format next to `peanuts-native` for Hollow Knight (see 3.8b follow-up).
+- [ ] **Consider a public community registry as a source for those mappings** (a public place that already lists
+      where each game keeps its Steam Cloud files), to seed or cross-check our own profiles. Evaluate before use:
+      licence compatibility with CC-BY-SA-4.0 (ask the maintainer first if unusual), accuracy, and update rate. Values
+      from it are never trusted blindly: the read-only preview ("Will sync / Never touched") still checks them against
+      what Steam lists for the signed-in account.
+- [ ] Stage 1 findings to fix: the ownership read failed silently and left the badge empty (show the reason); one
+      Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off, not yet
+      verified on the phone); "Never touched" lists full cloud paths (show them relative to the folder where they share
+      it); the app has no edit or remove for a game or a folder category (add "Remove game" for manual games).
+
+**Stage 1 observations (alt, 2026-12-20, real phone).** QR sign-in worked; the connection takes about a second. Hollow
+Knight shows "available through family sharing"; the cloud listing matches V1. A refresh-token logon was accepted once,
+then a second logon two seconds later was refused (`AccessDenied`) while the first was still logging off, and the saved
+sign-in kept being refused after a 15-minute wait until the user signed in again by QR. Since each logon now waits for
+the previous one to finish, two logons in a row both succeeded. **V6 note:** overlapping logons with the same login id
+seem to spoil the saved token (not proven; one observation); never run two at once. The two-logon sequence (cloud list
+then ownership) is verified on the phone; token lifetime is still unknown.
+
 ### Phase 3 open verification items (ADR 0007 section 4)
 
 V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform

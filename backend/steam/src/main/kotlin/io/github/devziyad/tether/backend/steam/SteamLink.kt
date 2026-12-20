@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -160,14 +161,27 @@ internal class SteamLink : Closeable {
         subscriptions.clear()
         // Logging off and disconnecting write to the socket, which Android refuses on the main thread, so the cleanup
         // runs on the IO dispatcher (a scope of its own: [scope] is cancelled only when the cleanup is over).
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                if (client.isConnected) user.logOff()
-            } finally {
-                client.disconnect()
-                scope.cancel()
+        cleanup =
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    if (client.isConnected) user.logOff()
+                } finally {
+                    client.disconnect()
+                    scope.cancel()
+                }
             }
-        }
+    }
+
+    private var cleanup: Job? = null
+
+    /**
+     * [close], then wait until the log-off and disconnect are really over. Callers use this so the next logon never
+     * starts while this one is still ending: Steam refuses a second logon with the same login id (`AccessDenied`,
+     * seen on a real phone when two reads followed each other).
+     */
+    suspend fun finish() {
+        close()
+        withContext(NonCancellable) { cleanup?.join() }
     }
 
     // Closing is cleanup: a failure to unsubscribe must not hide the real outcome of the work.

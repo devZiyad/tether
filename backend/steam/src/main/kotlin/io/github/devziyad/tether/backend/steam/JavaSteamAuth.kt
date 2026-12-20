@@ -129,7 +129,7 @@ internal class JavaSteamAuth : SteamAuthPort {
                 throw mapped(e)
             }
         } finally {
-            link.close()
+            link.finish()
         }
     }
 

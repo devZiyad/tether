@@ -67,7 +67,7 @@ internal class JavaSteamPresence(
     }
 
     override suspend fun disconnect() {
-        link?.close()
+        link?.finish()
         link = null
     }
 

@@ -88,7 +88,7 @@ internal class JavaSteamCloud(
             link.logOn(session)
             return block(link)
         } finally {
-            link.close()
+            link.finish()
         }
     }
 

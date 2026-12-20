@@ -35,7 +35,7 @@ internal object JavaSteamLibrary {
                 appsByPackage = appsByPackage,
             )
         } finally {
-            link.close()
+            link.finish()
         }
     }
 
