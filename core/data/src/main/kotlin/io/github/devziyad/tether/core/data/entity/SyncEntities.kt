@@ -109,7 +109,22 @@ public data class SteamGameEntity(
     val appId: Long?,
     val cloudSync: Boolean,
     val presence: Boolean,
-)
+    /**
+     * For a manually added game: the Steam Cloud path prefix, verbatim as Steam lists it (for example
+     * `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`). Null for a game whose registry profile says it.
+     */
+    val cloudRoot: String? = null,
+    /** For a manually added game: the cloud file patterns, one per line (see [manualFiles]). Null if not linked. */
+    val cloudFiles: String? = null,
+) {
+    /** The manual link's patterns, or empty if there is none. */
+    public fun manualFiles(): List<String> =
+        cloudFiles
+            .orEmpty()
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+}
 
 /**
  * The base of a Steam Cloud sync (SPEC section 2, single-state remotes): the change number and the hash of the file

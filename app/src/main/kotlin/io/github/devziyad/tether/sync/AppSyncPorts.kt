@@ -61,11 +61,20 @@ class AppSyncPorts(
 
     override fun engine(backend: Backend) = SyncEngine(backend, store)
 
-    override suspend fun units(): List<SyncUnit> {
+    override suspend fun units(): List<SyncUnit> = unitsOf(db.locationDao().registryLocations())
+
+    /**
+     * Units for the given games whatever their origin. Only for manual games that the user linked to Steam by hand;
+     * the WebDAV sync keeps to registry games (SPEC section 2) and never calls this.
+     */
+    suspend fun unitsFor(gameIds: Collection<String>): List<SyncUnit> =
+        if (gameIds.isEmpty()) emptyList() else unitsOf(db.locationDao().locationsOf(gameIds.toList()))
+
+    private suspend fun unitsOf(locations: List<SaveLocationEntity>): List<SyncUnit> {
         val names = HashMap<String, String>()
         val out = LinkedHashMap<GameKey, SyncUnit>()
         // One unit per (game, format): the first location whose folder is still granted.
-        for (location in db.locationDao().registryLocations()) {
+        for (location in locations) {
             val key = GameKey(location.gameId, location.format)
             val tree = if (key in out) null else treeFor(location)
             if (tree != null) {

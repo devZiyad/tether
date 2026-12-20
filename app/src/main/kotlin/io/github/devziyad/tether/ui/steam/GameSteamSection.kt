@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,8 +27,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import io.github.devziyad.tether.backend.steam.LinkIssue
 import io.github.devziyad.tether.backend.steam.SteamAccess
 
 /** The "On Steam" label for how the signed-in account can use a game. Null means nothing to say. */
@@ -58,10 +63,17 @@ fun GameSteamSection(
         }
     }
     val steam = ui ?: return
+    var editing by remember { mutableStateOf(false) }
+    var unlinking by remember { mutableStateOf(false) }
+    if (steam.manual && (steam.appId == null || editing)) {
+        LinkForm(steam, viewModel, busy) { editing = false }
+        return
+    }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Steam Cloud", style = MaterialTheme.typography.titleMedium)
             steamBadge(steam.access)?.let { Text(it) }
+            if (steam.manual) ManualLinkInfo(steam, onEdit = { editing = true }, onUnlink = { unlinking = true })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Switch(steam.enabled, viewModel::setEnabled)
                 Text("Sync this game's saves with Steam Cloud")
@@ -71,20 +83,14 @@ fun GameSteamSection(
                     "never deletes it in Steam Cloud.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            val canReport = steam.access == SteamAccess.OWNED
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(steam.presence && canReport, viewModel::setPresence, enabled = canReport)
-                Text("Show on Steam that I'm playing this game")
-            }
-            Text(
-                when (steam.access) {
-                    SteamAccess.OWNED -> "Off by default. Reported only while a session that Tether started runs."
-                    SteamAccess.BORROWED -> "Not for family-shared games: the effect on the owner is untested."
-                    else -> "Needs a Steam sign-in with an account that owns this game."
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
+            PresenceRows(steam, viewModel::setPresence)
             OutlinedButton(viewModel::loadCloudFiles, enabled = !busy) { Text("Remove files from Steam Cloud…") }
+        }
+    }
+    if (unlinking) {
+        UnlinkDialog(onDismiss = { unlinking = false }) {
+            unlinking = false
+            viewModel.unlink()
         }
     }
     files?.let { names -> RemovalPicker(names, onCancel = viewModel::closeRemoval) { confirming = it } }
@@ -108,6 +114,164 @@ fun GameSteamSection(
             dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** The presence switch: only selectable for a game the account owns (borrowed ones wait for V9, ADR 0007). */
+@Composable
+private fun PresenceRows(
+    steam: GameSteamUi,
+    onChange: (Boolean) -> Unit,
+) {
+    val canReport = steam.access == SteamAccess.OWNED
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Switch(steam.presence && canReport, onChange, enabled = canReport)
+        Text("Show on Steam that I'm playing this game")
+    }
+    Text(
+        when (steam.access) {
+            SteamAccess.OWNED -> "Off by default. Reported only while a session that Tether started runs."
+            SteamAccess.BORROWED -> "Not for family-shared games: the effect on the owner is untested."
+            else -> "Needs a Steam sign-in with an account that owns this game."
+        },
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun ManualLinkInfo(
+    steam: GameSteamUi,
+    onEdit: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    val files =
+        steam.files
+            .orEmpty()
+            .lines()
+            .joinToString(", ")
+    Text(
+        "Linked to Steam app ${steam.appId}\nFolder: ${steam.root}\nFiles: $files",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onEdit) { Text("Edit link") }
+        OutlinedButton(onUnlink) { Text("Unlink") }
+    }
+}
+
+@Composable
+private fun UnlinkDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Unlink from Steam?") },
+        text = {
+            Text(
+                "Tether stops syncing this game with Steam Cloud and forgets the link. Nothing is deleted from " +
+                    "Steam Cloud or from this device.",
+            )
+        },
+        confirmButton = { TextButton(onConfirm) { Text("Unlink") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * Links a manually added game to its Steam Cloud by hand: the app id, the cloud folder and the file patterns. Nothing
+ * is saved until the user has previewed exactly these values against what Steam lists (needs a Steam sign-in), and a
+ * link with no matching file or a doubtful folder is saved only after its warnings were shown.
+ */
+@Composable
+private fun LinkForm(
+    steam: GameSteamUi,
+    viewModel: GameSteamViewModel,
+    busy: Boolean,
+    onDone: () -> Unit,
+) {
+    var appId by remember { mutableStateOf(steam.appId?.toString().orEmpty()) }
+    var root by remember { mutableStateOf(steam.root.orEmpty()) }
+    var files by remember { mutableStateOf(steam.files.orEmpty()) }
+    val preview by viewModel.preview.collectAsState()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Link to Steam Cloud", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Tether only ever touches the cloud files that match the folder and patterns you enter here. " +
+                    "Use the values Steam shows for this game; they are not guessed.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedTextField(
+                appId,
+                {
+                    appId = it
+                    viewModel.clearPreview()
+                },
+                label = { Text("Steam app id") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            OutlinedTextField(
+                root,
+                {
+                    root = it
+                    viewModel.clearPreview()
+                },
+                label = { Text("Cloud folder") },
+                placeholder = { Text("%WinAppDataLocalLow%Studio/Game/") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                files,
+                {
+                    files = it
+                    viewModel.clearPreview()
+                },
+                label = { Text("File patterns, one per line") },
+                placeholder = { Text("user?.dat") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Patterns: * is any text, ? is one character, ** also crosses folders. Prefer exact shapes such as " +
+                    "user?.dat over *.dat.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ viewModel.previewLink(appId, root, files) }, enabled = !busy) { Text("Preview") }
+                TextButton(onDone) { Text("Cancel") }
+            }
+            preview?.let { shown -> LinkPreviewBlock(shown, viewModel, onDone) }
+        }
+    }
+}
+
+@Composable
+private fun LinkPreviewBlock(
+    shown: LinkPreview,
+    viewModel: GameSteamViewModel,
+    onDone: () -> Unit,
+) {
+    val check = shown.check
+    steamBadge(shown.access)?.let { Text(it) }
+    Text("Will sync:", style = MaterialTheme.typography.titleSmall)
+    Text(if (check.willSync.isEmpty()) "nothing" else check.willSync.joinToString("\n"))
+    Text("Never touched:", style = MaterialTheme.typography.titleSmall)
+    Text(if (check.neverTouched.isEmpty()) "nothing else" else check.neverTouched.joinToString("\n"))
+    check.issues.forEach {
+        val error = it is LinkIssue.Error
+        Text(
+            (if (error) "Error: " else "Warning: ") + it.text,
+            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+        )
+    }
+    val warned = check.issues.isNotEmpty()
+    Button(
+        {
+            viewModel.saveLink()
+            onDone()
+        },
+        enabled = check.canSave,
+    ) { Text(if (warned) "Save anyway" else "Save link") }
 }
 
 @Composable

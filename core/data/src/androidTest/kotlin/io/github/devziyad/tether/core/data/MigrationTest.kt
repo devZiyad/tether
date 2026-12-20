@@ -132,6 +132,70 @@ class MigrationTest {
     }
 
     @Test
+    fun version3SteamRowsSurviveAndGetNoManualLink() {
+        helper.createDatabase(name, 3).apply {
+            execSQL(
+                "INSERT INTO game (gameId, name, origin, createdAt) VALUES ('example-game', 'Example', 'REGISTRY', 5)",
+            )
+            execSQL("INSERT INTO steam_game (gameId, appId, cloudSync, presence) VALUES ('example-game', 11, 1, 0)")
+            close()
+        }
+
+        // Fails if the migrated schema differs from 4.json in any way.
+        val db = helper.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4)
+
+        db.query("SELECT appId, cloudSync, presence, cloudRoot, cloudFiles FROM steam_game").use {
+            it.moveToFirst()
+            assertEquals(11, it.getInt(0))
+            assertEquals(1, it.getInt(1))
+            assertEquals(0, it.getInt(2))
+            kotlin.test.assertTrue(it.isNull(3), "an existing row stays unlinked")
+            kotlin.test.assertTrue(it.isNull(4), "an existing row stays unlinked")
+        }
+    }
+
+    @Test
+    fun aManualLinkRoundTripsThroughTheMigratedDatabase() {
+        helper.createDatabase(name, 1).close()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db =
+            androidx.room.Room
+                .databaseBuilder(context, TetherDatabase::class.java, name)
+                .addTetherMigrations()
+                .allowMainThreadQueries()
+                .build()
+        try {
+            kotlinx.coroutines.runBlocking {
+                db.gameDao().insertGame(
+                    io.github.devziyad.tether.core.data.entity
+                        .GameEntity(
+                            "local:example",
+                            "Example",
+                            io.github.devziyad.tether.core.data.entity.GameOrigin.LOCAL,
+                            1,
+                        ),
+                )
+                db.steamDao().putGame(
+                    io.github.devziyad.tether.core.data.entity.SteamGameEntity(
+                        "local:example",
+                        99,
+                        false,
+                        false,
+                        "%ExampleRoot%Example Studio/Example Game/",
+                        "user?.dat\nsave*.bin",
+                    ),
+                )
+                val saved = db.steamDao().game("local:example")
+                assertEquals("%ExampleRoot%Example Studio/Example Game/", saved?.cloudRoot)
+                assertEquals(listOf("user?.dat", "save*.bin"), saved?.manualFiles())
+            }
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun theMigratedDatabaseOpensThroughRoomAndTheNewDaosWork() {
         helper.createDatabase(name, 1).close()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

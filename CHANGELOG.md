@@ -23,6 +23,9 @@ and cancelling the token on sign-out are switched off until they are checked wit
   and sign-out; the session is kept encrypted with a key in the Android Keystore and the password is never stored.
 - Presence ("playing" on Steam) per game, off by default, for owned games only, reported for the game you started
   with Play (or the only enabled game on the runner), never while Steam says the account plays elsewhere.
+- "Link to Steam Cloud" for a game added by hand: app id, cloud folder and file patterns, with a read-only preview of
+  what will sync and what will never be touched, warnings for a doubtful link, and unlink (database version 4, two
+  new nullable columns, migrated without touching existing rows).
 - "Remove files from Steam Cloud…" on the game page: pick files, confirm, a copy of Steam's files is kept first.
 
 ### Changed

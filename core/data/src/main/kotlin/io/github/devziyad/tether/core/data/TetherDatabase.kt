@@ -32,7 +32,8 @@ import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 /**
  * Local database. Version 1 is the Phase 1 baseline (released as v0.2.0); version 2 adds the sync tables
  * (`sync_state`, `sync_log`, `play_session`, `device`) through [MIGRATION_1_2]; version 3 adds the Steam tables
- * (`steam_account`, `steam_game`, `steam_sync_state`) through [MIGRATION_2_3]. Foreign keys are enforced by Room.
+ * (`steam_account`, `steam_game`, `steam_sync_state`) through [MIGRATION_2_3]; version 4 adds the manual Steam Cloud
+ * link (`steam_game.cloudRoot`, `cloudFiles`) through [MIGRATION_3_4]. Foreign keys are enforced by Room.
  */
 @Database(
     entities = [
@@ -50,7 +51,7 @@ import io.github.devziyad.tether.core.data.entity.SyncStateEntity
         SteamGameEntity::class,
         SteamSyncStateEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

@@ -51,7 +51,7 @@ stored; sign-out deletes the token here (cancelling it on Steam's side is not bu
 On the game's page, **Steam Cloud**:
 
 - **Sync this game's saves with Steam Cloud** (off by default). Needs a registry profile with a `steamCloud` entry
-  (app id, cloud folder, file patterns).
+  (app id, cloud folder, file patterns), **or, for a game you added by hand, a link you enter yourself** (below).
 - Tether touches **only the files that match the profile's patterns**, under the profile's cloud folder. Other files
   Steam holds for the game are never read for sync, changed or deleted.
 - A sync is **conflict-checked** like the WebDAV one: if this device and Steam Cloud both changed since they last
@@ -59,6 +59,26 @@ On the game's page, **Steam Cloud**:
   is kept locally.
 - If an upload would exceed the game's cloud quota or file limit, nothing is uploaded and the game says so.
 - Sync runs when you sync (**Sync now**, after a session, before **Play**), not on a timer.
+
+### Linking a game you added by hand
+
+A game that is not in the registry has no `steamCloud` entry, so its page shows **Link to Steam Cloud**: the Steam app
+id, the **cloud folder** exactly as Steam lists it (for example `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`) and
+the **file patterns** (one per line, for example `user?.dat`). Nothing is guessed or filled in for you.
+
+1. Sign in to Steam first. **Preview** reads (and writes nothing to) Steam Cloud and shows **Will sync** (the files
+   the folder and patterns match) and **Never touched** (every other file Steam lists for the app, with its full path).
+2. A folder that cannot work (empty, a `\`, a `..` part) or a pattern that is empty or escapes the folder is an
+   **error**: it cannot be saved. A folder that does not start with a `%Root%` token or end with `/`, a link that
+   matches no file, patterns that match every file, or an incomplete list are **warnings**: the button then says
+   **Save anyway**.
+3. Changing any field clears the preview, so what is saved is always what you previewed.
+4. Saving leaves Steam Cloud sync **off**; you switch it on separately. Changing or removing a link forgets what this
+   device last agreed with Steam for the game. **Unlink** deletes nothing in Steam Cloud or on this device.
+
+Use patterns as narrow as the game needs. `user?.dat` matches `user1.dat` but not `user1_1.5.12620.dat`, whereas
+`*.dat` or `user*.dat` would match both. Only a manually added game linked this way is synced with Steam outside the
+registry; the WebDAV sync still covers registry games only.
 
 ### Deleting never syncs
 

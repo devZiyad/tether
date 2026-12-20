@@ -118,6 +118,14 @@ public interface SteamDao {
     @Query("SELECT * FROM steam_game WHERE cloudSync = 1 AND appId IS NOT NULL")
     public suspend fun cloudSyncGames(): List<SteamGameEntity>
 
+    /** Forgets what this device last agreed on with Steam for the game (the link changed, so it no longer applies). */
+    @Query("DELETE FROM steam_sync_state WHERE gameId = :gameId")
+    public suspend fun clearSyncState(gameId: String)
+
+    /** Every game with a Steam app id, whether or not its cloud switch is on. */
+    @Query("SELECT * FROM steam_game WHERE appId IS NOT NULL")
+    public suspend fun linkedGames(): List<SteamGameEntity>
+
     /** The games the user chose to report to Steam while playing (off by default, ADR 0007). */
     @Query("SELECT * FROM steam_game WHERE presence = 1 AND appId IS NOT NULL")
     public suspend fun presenceGames(): List<SteamGameEntity>

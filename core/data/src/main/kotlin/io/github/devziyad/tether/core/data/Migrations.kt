@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * database holds the snapshot index. Append new migrations here.
  */
 public fun <T : RoomDatabase> RoomDatabase.Builder<T>.addTetherMigrations(): RoomDatabase.Builder<T> =
-    addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+    addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
 /**
  * Version 1 (v0.2.0) to 2 (Phase 2): adds the sync tables. No existing table or row is touched.
@@ -74,5 +74,22 @@ public val MIGRATION_2_3: Migration =
                     "PRIMARY KEY(`gameId`), FOREIGN KEY(`gameId`) REFERENCES `game`(`gameId`) " +
                     "ON UPDATE NO ACTION ON DELETE CASCADE )",
             )
+        }
+    }
+
+/**
+ * Version 3 to 4 (Phase 3): a manually added game can be linked to Steam Cloud by hand. `cloudRoot` is the cloud path
+ * prefix and `cloudFiles` the file patterns (one per line) that decide which cloud files belong to the game. Both are
+ * null for every existing row, which keeps the game unlinked, so nothing syncs until the user links it.
+ *
+ * The statements are copied from the exported schema (`schemas/.../4.json`); the migration test fails if they
+ * ever differ from what Room expects.
+ */
+@Suppress("MagicNumber") // the two version numbers are the migration's identity
+public val MIGRATION_3_4: Migration =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `steam_game` ADD COLUMN `cloudRoot` TEXT")
+            db.execSQL("ALTER TABLE `steam_game` ADD COLUMN `cloudFiles` TEXT")
         }
     }

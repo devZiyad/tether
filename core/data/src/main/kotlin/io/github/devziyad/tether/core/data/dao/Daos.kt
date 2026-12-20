@@ -125,6 +125,10 @@ public interface LocationDao {
     )
     public suspend fun registryLocations(): List<SaveLocationEntity>
 
+    /** Locations of the given games, whatever their origin: for a manual game the user linked to Steam by hand. */
+    @Query("SELECT * FROM save_location WHERE gameId IN (:gameIds) ORDER BY gameId, format, id")
+    public suspend fun locationsOf(gameIds: List<String>): List<SaveLocationEntity>
+
     @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
     public fun observeLocations(gameId: String): Flow<List<SaveLocationEntity>>
 

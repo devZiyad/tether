@@ -2,6 +2,9 @@
 
 package io.github.devziyad.tether.backend.steam
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /**
  * [SteamServices] over JavaSteam. Everything that needs a signed-in account reads the saved session from [vault] and
  * returns null when nobody is signed in. Nothing here keeps a connection: each operation connects, works and logs off
@@ -13,12 +16,38 @@ package io.github.devziyad.tether.backend.steam
  */
 public class JavaSteamServices(
     private val vault: SteamTokenVault,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val readLicenses: suspend (SteamSession) -> SteamOwnership = { JavaSteamLibrary.read(it) },
 ) : SteamServices {
     override val auth: SteamAuthPort = JavaSteamAuth()
 
+    private class Cached(
+        val steamId: Long,
+        val at: Long,
+        val ownership: SteamOwnership,
+    )
+
+    private val ownershipLock = Mutex()
+    private var cached: Cached? = null
+
     override suspend fun cloud(): SteamCloudPort? = vault.load()?.let(::JavaSteamCloud)
 
-    override suspend fun ownership(): SteamOwnership? = vault.load()?.let { JavaSteamLibrary.read(it) }
+    /**
+     * What the licenses say. Reading them is a whole Steam logon, and screens ask often, so the answer is kept for
+     * [OWNERSHIP_TTL_MS]: opening several game pages in a row costs one logon, not one each (ADR 0007: rare logons).
+     */
+    override suspend fun ownership(): SteamOwnership? {
+        val session = vault.load() ?: return null
+        return ownershipLock.withLock {
+            val hit = cached?.takeIf { it.steamId == session.steamId && now() - it.at < OWNERSHIP_TTL_MS }
+            hit?.ownership
+                ?: readLicenses(session).also { cached = Cached(session.steamId, now(), it) }
+        }
+    }
 
     override suspend fun presence(): SteamPresencePort? = vault.load()?.let(::JavaSteamPresence)
+
+    private companion object {
+        const val OWNERSHIP_TTL_MS = 10 * 60_000L
+    }
 }
