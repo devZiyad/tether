@@ -429,10 +429,21 @@ natively); presence is visible to a friend account during a session.
       code: where it comes from (Steam's public art for a known app id, the registry, or the user's own picture),
       licensing and attribution, storage and cache size, and the privacy rule that no request is made without the user
       opting in. Not part of Phase 3's tested scope; schedule it after testing and before the release.
-- [ ] Stage 1 findings to fix: the ownership read failed silently and left the badge empty (show the reason); one
-      Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off; fixed and
-      verified on the phone, commit `42b8d3e`); "Never touched" lists full cloud paths (show them relative to the folder where they share
-      it); the app has no edit or remove for a game or a folder category (add "Remove game" for manual games).
+- [x] Stage 1 findings to fix: the ownership read failed silently and left the badge empty (the reason is shown now);
+      one Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off; fixed
+      and verified on the phone, commit `42b8d3e`); "Never touched" lists full cloud paths (now relative to the folder
+      where they share it); edit, remove, hide and pause for games and edit for folders (`6864c4c`, `e97c82a`); the
+      Sync card names the remote in its status line and in conflicts (`58f93ec`).
+
+### Release checklist for v0.4.0 (decided by the maintainer, 2026-12-21)
+
+- [ ] **No intermediate tag.** The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml`
+      form, the volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until the release. At the
+      release, as in Phase 2: tag tether `v0.4.0`, then in the registry branch bump `TETHER_REF` to `v0.4.0` as its own
+      commit (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch. The new `steam-` format rule
+      of the validator is only enforced by the registry's CI after that bump (the app's catalog enforces it already).
+- [ ] Re-bundle the registry (`registry-pin.txt` and the bundled `registry.json`) from the merged registry.
+- [ ] R8 and keep rules (item above), then CHANGELOG `0.4.0`, merge `--no-ff --signoff`, tag.
 
 **Stage 1 observations (alt, 2026-12-20, real phone).** QR sign-in worked; the connection takes about a second. Hollow
 Knight shows "available through family sharing"; the cloud listing matches V1. A refresh-token logon was accepted once,
