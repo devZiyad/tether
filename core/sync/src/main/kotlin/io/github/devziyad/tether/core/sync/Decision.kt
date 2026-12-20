@@ -49,6 +49,9 @@ public enum class WaitReason {
 
     /** A single-state remote (Steam Cloud) changed while this sync was running, so nothing was written. */
     REMOTE_CHANGED,
+
+    /** The push would exceed the remote's quota or file limit (Steam Cloud), so nothing was uploaded. */
+    CLOUD_FULL,
 }
 
 /** What the sync engine should do for one game (SPEC section 2). A decision never writes anything itself. */

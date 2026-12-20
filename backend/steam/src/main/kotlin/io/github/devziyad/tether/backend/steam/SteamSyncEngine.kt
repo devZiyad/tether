@@ -24,6 +24,17 @@ import io.github.devziyad.tether.core.sync.WaitReason
 public class SteamGameConfig(
     public val appId: Long,
     public val mapping: CloudMapping,
+    public val limits: CloudLimits? = null,
+)
+
+/**
+ * The app's Steam Cloud limits from its cloud definition (`quota` and `maxnumfiles` in the app info; the test game
+ * lists 10,000,000 bytes and 16 files). They cover **all** of the app's cloud files, also the ones outside the game's
+ * mapping, so a push that would pass them is refused ([WaitReason.CLOUD_FULL]) instead of being rejected half-way.
+ */
+public data class CloudLimits(
+    val maxBytes: Long,
+    val maxFiles: Int,
 )
 
 /**
@@ -120,10 +131,13 @@ public class SteamSyncEngine(
         val listing = cloud.list(config.appId)
         if (!listing.complete) return null
         val mine = config.mapping.select(listing)
+        val others = listing.files.filter { it !in mine.values }
         return RemoteSet(
             listing.changeNumber,
             mine,
             (mine.values.maxOfOrNull { it.timestamp } ?: 0L) * MILLIS_PER_SECOND,
+            others.size,
+            others.sumOf { it.size },
         )
     }
 
@@ -284,6 +298,7 @@ public class SteamSyncEngine(
         reason: SnapshotReason,
     ): Attempt<PushDone> {
         val game = target.game
+        if (overLimits(config, remote, tree)) return Attempt.Wait(WaitReason.CLOUD_FULL)
         val manifest = store.create(tree, game.gameId, game.format, reason, target.runner)
         // Before Steam's copy is replaced, keep it: downloaded, verified, stored (ADR 0007).
         val old = if (remote.isEmpty) emptyMap() else downloadAll(config, remote)
@@ -301,6 +316,20 @@ public class SteamSyncEngine(
             remoteMoved(config, remote) -> Attempt.Wait(WaitReason.REMOTE_CHANGED)
             else -> Attempt.Done(sendBatch(config, remote, manifest))
         }
+    }
+
+    /** Would the app's cloud pass its quota or file limit after this push? Counts the files outside the mapping too. */
+    private fun overLimits(
+        config: SteamGameConfig,
+        remote: RemoteSet,
+        tree: SaveTree,
+    ): Boolean {
+        val limits = config.limits ?: return false
+        val sizes = HashMap<String, Long>()
+        remote.files.forEach { (path, file) -> sizes[path] = file.size }
+        tree.list().forEach { sizes[it.path] = it.size } // a push keeps remote-only files and overwrites the rest
+        return sizes.size + remote.otherFiles > limits.maxFiles ||
+            sizes.values.sum() + remote.otherBytes > limits.maxBytes
     }
 
     /** Sends the snapshot's files as one batch. [remote] is current: Steam's change number was just re-checked. */

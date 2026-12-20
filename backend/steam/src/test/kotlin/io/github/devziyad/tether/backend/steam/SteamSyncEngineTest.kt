@@ -331,6 +331,47 @@ class SteamSyncEngineTest {
         assertEquals(batches, cloud.appliedBatches.size)
     }
 
+    private fun limited(
+        maxBytes: Long,
+        maxFiles: Int,
+    ) = SteamSyncEngine(cloud, store) { SteamGameConfig(1L, config.mapping, CloudLimits(maxBytes, maxFiles)) }
+
+    private fun syncWith(limited: SteamSyncEngine): SyncResult =
+        runBlocking { limited.sync(target()) }.also { base = it.base }
+
+    @Test
+    fun `a push that would pass the file limit is refused and nothing is uploaded or snapshotted`() {
+        cloud.otherMachineWrites(root, "unrelated.cfg", "x") // an app cloud file outside the game's mapping
+        write(slot, "a")
+        write(other, "b")
+        val result = syncWith(limited(maxBytes = 1_000, maxFiles = 2)) // 2 saves + 1 other = 3 files
+        assertEquals(SyncOutcome.Waiting(WaitReason.CLOUD_FULL), result.outcome)
+        assertTrue(cloud.appliedBatches.isEmpty())
+        assertTrue(store.list(game.gameId).isEmpty())
+        assertEquals("x", cloud.text(root, "unrelated.cfg"))
+    }
+
+    @Test
+    fun `a push that would pass the byte quota is refused, and one exactly at the limits goes through`() {
+        cloud.otherMachineWrites(root, "unrelated.cfg", "12345") // 5 bytes outside the mapping
+        write(slot, "123456") // 6 bytes
+        assertEquals(SyncOutcome.Waiting(WaitReason.CLOUD_FULL), syncWith(limited(maxBytes = 10, maxFiles = 5)).outcome)
+        assertTrue(cloud.appliedBatches.isEmpty())
+        assertIs<SyncOutcome.Pushed>(syncWith(limited(maxBytes = 11, maxFiles = 2)).outcome)
+        assertEquals("123456", cloud.text(root, slot))
+    }
+
+    @Test
+    fun `an overwrite counts the replaced file once and a pull ignores the limits`() {
+        write(slot, "123456")
+        assertIs<SyncOutcome.Pushed>(syncWith(limited(maxBytes = 6, maxFiles = 1)).outcome)
+        write(slot, "abcdef") // same size: fits exactly
+        assertIs<SyncOutcome.Pushed>(syncWith(limited(maxBytes = 6, maxFiles = 1)).outcome)
+        cloud.otherMachineWrites(root, other, "pc-save-bigger-than-the-limit")
+        Files.delete(saves.resolve(slot))
+        assertIs<SyncOutcome.Pulled>(syncWith(limited(maxBytes = 6, maxFiles = 1)).outcome)
+    }
+
     @Test
     fun `keep this device's keeps every local file and the cloud files that are missing locally`() {
         write(slot, "a")

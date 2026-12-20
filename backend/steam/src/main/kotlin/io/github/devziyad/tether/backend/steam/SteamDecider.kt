@@ -18,6 +18,9 @@ internal class RemoteSet(
     val changeNumber: Long,
     val files: Map<String, CloudFile>,
     val updatedAt: Long,
+    /** How many cloud files of the app are outside the game's mapping, and their bytes (for the app's limits). */
+    val otherFiles: Int = 0,
+    val otherBytes: Long = 0,
 ) {
     val sha1ByPath: Map<String, String> = files.mapValues { it.value.sha1 }
     val isEmpty: Boolean get() = files.isEmpty()

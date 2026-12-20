@@ -301,8 +301,10 @@ natively); presence is visible to a friend account during a session.
 - [ ] 3.5 JavaSteam cloud adapter: change list, download, upload batch. The read-only session on the alt account is
       done (2026-12-20): V1, V2 and V8 are resolved and V3 and V6 partly (ADR 0007, "Results of the read-only
       session"). **Still open: V4** (does an upload need the auth session's `clientID`) and the V3 write test, both of
-      which need a write on the alt account and the maintainer's approval. Also: refuse a push beyond the game's quota
-      or file count (the cloud definition lists 10,000,000 bytes and 16 files for the test game)
+      which need a write on the alt account and the maintainer's approval. Done against the fake: a push beyond the
+      app's quota or file count is refused (`CloudLimits`, `WaitReason.CLOUD_FULL`; the test game's definition lists
+      10,000,000 bytes and 16 files, counted over all of the app's cloud files), 3 tests. The adapter must read both
+      numbers from the app info
 - [~] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen.
       **Done against fakes:** `SteamAuthPort` (QR and password sign-in, Steam Guard prompts, revoke) and
       `SteamTokenVault`; `SteamLoginController`, the login state machine (QR with redraw on refresh, guard code

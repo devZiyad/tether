@@ -269,6 +269,7 @@ public class SyncCoordinator(
             WaitReason.INCOMPLETE_GRAPH -> "The server's history is not complete yet; will retry"
             WaitReason.OBJECTS_NOT_READY -> "The newer save has not finished uploading; will retry"
             WaitReason.REMOTE_CHANGED -> "The save changed on the server while syncing; will retry"
+            WaitReason.CLOUD_FULL -> "Steam Cloud is full (quota or file limit); nothing was uploaded"
         }
 
     private suspend fun skipped(
