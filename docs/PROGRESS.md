@@ -46,7 +46,7 @@ correctly matched; snapshot → modify file → restore works and is byte-exact 
 - [x] 1.15a Design correction: data-driven runner profiles (matcher, folder bindings, lock UX, RE2/J everywhere), ADR 0004, SPEC section 2/4
 - [x] 1.15b `:registry-schema`: runner schema + semantic validation, `build-index`/`check-index`, bundled registry + drift check (test + CI job)
 - [x] 1.15c `tether-registry`: `runners/peanuts-native.json`, `runners/retroarch.json`, `games/mario-kart-8-deluxe.json`, `games/hollow-knight.json`
-- [ ] 1.16 Device acceptance: instrumented byte-exact restore test on device + real-folder matching (needs maintainer's folders), API 29 coverage (see plan)
+- [x] 1.16 Device acceptance: instrumented byte-exact restore test on device + real-folder matching (needs maintainer's folders), API 29 coverage (see plan)
 
 ### Follow-ups (not in Phase 1)
 
