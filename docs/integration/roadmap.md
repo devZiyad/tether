@@ -78,6 +78,43 @@ the port would hand its slot files to Tether itself and the manual step disappea
 **Approach.** Once Phase 3 works, open an issue with each project proposing levels 1 and 2, with a demo, ideally with a
 ready pull request. Not before: a proposal that cannot be demonstrated is a request for work.
 
+## 3. Presence providers (after Phase 5)
+
+Tether already knows sessions, game identity and playtime. Presence becomes pluggable **providers**: Steam (Phase 3)
+and later Discord Rich Presence, so frontends and ports (for example Cocoon, which built its own closed-source Discord
+integration) get it through the Tether SDK instead of each reimplementing it.
+
+- **Discord: the official Discord Social SDK only.** It supports Android; rich presence on mobile needs account linking
+  through OAuth2. Never use a user's Discord token or a gateway self-bot: that breaks Discord's terms. To verify: how
+  far `activity.name` can show the game's name instead of "Tether".
+- **Licensing.** The Discord Social SDK is proprietary, so it cannot be linked into the GPL app or shipped through
+  F-Droid. Plan a separate, optional companion app ("Tether Discord bridge") that talks to Tether over IPC. Tether
+  itself stays fully open source.
+
+## 4. Easy-win features (after Phase 5, unprioritized)
+
+Each needs a short design before anyone builds it.
+
+1. **Quick Settings tile**: "Sync now" and the sync status.
+2. **Home-screen widget**: last played, sync status, and "Continue" through `SYNC_THEN_LAUNCH`.
+3. **Named and pinned restore points** on top of the existing snapshots.
+4. **Save export and share as a zip**, to a friend or another device.
+5. **Playtime dashboard** across all runners and ports, weekly stats, and an optional yearly recap.
+6. **Automation hooks** (Tasker and similar): broadcast events (sync finished, conflict) and accept "sync now"
+   commands, guarded by a permission.
+7. **Scheduled local backups** of all saves to an SD card or USB drive.
+
+## 5. Game art (after Phase 3, not part of it)
+
+A per-game card with the game's hero image as the background and the name in front.
+
+- **Sources:** SteamGridDB and ScreenScraper, using the **user's own API keys**, entered in settings and stored
+  encrypted.
+- **Art is fetched per user and cached on the device only.** Tether never redistributes art, and nothing is fetched
+  until the user adds a key (opt-in network use).
+- To settle in the design: the cache size and how it is cleared, and each source's terms for personal use.
+
+
 ## 3. Catalog idea: suggest game profiles from launcher catalogs
 
 These catalogs map ports to store games (Decomp Buddy's title-matching rules are in `src/stores.js`). Tether could read

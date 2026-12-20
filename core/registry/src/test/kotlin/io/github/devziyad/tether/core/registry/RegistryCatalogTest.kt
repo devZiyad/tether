@@ -147,6 +147,17 @@ class RegistryCatalogTest {
     }
 
     @Test
+    fun aSteamMappingTiedToAConsoleFormatIsIgnored() {
+        val text = """{"schemaVersion":1,"version":"v","games":[{"gameId":"g","name":"G",
+            "locations":[{"runner":"r","format":"console-fmt","files":["*"]}],
+            "steamCloud":{"appId":5,"format":"console-fmt","root":"%Root%G/","files":["user?.dat"]}}]}"""
+        val parsed = parse(text)
+        assertNull(parsed.catalog.byGameId("g")?.steamCloud)
+        assertEquals(emptyList(), parsed.catalog.searchSteam("G"))
+        assertTrue(parsed.warnings.single().contains("not a PC format"))
+    }
+
+    @Test
     fun aRegistryWithoutRequestsStillParses() {
         assertNull(parse(Fixtures.doc()).catalog.requestFor(1))
     }

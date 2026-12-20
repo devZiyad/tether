@@ -112,7 +112,8 @@ public class RegistryCatalog private constructor(
             val games = mutableListOf<GameProfile>()
             val byId = HashMap<String, GameProfile>()
             val byIdentity = HashMap<Identity, GameProfile>()
-            for (g in doc.games) {
+            for (profile in doc.games) {
+                val g = withoutUnsafeSteamLink(profile, warnings)
                 val problem = problemWith(g, byId, byIdentity)
                 if (problem != null) {
                     warnings += "Skipped '${g.gameId}': $problem"
@@ -126,6 +127,19 @@ public class RegistryCatalog private constructor(
             val requests = usableRequests(doc.requests, warnings)
             return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity, runners, requests), warnings)
         }
+
+        /** A Steam Cloud mapping must name a PC format (`steam-…`); one tied to a console or port format is ignored. */
+        private fun withoutUnsafeSteamLink(
+            g: GameProfile,
+            warnings: MutableList<String>,
+        ): GameProfile {
+            val cloud = g.steamCloud
+            if (cloud == null || cloud.format.startsWith(STEAM_FORMAT_PREFIX)) return g
+            warnings += "Ignored the Steam Cloud mapping of '${g.gameId}': format '${cloud.format}' is not a PC format"
+            return g.copy(steamCloud = null)
+        }
+
+        private const val STEAM_FORMAT_PREFIX = "steam-"
 
         /**
          * Requests whose link is a GitHub page. The link is opened in a browser when the user taps it, so anything

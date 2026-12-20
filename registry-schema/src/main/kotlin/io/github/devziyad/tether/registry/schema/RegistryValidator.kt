@@ -35,6 +35,7 @@ public data class Problem(
  * - a game location whose `runner` has no dot (Android package names always have one) must name an existing
  *   runner profile.
  */
+@Suppress("TooManyFunctions") // one small function per rule of the registry; splitting would scatter the rules
 public object RegistryValidator {
     internal val mapper = JsonMapper.builder().build()
     private val decoder = Json { ignoreUnknownKeys = true }
@@ -51,7 +52,38 @@ public object RegistryValidator {
     public fun validateProfile(
         json: String,
         fileName: String? = null,
-    ): List<Problem> = validateDocument(json, fileName, gameSchema, "gameId") { emptyList() }
+    ): List<Problem> = validateDocument(json, fileName, gameSchema, "gameId") { steamCloudProblems(json, fileName) }
+
+    /** The format tags of a Steam Cloud mapping start with this: it names a PC save, never a console or port save. */
+    internal const val STEAM_FORMAT_PREFIX: String = "steam-"
+
+    /**
+     * `steamCloud.format` ties the Steam save to the profile's locations that have the same format. It must be a
+     * PC format (`steam-…`), so a location in a console or port format (`peanuts-native`, a Switch format, …) can
+     * never be matched with a Steam Cloud save, however the profile is edited.
+     */
+    private fun steamCloudProblems(
+        json: String,
+        fileName: String?,
+    ): List<Problem> {
+        val format =
+            mapper
+                .readTree(json)
+                .path("steamCloud")
+                .path("format")
+                .asString(null) ?: return emptyList()
+        return if (format.startsWith(STEAM_FORMAT_PREFIX)) {
+            emptyList()
+        } else {
+            listOf(
+                Problem(
+                    fileName,
+                    "steamCloud.format '$format' must start with '$STEAM_FORMAT_PREFIX': Steam Cloud holds PC saves " +
+                        "and must not be linked to a console or port format",
+                ),
+            )
+        }
+    }
 
     /** Validates a single runner profile, including compiling its rules. */
     public fun validateRunner(

@@ -48,6 +48,7 @@ class RegistryValidatorTest {
         assertTrue("Not valid JSON" in msg("not-json.json"))
         assertTrue("surprise" in msg("unknown-property.json"))
         assertTrue("locations" in msg("missing-locations.json"))
+        assertTrue("must start with 'steam-'" in msg("steam-cloud-console-format.json"))
     }
 
     @Test
