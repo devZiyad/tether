@@ -131,7 +131,8 @@ private fun SideCard(
             Text(side.device, style = MaterialTheme.typography.titleSmall)
             Text(side.time?.let { "Saved ${formatDateTime(context, it)}" } ?: "Time unknown")
             Text(side.bytes?.let { formatSize(context, it) } ?: "Size unknown")
-            Text(side.playtimeMillis?.let { "Played ${formatPlaytime(it)} on this device" } ?: "Playtime unknown")
+            val where = if (side.head == null) "this device" else side.device
+            Text(side.playtimeMillis?.let { "Played ${formatPlaytime(it)} on $where" } ?: "Playtime unknown")
             val head = side.head
             if (head == null) {
                 Button(onClick = { onResolve(Resolution.KeepLocal) }) { Text("Keep this device's save") }

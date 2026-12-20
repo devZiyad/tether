@@ -4,12 +4,14 @@ package io.github.devziyad.tether.core.sync
 
 import io.github.devziyad.tether.core.storage.SaveTree
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /** One save set that can be synced: a registry game's save location on this device. */
@@ -153,10 +155,10 @@ public class SyncCoordinator(
         trigger: SyncTrigger,
         filter: (SyncUnit) -> Boolean,
     ): List<UnitResult> =
-        mutex.withLock {
+        exclusive {
             _running.value = true
             try {
-                val backend = ports.backend() ?: return@withLock emptyList()
+                val backend = ports.backend() ?: return@exclusive emptyList()
                 val engine = ports.engine(backend)
                 ports
                     .units()
@@ -169,6 +171,14 @@ public class SyncCoordinator(
         }
 
     // Playtime is secondary: a failure here is logged and never turns a good sync into a failed one.
+
+    /**
+     * One batch at a time, always off the caller's thread: downloads read the network synchronously, which Android
+     * forbids on the main thread (found in the real-device acceptance: resolving a conflict from the UI crashed).
+     */
+    private suspend fun <T> exclusive(block: suspend () -> T): T =
+        mutex.withLock { withContext(Dispatchers.IO) { block() } }
+
     private suspend fun finishBatch(backend: Backend) {
         try {
             ports.afterBatch(backend)
@@ -275,8 +285,8 @@ public class SyncCoordinator(
      * session, when nothing may be written. Returns the games that would be pulled.
      */
     public suspend fun preview(runnerId: String): List<SyncUnit> =
-        mutex.withLock {
-            val backend = ports.backend() ?: return@withLock emptyList()
+        exclusive {
+            val backend = ports.backend() ?: return@exclusive emptyList()
             val engine = ports.engine(backend)
             ports.units().filter { it.runner == runnerId }.filter { unit -> newerOnServer(engine, unit, runnerId) }
         }
@@ -307,13 +317,13 @@ public class SyncCoordinator(
         game: GameKey,
         resolution: Resolution,
     ): UnitResult? =
-        mutex.withLock {
-            val pending = _conflicts.value[game] ?: return@withLock null
+        exclusive {
+            val pending = _conflicts.value[game] ?: return@exclusive null
             val unit = pending.unit
-            val backend = ports.backend() ?: return@withLock null
+            val backend = ports.backend() ?: return@exclusive null
             val runner = unit.runner
             if (runner != null && ports.isRunning(runner)) {
-                return@withLock skipped(unit, "$runner is running; resolve after it closes")
+                return@exclusive skipped(unit, "$runner is running; resolve after it closes")
             }
             try {
                 val result =

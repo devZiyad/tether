@@ -60,7 +60,10 @@ class SyncCoordinatorTest {
 
         val coordinator = SyncCoordinator(this) { now++ }
 
+        val threads = HashSet<String>()
+
         override suspend fun backend(): Backend? {
+            threads += Thread.currentThread().name
             if (noServer) return null
             return if (failing) {
                 object : Backend by InMemoryBackend(remote, id) {
@@ -231,6 +234,24 @@ class SyncCoordinatorTest {
             assertIs<UnitResult.Done>(results.single())
             assertEquals(1, one.batches)
             assertTrue(one.log.any { it.kind == JournalKind.ERROR && "playtime" in it.detail })
+        }
+
+    @Test
+    fun `sync and resolve never run on the caller's thread`() =
+        runBlocking {
+            val caller = Thread.currentThread().name
+            val one = device("one")
+            val two = device("two")
+            one.write(gameA, "slot1.sav", "base")
+            one.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            one.write(gameA, "slot1.sav", "from-one")
+            two.write(gameA, "slot1.sav", "from-two")
+            one.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.resolve(gameA, Resolution.KeepRemote(remote.headsOf(gameA).getValue("one")))
+            two.coordinator.preview("runner-x")
+            assertTrue(caller !in one.threads + two.threads, "ran on $caller: ${one.threads + two.threads}")
         }
 
     @Test

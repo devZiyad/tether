@@ -6,6 +6,8 @@ import io.github.devziyad.tether.core.sync.Backend
 import io.github.devziyad.tether.core.sync.Head
 import io.github.devziyad.tether.core.sync.PendingConflict
 import io.github.devziyad.tether.core.sync.PlaytimeLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /** One side of a conflict as the prompt shows it (SPEC section 2): device, time, size and session playtime. */
@@ -22,7 +24,9 @@ data class ConflictSide(
 class ConflictDetails(
     private val ports: AppSyncPorts,
 ) {
-    suspend fun sides(pending: PendingConflict): List<ConflictSide> {
+    suspend fun sides(pending: PendingConflict): List<ConflictSide> = withContext(Dispatchers.IO) { load(pending) }
+
+    private suspend fun load(pending: PendingConflict): List<ConflictSide> {
         val backend = ports.backend() ?: return emptyList()
         val gameId = pending.unit.game.gameId
         val (names, byDevice) =
