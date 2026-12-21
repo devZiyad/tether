@@ -32,7 +32,18 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 with keep rules for JavaSteam and protobuf, which are reached by reflection (proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // A release build signed with the debug key, only so the minified build can be installed and run on an
+        // emulator to check it. Never distributed: the real release is signed by the maintainer.
+        create("releaseCheck") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            isDebuggable = false
         }
     }
 

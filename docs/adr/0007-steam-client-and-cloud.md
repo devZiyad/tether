@@ -164,8 +164,26 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   response's `fileSize` is the zip's size, `rawFileSize` the file's). Not per game: handled by the adapter, with the
   listed SHA-1 as the gate.
 - **V5 not tested** (the PC client was closed on purpose). **V6 partly:** logging on with `LogOnDetails.accessToken`
-  (the refresh token) worked, so a stored token can log on without the original QR session; its lifetime and a logon
-  on a later day are untested.
+  (the refresh token) worked, so a stored token can log on without the original QR session.
+- **V6, the lapse of a saved sign-in (2026-12-20 to 21, real phone, alt account).** The token is a JWT valid for about
+  210 days with audience `client, web, renew, derive`, yet Steam refused logons with it (`AccessDenied`) long before
+  that. Cutoff times seen (time since the sign-in unless noted):
+
+  | Setup | Last logon accepted | First logon refused |
+  |---|---|---|
+  | Default session (`persistentSession` false) | the first minutes | about 15 to 25 min, every time (Wi-Fi and mobile data alike) |
+  | `persistentSession = true` | 29 min | 2 h 18 min |
+  | `persistentSession = true`, app reinstalled between | not applicable | 288 s after the reinstall |
+  | plus `shouldRememberPassword = true` (commit `fc3b99b`) | 28+ min, across a Wi-Fi drop | overnight test pending (see below) |
+
+  Two logons close together were also refused until each logon waited for the previous log-off (commit `42b8d3e`).
+  The cause of the lapse is not established: a session flag, a process restart and elapsed time all correlated.
+  **Response: renew the token** (`IAuthentication/GenerateAccessTokenForApp` with renewal allowed, which the `renew`
+  audience permits). `SessionRenewer` does it once when a logon is refused (`AccessDenied`, `Expired`,
+  `InvalidPassword`), saves the new token and logs on again; at most one attempt per ten minutes, never a loop; a
+  reply with no new token counts as "not renewed" and the user signs in again. The policy is tested against fakes. **The
+  call to Steam is not verified against a real account.** The overnight result of the `shouldRememberPassword` build
+  decides whether renewal is needed on top of it; either way it is tested once on the alt before release.
 - **V8 resolved.** The alt has 433 licenses, 223 of them with `Borrowed`. Hollow Knight is granted by exactly one
   package, whose flags are `Borrowed` and whose owner is not the alt: it is a borrowed copy, and `Borrowed` plus the
   owner's account id are enough to show "borrowed". The alt's cloud for it has its own files (change number 2), so a
