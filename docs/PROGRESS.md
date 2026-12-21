@@ -457,7 +457,8 @@ unmerged until the maintainer decides.
         (no "signed out", no "logged in elsewhere"). One observation on one account.
       - *V7:* sign-out logged on fine, but the token's `jti` is 19 characters in 3 `_`-separated parts, not a plain
         number, so the matcher refused: **no list was requested and no revoke was sent**. The fallback worked (token
-        deleted locally, the screen said it was not cancelled) and the maintainer removed the device by hand. Nothing
+        deleted locally, the screen said it was not cancelled) and the maintainer removed the device by hand. **This left
+        the main app on the S23 signed out of Steam.** Nothing
         is known about Steam's answers to `EnumerateTokens` / `RevokeRefreshToken`.
       - *Changes:* the revoke checks the `jti` first and gives up before connecting (a test needs no network); the
         Steam screen's notice and sign-out card now say that sign-out only deletes the token here and the device must
@@ -503,8 +504,19 @@ change and Steam logon needs the maintainer's approval first.
         diagnostic refuses to start, saying why, while a sync is running or due.
       - A run that fails before it reaches Steam does not use up the single run. Any other repeat needs the maintainer's
         approval.
-      - Waiting for the maintainer's approval of the phone steps.
-- [ ] 4. Debug builds get the application id suffix `.debug` and their own name. Not before the token run (3b).
+      - **2026-12-22, S23: refused before contacting Steam, the single run is not used.** The diagnostic was installed over
+        Tether (signer checked, data backed up first) and said "nobody is signed in to Steam". Reason: **the v0.4.1
+        sign-out test (V7) had left the main app signed out** since 2026-12-21, and nobody checked that before the run.
+        The normal build was put back and Tether's data is unchanged.
+      - New plan (maintainer, 2026-12-22): do task 4 first, then run the diagnostic in the separate debug app, signed in to the
+        alt there by QR, with no save folders, server or games. The main Tether stays signed out of Steam meanwhile. The
+        diagnostic checks for a sign-in before anything else.
+      - Waiting for the maintainer's approval of the new phone steps.
+- [x] 4. Debug builds get the application id suffix `.debug` and their own name, "Tether Debug" (done 2026-12-22, before
+      the token run after all: there was no sign-in left to preserve, see 3b). `DebugAppIdentityTest` checks both.
+      - `releaseCheck` keeps the real id and the debug key, so it still installs **over** the Tether on the S23.
+      - The Tether on the S23 is an older debug-signed build with the real id. Debug builds no longer update it; it
+        stays as it is until the fresh install of task 10.
 - [ ] 5. Release signing by hand, with a key kept outside the repos. The maintainer runs `keytool`; the password is
       never asked for, stored or logged here.
 - [x] 6. (Done 2026-12-22, the maintainer still has to review the wording.) SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
@@ -550,9 +562,10 @@ change and Steam logon needs the maintainer's approval first.
 
 #### Token revocation investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
 
-**Status (2026-12-22): open.** The listing diagnostic of task 3b is written and tested against fakes. It has not been
-installed on the phone and has not contacted Steam. The first step is now listing only, with the saved sign-in: no new
-sign-in and no sign-out. The text below is the original plan.
+**Status (2026-12-22): open.** The listing diagnostic of task 3b is written and tested against fakes. Its first start on
+the S23 refused before contacting Steam, because the sign-out test (V7) of v0.4.1 had left the main app signed out. The
+first step is still listing only, without a sign-out, now in the separate debug app with one new QR sign-in to the alt
+(see 3b). The text below is the original plan.
 
 **Verify the jti to Steam token-id mapping.** One more sign-in and sign-out cycle on the alt, **with the maintainer's
 approval each time**, that logs the account's sign-in list (count, connected flags and, for the sign-in just made, the

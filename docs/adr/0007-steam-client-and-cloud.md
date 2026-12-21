@@ -245,7 +245,7 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   list was requested and no revoke was sent, so **nothing is known about Steam's answers** (whether `Logout` is the
   right revoke action, whether an empty `signature` is accepted, how the list shows the sign-in). The fallback worked
   as designed: sign-out deleted the token locally, said the sign-in was not cancelled, and the maintainer removed the
-  device by hand on the account's authorized devices page.
+  device by hand on the account's authorized devices page. The main app on the test phone has been signed out since.
 - **Decision.** Do not guess how the three-part `jti` maps to `token_id`: a wrong guess could cancel the PC client's or
   the phone app's sign-in. Sign-out checks the `jti` form first and gives up before connecting. The in-app text says
   that sign-out only deletes the token here and that the device must be removed in Steam's settings. The
