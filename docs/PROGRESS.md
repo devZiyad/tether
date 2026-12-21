@@ -488,8 +488,10 @@ change and Steam logon needs the maintainer's approval first.
       - Checked with the whole instrumented suite on the API 29 emulator (88 tests), not on a phone.
       - **Before the merge:** build and test every commit of this branch in a temporary worktree, and run all instrumented
         tests again on the finished code.
-- [ ] 3. Version: one source for `versionName`, derived `versionCode = major * 10000 + minor * 100 + patch` (0.4.2 is
-      402), and a check that the tag matches in CI and in the pre-push hook.
+- [x] 3. Version: one source for `versionName`, derived `versionCode = major * 10000 + minor * 100 + patch` (0.4.2 is
+      402), and a check that the tag matches in CI and in the pre-push hook. The source is `version.txt`;
+      `scripts/check-version-tag.sh` does the check and `scripts/check-version-tag-test.sh` tests it and the hook.
+      The CI job has not run yet (nothing is pushed).
 - [ ] 3b. Token revocation investigation, listing step only (after 3 and **before 4**, because it must update the app
       already on the phone). Show the maintainer the design and the exact logged fields first. One logon, list only, no
       sign-out and no revoke; debug builds only; log whether a part of the `jti` matches a listed id, which part, and

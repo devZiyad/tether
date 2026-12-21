@@ -2,12 +2,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Runs the full build before anything is pushed and aborts the push if it fails, so a red commit never reaches the
-# remote (and CI). Enable once per clone with:  git config core.hooksPath .githooks
+# remote (and CI). Release tags are checked against version.txt first. Enable once per clone with:  git config core.hooksPath .githooks
 # Skip in an emergency with:                    git push --no-verify
 
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
+
+# Git gives one line per pushed ref. A release tag (v*) must match version.txt of its commit; checked before the build,
+# because a wrong tag is quick to find. A deleted tag has only zeros as its commit.
+while read -r _ commit remote_ref _; do
+    case "$remote_ref" in
+        refs/tags/v*)
+            case "$commit" in
+                *[!0]*)
+                    if ! sh scripts/check-version-tag.sh "${remote_ref#refs/tags/}" "$commit"; then
+                        echo "pre-push: push aborted." >&2
+                        exit 1
+                    fi
+                    ;;
+            esac
+            ;;
+    esac
+done
 
 echo "pre-push: running ./gradlew build (skip with --no-verify)" >&2
 # --stacktrace: if the occasional lintAnalyzeDebugAndroidTest failure (docs/PROGRESS.md) shows up here, the output

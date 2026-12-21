@@ -8,6 +8,23 @@ plugins {
     id("tether.quality")
 }
 
+// The one place for the app's version is version.txt in the root; the release tag must be "v" plus its content
+// (scripts/check-version-tag.sh, run by CI and the pre-push hook).
+val appVersion =
+    providers
+        .fileContents(rootProject.layout.projectDirectory.file("version.txt"))
+        .asText
+        .get()
+        .trim()
+
+/** major * 10000 + minor * 100 + patch, so 0.4.2 is 402. Minor and patch stop at 99 to keep the codes in order. */
+fun versionCodeOf(version: String): Int {
+    val parts = Regex("""(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)""").matchEntire(version)
+    requireNotNull(parts) { "version.txt must hold major.minor.patch, with minor and patch below 100: '$version'" }
+    val (major, minor, patch) = parts.destructured
+    return major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
+}
+
 android {
     // Lint's Kotlin analysis sometimes crashes (a FIR resolve error) while analysing a test source, which failed the
     // build at random (docs/PROGRESS.md). Lint still checks the app's own sources; tests are covered by the unit and
@@ -25,8 +42,8 @@ android {
         applicationId = "io.github.devziyad.tether"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

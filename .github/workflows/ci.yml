@@ -13,6 +13,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # version.txt is the one source of the app's version, and a release tag must be "v" plus its content.
+  version:
+    name: Release tag matches version.txt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the check
+        run: scripts/check-version-tag-test.sh
+
+      - name: Check the pushed tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: scripts/check-version-tag.sh "$GITHUB_REF_NAME"
+
   build:
     name: Build, lint, test
     runs-on: ubuntu-latest

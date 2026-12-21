@@ -59,6 +59,12 @@ Commits without a sign-off cannot be merged.
 Before opening a PR, `./gradlew build` must pass. It runs the compiler, ktlint, detekt, the SPDX header
 check and unit tests.
 
+### Version
+
+`version.txt` holds the app's version and nothing else does. The build makes the version code from it
+(`major * 10000 + minor * 100 + patch`, so `0.4.2` is `402`; minor and patch stay below 100). A release tag is `v` plus
+that version: CI and the `pre-push` hook refuse any other `v*` tag.
+
 ### Git hooks
 
 The repository ships two hooks in `.githooks/`:
@@ -66,7 +72,7 @@ The repository ships two hooks in `.githooks/`:
 - `pre-commit` runs `./gradlew ktlintCheck detekt` (the fast checks) and blocks the commit if either fails. Run
   `./gradlew ktlintFormat` first to fix formatting.
 - `pre-push` runs `./gradlew build --stacktrace` (everything, including the tests) and aborts the push if it fails, so a
-  broken commit never reaches the remote.
+  broken commit never reaches the remote. A pushed `v*` tag must also match `version.txt` (see below).
 
 Git does not enable hooks from a clone by itself; turn them on once:
 
