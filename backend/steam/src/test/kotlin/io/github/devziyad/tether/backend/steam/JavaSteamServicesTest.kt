@@ -30,7 +30,7 @@ class JavaSteamServicesTest {
     private var reads = 0
 
     private fun services(vault: Vault) =
-        JavaSteamServices(vault, { clock }) {
+        JavaSteamServices(vault, FakePauseStore(), { clock }) {
             reads++
             SteamOwnership(it.steamId, emptyList(), emptyMap())
         }
@@ -70,7 +70,7 @@ class JavaSteamServicesTest {
     fun afterSteamThrottlesNothingLogsOnAgainUntilThePauseIsOver() =
         runBlocking {
             val s =
-                JavaSteamServices(Vault(account), { clock }) {
+                JavaSteamServices(Vault(account), FakePauseStore(), { clock }) {
                     reads++
                     throw SteamThrottledException("Steam asked Tether to slow down")
                 }

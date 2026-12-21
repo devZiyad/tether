@@ -49,6 +49,7 @@ import io.github.devziyad.tether.backend.steam.GuardKind
 import io.github.devziyad.tether.backend.steam.LoginState
 import io.github.devziyad.tether.backend.steam.QrMatrix
 import io.github.devziyad.tether.backend.steam.SteamAuthFailure
+import io.github.devziyad.tether.backend.steam.SteamPause
 
 /** What the disclosure says. It follows ADR 0007, section 6: unofficial, possible consequences, what is stored. */
 internal const val DISCLOSURE =
@@ -71,6 +72,7 @@ fun SteamScreen(
     val state by viewModel.state.collectAsState()
     val qr by viewModel.qr.collectAsState()
     val accepted by viewModel.disclosureAccepted.collectAsState()
+    val pause by viewModel.pause.collectAsState()
     var confirmSignOut by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -85,6 +87,7 @@ fun SteamScreen(
             Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            pause?.let { Paused(it) }
             when (val s = state) {
                 is LoginState.SignedIn -> SignedIn(s.accountName) { confirmSignOut = true }
                 LoginState.Working -> Working(viewModel::cancel)
@@ -114,6 +117,21 @@ fun SteamScreen(
             },
             dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Restarting Tether does not end the pause, so the user has to be able to see it here. */
+@Composable
+private fun Paused(pause: SteamPause) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(pause.describe(), color = MaterialTheme.colorScheme.error)
+            Text(
+                "Until then Tether does not sync with Steam Cloud. Your saves stay on this device, and your own " +
+                    "server is not affected.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

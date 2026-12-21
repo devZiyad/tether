@@ -8,7 +8,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.devziyad.tether.backend.steam.LoginState
 import io.github.devziyad.tether.backend.steam.QrMatrix
 import io.github.devziyad.tether.backend.steam.SteamLoginController
+import io.github.devziyad.tether.backend.steam.SteamPause
 import io.github.devziyad.tether.backend.steam.SteamServices
+import io.github.devziyad.tether.backend.steam.whileItLasts
 import io.github.devziyad.tether.data.SteamVault
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,10 @@ class SteamViewModel
 
         val disclosureAccepted: StateFlow<Boolean> =
             vault.disclosureAccepted.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+        /** Why Tether does not use Steam right now and until when, or null. */
+        val pause: StateFlow<SteamPause?> =
+            vault.pause.whileItLasts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
         init {
             viewModelScope.launch { controller.restore() }

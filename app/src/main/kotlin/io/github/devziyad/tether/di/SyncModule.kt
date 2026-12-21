@@ -106,7 +106,7 @@ object SyncModule {
      */
     @Provides
     @Singleton
-    fun steamServices(vault: SteamVault): SteamServices = JavaSteamServices(vault)
+    fun steamServices(vault: SteamVault): SteamServices = JavaSteamServices(vault, vault)
 
     @Provides
     @Singleton

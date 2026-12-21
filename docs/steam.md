@@ -31,7 +31,8 @@ app shows this text and asks you to accept it before the first sign-in.
 
 How the design limits the risk: you sign in rarely and only when you ask; there is no polling and no permanent
 connection (connect, work, log off); Tether backs off at once when Steam throttles it and never loops (it stops using
-Steam for 30 minutes, or for 5 minutes when another client takes the session; signing in by hand is not held back); it says
+Steam for 30 minutes, or for 5 minutes when another client takes the session; restarting Tether does not end the pause, the
+Steam screen shows why and until when, and signing in by hand is not held back); it says
 honestly what it is (it never claims to be Windows, Linux, a Steam Deck or the Steam client); the password is never
 stored; sign-out deletes the token here (it does not cancel it on Steam's side: **remove the device in Steam's account
 security settings** after signing out, see below).

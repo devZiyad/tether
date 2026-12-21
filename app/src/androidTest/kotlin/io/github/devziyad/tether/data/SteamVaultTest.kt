@@ -6,6 +6,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.devziyad.tether.backend.steam.SteamPause
+import io.github.devziyad.tether.backend.steam.SteamPauseReason
 import io.github.devziyad.tether.backend.steam.SteamSession
 import io.github.devziyad.tether.core.data.TetherDatabase
 import kotlinx.coroutines.flow.first
@@ -95,6 +97,18 @@ class SteamVaultTest {
             vault().clear()
             assertNull(vault().load())
             assertNull(db.steamDao().account())
+        }
+
+    @Test
+    fun aPauseIsKeptOnDiskAndSigningOutDoesNotEndIt() =
+        runBlocking {
+            // Long over, so it never holds back an app that is used after the tests.
+            val pause = SteamPause(SteamPauseReason.THROTTLED, 1_000L)
+            vault().savePause(pause)
+            vault().clear()
+            assertEquals(pause, vault().pause.first())
+            val file = File(context.filesDir, "datastore/steam_vault.preferences_pb")
+            assertTrue(SteamPauseReason.THROTTLED.name in file.readText(Charsets.ISO_8859_1))
         }
 
     @Test

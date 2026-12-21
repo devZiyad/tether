@@ -74,12 +74,14 @@ public class SteamLogonRefusedException(
 /** Steam is throttling this account or address (`RateLimitExceeded`, `AccountLoginDeniedThrottle`). Back off. */
 public class SteamThrottledException(
     message: String,
-) : SteamUnavailableException(message)
+    cause: Throwable? = null,
+) : SteamUnavailableException(message, cause)
 
 /** Another client took the session (`LoggedInElsewhere`). Never answer by reconnecting in a loop. */
 public class SteamSessionTakenException(
     message: String,
-) : SteamUnavailableException(message)
+    cause: Throwable? = null,
+) : SteamUnavailableException(message, cause)
 
 /**
  * The only seam between Tether's Steam sync and a Steam client library (ADR 0007). The JavaSteam adapter implements

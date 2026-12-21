@@ -5,8 +5,12 @@ package io.github.devziyad.tether.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.devziyad.tether.backend.steam.SteamPause
+import io.github.devziyad.tether.backend.steam.SteamPauseReason
+import io.github.devziyad.tether.backend.steam.SteamPauseStore
 import io.github.devziyad.tether.backend.steam.SteamSession
 import io.github.devziyad.tether.backend.steam.SteamTokenVault
 import io.github.devziyad.tether.core.data.dao.SteamDao
@@ -29,9 +33,28 @@ class SteamVault(
     private val cipher: SecretCipher,
     private val dao: SteamDao,
     private val now: () -> Long = System::currentTimeMillis,
-) : SteamTokenVault {
+) : SteamTokenVault,
+    SteamPauseStore {
     private val tokenKey = stringPreferencesKey("session_enc")
     private val ackKey = booleanPreferencesKey("disclosure_accepted")
+
+    private val pauseReasonKey = stringPreferencesKey("pause_reason")
+    private val pauseUntilKey = longPreferencesKey("pause_until")
+
+    /** Not a secret, and not tied to the account: signing out ([clear]) does not end it. */
+    override val pause: Flow<SteamPause?> =
+        context.steamStore.data.map { stored ->
+            val reason = SteamPauseReason.entries.firstOrNull { it.name == stored[pauseReasonKey] }
+            val until = stored[pauseUntilKey]
+            if (reason != null && until != null) SteamPause(reason, until) else null
+        }
+
+    override suspend fun savePause(pause: SteamPause) {
+        context.steamStore.edit {
+            it[pauseReasonKey] = pause.reason.name
+            it[pauseUntilKey] = pause.untilMillis
+        }
+    }
 
     override suspend fun save(session: SteamSession) {
         val text =

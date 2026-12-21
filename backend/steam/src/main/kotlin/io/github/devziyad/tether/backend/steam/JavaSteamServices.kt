@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
  */
 public class JavaSteamServices(
     private val vault: SteamTokenVault,
+    pauses: SteamPauseStore,
     private val now: () -> Long = System::currentTimeMillis,
     private val readLicenses: (suspend (SteamSession) -> SteamOwnership)? = null,
 ) : SteamServices {
@@ -23,7 +24,7 @@ public class JavaSteamServices(
     private val renewer = SessionRenewer(vault, now)
 
     /** Shared by the cloud, the license list and presence: a refusal in one of them pauses all three. */
-    private val backoff = SteamBackoff(now)
+    private val backoff = SteamBackoff(pauses, now)
 
     override val auth: SteamAuthPort = JavaSteamAuth()
 
