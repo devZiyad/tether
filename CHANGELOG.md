@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The game page warns, next to the Steam Cloud switch, to let Steam on the PC finish uploading before you play here:
+  Tether does not notice an unfinished upload.
+
 - Debug builds are a separate app, "Tether Debug" (`io.github.devziyad.tether.debug`). They install next to Tether and no
   longer replace it.
 

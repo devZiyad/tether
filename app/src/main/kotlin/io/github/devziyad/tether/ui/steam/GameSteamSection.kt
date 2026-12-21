@@ -84,6 +84,7 @@ fun GameSteamSection(
                 Switch(steam.enabled, viewModel::setEnabled)
                 Text("Sync this game's saves with Steam Cloud")
             }
+            UnfinishedUploadWarning()
             Text(
                 "Off by default. Needs a Steam sign-in (Sync, then Steam account). Deleting a save on this device " +
                     "never deletes it in Steam Cloud.",
@@ -123,6 +124,16 @@ fun GameSteamSection(
             dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Tether does not notice an upload another machine has not finished (docs/steam.md), so the user has to. */
+@Composable
+fun UnfinishedUploadWarning() {
+    Text(
+        "Before you play here, let Steam on your PC finish uploading this game's save. " +
+            "Tether cannot tell if it has not.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 /**

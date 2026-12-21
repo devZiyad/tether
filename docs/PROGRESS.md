@@ -557,8 +557,10 @@ change and Steam logon needs the maintainer's approval first.
       choosing files and confirming). Done 2026-12-22: the button is disabled and says why (`CloudRemovalButtonTest`).
 - [ ] **An unfinished upload by another machine is not detected, and sync does not wait for it.** The engine can wait, but
       `JavaSteamCloud.hasPendingRemoteOperations` always answers "no", because that call was never verified against
-      Steam. The documents that claimed otherwise are corrected (2026-12-22). Whether and how to fix it is the
-      maintainer's decision.
+      Steam. The documents that claimed otherwise are corrected (2026-12-22). Decided by the maintainer 2026-12-22:
+      v0.4.2 only warns next to the Steam Cloud switch (`UnfinishedUploadWarningTest`); the **real fix is planned for
+      v0.4.3**, with an approved test on the alt and the maintainer's PC. **Phase 4 waits for it.**
+- **Direction (maintainer, 2026-12-22):** no new features until what exists is verified.
 
 #### Token revocation investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
 
