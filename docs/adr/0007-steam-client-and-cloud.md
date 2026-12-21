@@ -113,8 +113,11 @@ actually downloads what Android uploads, and how root overrides affect path mapp
   translates roots. Root overrides are the PC client's job (they say where the prefix lives on each OS); Tether maps a
   prefix to the folder the user granted. So overrides affect Tether only if the same game stores *different* prefixes
   per OS in the cloud, which the data below must show.
-- Tether calls `signalAppLaunchIntent` before a push only to read the **pending remote operations** (another machine
-  mid-sync); it skips Valve's optional metrics notifications (`appCloudSyncStats`, `externalStorageTransferReport`).
+- The design was to call `signalAppLaunchIntent` before a push, only to read the **pending remote operations** (another
+  machine mid-sync). **Correction (2026-12-22): Tether does not call it**, so an unfinished upload elsewhere is not
+  detected and sync does not wait for it. The call was never verified, and it tells Steam that a game is about to be
+  launched, so it may not be a plain read. Tether skips Valve's optional metrics notifications (`appCloudSyncStats`,
+  `externalStorageTransferReport`).
 - `appBuildId` for a batch comes from the change list's `appBuildIDHwm`; the batch `machineName` is Tether's honest
   machine name, which a PC client shows in its sync-conflict dialog.
 

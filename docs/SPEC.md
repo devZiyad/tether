@@ -89,8 +89,10 @@ the set hash of its files); there is no frontier and no merge graph:
 - remote equals the base: local unchanged → nothing; local changed → **push**
 - remote differs from the base: local unchanged → **pull**; local changed → **conflict**
 - never synced (no base): local empty → pull; remote empty → push; both differ → **conflict**
-- the remote cannot be read completely, or another machine reports a pending operation → *incomplete*: nothing is
-  pushed, pulled or overwritten
+- the remote cannot be read completely → *incomplete*: nothing is pushed, pulled or overwritten
+
+**Limit:** an upload that another machine has not finished is **not detected**, and sync does not wait for it. Steam has a
+call that reports such operations, but it was never verified, so Tether does not use it (ADR 0007).
 
 Conflict resolution uses the same prompt (keep this device's / keep Steam's / keep both). **Whatever is overwritten is
 snapshotted first, on either side:** the Steam side is downloaded into a local snapshot before it is replaced. A push
@@ -100,9 +102,9 @@ that is interrupted leaves the remote unchanged. Steam sync is **per-game opt-in
 remotely": sync pulls it back (Steam: when every remaining local file equals its cloud file; WebDAV: when every
 remaining local file is an unchanged copy of the head or the base). A push after an edit keeps the remote's files that
 are missing locally, and so does "keep this device's" on a conflict. Removing a file from a remote happens only through an explicit user action with a confirmation
-dialog, after a snapshot of what is removed. For Steam this exists (`SteamSyncEngine.deleteFromCloud` and its dialogs on
-the game page) but is **switched off**: it was never tried against Steam, so the adapter refuses the last step and nothing
-is removed.
+dialog, after a snapshot of what is removed. For Steam the code exists (`SteamSyncEngine.deleteFromCloud` and its
+dialogs) but it is **switched off**: it was never tried against Steam, so the button on the game page is disabled and the
+adapter refuses a removal too.
 
 ---
 

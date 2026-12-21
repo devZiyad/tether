@@ -99,9 +99,8 @@ registry; the WebDAV sync still covers registry games only.
 A file you delete on this device is **never** deleted in Steam Cloud (or on your WebDAV server) by a sync: the next
 sync brings it back.
 
-**Removing files from Steam Cloud is switched off for now.** The game's page has **Remove files from Steam Cloud…**, and
-you can pick files and confirm, but it was never tried against Steam, so Tether refuses at the last step: a copy of what
-Steam holds is kept in History and **nothing is removed**.
+**Removing files from Steam Cloud is switched off for now.** It was never tried against Steam, so
+**Remove files from Steam Cloud…** on the game's page is disabled.
 
 ## Presence
 
@@ -127,8 +126,8 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Staying signed in | A saved sign-in was once refused after hours (ADR 0007, V6). Tether now asks Steam to renew the token once and tries again; the renewal call is **not yet verified against Steam**. If it does not help you sign in again |
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
 | Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
-| Removing cloud files | **switched off**: never tried against Steam. The button and its dialogs work, but the adapter refuses the removal itself |
-| An upload another machine has not finished | **not detected**: the sync would wait for it, but the call that asks Steam was never verified, so the adapter always answers "none" |
+| Removing cloud files | **switched off**: never tried against Steam. The button is disabled and says so, and the adapter refuses a removal too |
+| An upload another machine has not finished | **not detected, and sync does not wait for it**: Tether does not ask Steam, because the call was never verified. Let Steam on the PC finish its upload before you sync here |
 | Token revocation on sign-out | **does not work (V7, tested 2026-12-21)**: the saved token's `jti` claim is not a plain number (three `_`-separated parts), so Tether cannot tell which of the account's sign-ins is its own and **revokes nothing**; it never guesses, because a wrong guess could cancel the PC client's or the phone app's sign-in. Sign-out first checks this and gives up before connecting. Sign-out always deletes the token here, and the screen tells you to **remove the device in Steam's account security settings**, which is the way to do it. Whether a verified mapping exists is open: see the token revocation investigation in `docs/PROGRESS.md`. Until then do it by hand |
 | Another Steam client running | **checked once (V5, 2026-12-21):** with the PC client online as the same account, a Tether logon and a full sync did **not** sign the PC client out or show "logged in elsewhere". One observation on one account; if Steam changes this, use a different account for Tether |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |

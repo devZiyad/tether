@@ -541,12 +541,12 @@ change and Steam logon needs the maintainer's approval first.
       - RommDroid Saves uses Shizuku, and root only for `/data/data`: <https://github.com/abduznik/rommdroid-saves>
       - Proposed order: folder access, then all-files access **if a real read probe succeeds**, then Shizuku, then root.
       - On the Odin 3, probe `Android/data` from a normal app with all-files access, not from adb.
-- [ ] **"Remove files from Steam Cloud…" can be pressed although removal is switched off.** The user picks files and
-      confirms, and only then is it refused. `docs/steam.md` said the button was disabled; the text is corrected, the app
-      is unchanged. Disable the button or say so before the dialog.
-- [ ] **An unfinished upload by another machine is not detected.** SPEC section 2 says a sync waits for it. The engine
-      does, but `JavaSteamCloud.hasPendingRemoteOperations` always answers "no", because that call was never verified
-      against Steam.
+- [x] **"Remove files from Steam Cloud…" could be pressed although removal is switched off** (it was refused only after
+      choosing files and confirming). Done 2026-12-22: the button is disabled and says why (`CloudRemovalButtonTest`).
+- [ ] **An unfinished upload by another machine is not detected, and sync does not wait for it.** The engine can wait, but
+      `JavaSteamCloud.hasPendingRemoteOperations` always answers "no", because that call was never verified against
+      Steam. The documents that claimed otherwise are corrected (2026-12-22). Whether and how to fix it is the
+      maintainer's decision.
 
 #### Token revocation investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
 

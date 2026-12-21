@@ -55,8 +55,9 @@ public data class CloudDeletion(
  *   (which snapshots the local state), and a push first downloads what Steam holds into a snapshot
  *   ([SnapshotReason.PRE_OVERWRITE_REMOTE]).
  * - A push is one Steam batch. If it fails, Steam is unchanged and the base is not moved.
- * - If Steam changes while a sync runs (another machine writes), or reports an unfinished remote operation, or
- *   its list is incomplete, nothing is written on either side.
+ * - If Steam changes while a sync runs (another machine writes), or its list is incomplete, nothing is written on
+ *   either side. The same holds if [SteamCloudPort.hasPendingRemoteOperations] reports an unfinished operation, but
+ *   the JavaSteam adapter never does, so today an unfinished upload elsewhere is not detected.
  * - Only the game's own files are read, written or deleted ([CloudMapping]); other cloud files are untouched.
  * - An empty side never overwrites a non-empty one.
  * - Deleting locally never deletes in the cloud: a missing file means "no local copy" and is pulled. Cloud files

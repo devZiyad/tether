@@ -98,7 +98,10 @@ public interface SteamCloudPort {
         file: CloudFile,
     ): ByteArray
 
-    /** True if another machine reports an unfinished sync or upload for [appId]. Nothing is written then. */
+    /**
+     * True if another machine reports an unfinished sync or upload for [appId]. Nothing is written then. The JavaSteam
+     * adapter does not ask Steam and always answers false.
+     */
     public suspend fun hasPendingRemoteOperations(appId: Long): Boolean
 
     /** Applies [batch] as one unit and returns the app's new change number. Throws if any part fails. */
