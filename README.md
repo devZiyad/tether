@@ -4,12 +4,19 @@ Tether is an open-source Android app that handles **saves, playtime and achievem
 handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Game knowledge (save
 locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game, and runner-specific save layouts are data too (runner profiles).
 
-> **Status: Phases 0 to 3 are done; the latest tag is v0.4.1 (no APK is published yet).** The app can scan granted save
+> **Early development: there is no published release yet.** The version tags mark development milestones; there is no APK
+> to download. Expect bugs and changes, and keep your own backups of your saves.
+>
+> Phases 0 to 3 are done; the latest tag is v0.4.1. The app can scan granted save
 > folders, list games, snapshot and restore their saves locally, and sync them between devices through a WebDAV server
 > you run (see [`docs/sync.md`](docs/sync.md)). It can also sign in to Steam and sync saves with Steam Cloud, switched
 > on per game. That was checked with one account and one game, so read [`docs/steam.md`](docs/steam.md) first: it has
 > the notice about using an unofficial client and the list of what is not verified. Showing on Steam what you play is
 > written but was never tried against Steam. Transforms and the SDK come in later phases.
+>
+> **Opening a game directly does not pull the newest save first.** Launch it through Tether (**Play** on its page, or a
+> frontend that uses Tether's sync-then-launch), or let a sync finish before you open it.
+>
 > The full specification is in [`docs/SPEC.md`](docs/SPEC.md); progress is tracked in
 > [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
