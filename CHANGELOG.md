@@ -7,8 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Checked on a real phone and PC with the test account (2026-12-21): a Tether logon does **not** sign out a running
-PC Steam client (V5), and sign-out does **not** cancel the sign-in on Steam's side (V7, below).
+## [0.4.1] - 2026-12-21
+
+Bug-fix release after Phase 3. Checked on a real phone and PC with the test account (2026-12-21): a Tether logon
+does **not** sign out a running PC Steam client (V5), and sign-out does **not** cancel the sign-in on Steam's side (V7,
+below).
 
 ### Added
 
