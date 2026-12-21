@@ -507,8 +507,9 @@ change and Steam logon needs the maintainer's approval first.
       - README, `docs/steam.md` and stale entries in this file; "token revocation investigation" without a version;
       - HK: Dual Souls keeps its saves in `Android/data` (listed, and one file copied, through adb only; an ordinary
         app's access and any writing are untested); other ports stay unknown;
-      - the Hollow Knight save format findings, as Phase 4 input: a transform refuses unexpected extra data with a clear
-        message, never drops it silently, and keeps the JSON bytes as they are;
+      - [x] the Hollow Knight save format findings, as Phase 4 input: recorded under "Phase 4 plan input" below, with the
+        **passed load test Switch to PC format** (Dual Souls 1.0.3 on the S23, 2026-12-22). Two load tests are still open
+        (PC to Switch in Peanuts, a converted save in the real PC game), and all three must pass before the transform ships;
       - Peanuts cleanup: the live `user1.dat` ends with 29 bytes of our Phase 2 test text. Later: snapshot first, then
         remove it with the maintainer's approval;
       - a privileged-access follow-up (Cocoon/Amber unconfirmed, RommDroid Saves, the proposed order, the Odin 3 probe
@@ -636,6 +637,54 @@ later. Stage 2 stays blocked until a saved sign-in has survived that wait.
 Group versions under one game is the **first task of Phase 4** (SPEC section 5, Phase 4). Found while cleaning the
 library: one real game can appear as a registry entry (Switch layout) and as a manual PC entry, with nothing tying them
 together. Transforms need that tie.
+
+#### Hollow Knight: Switch and PC save formats (checked 2026-12-22 on read-only copies)
+
+Checked on three `user1.dat` copies, all of game version 1.5.12620: one from Dual Souls, one from the exported PC folder and
+one from Peanuts (the Switch layout). No save content is recorded here.
+
+**The formats.** Both hold the same thing, one JSON text.
+
+- *Switch layout (Peanuts):* the plain JSON bytes, nothing around them.
+- *PC layout (Steam, Dual Souls),* in this order:
+  1. 17 bytes, the MS-NRBF header record: `00`, `01000000`, `ffffffff`, `01000000`, `00000000`;
+  2. 5 bytes, a string record with object id 1: `06`, `01000000`;
+  3. the length of the text that follows, as an MS-NRBF variable-length number (7 bits per byte, lowest first, the high
+     bit means "more follows");
+  4. the Base64 text (one line) of the JSON, encrypted with AES-256 in ECB mode with PKCS#7 padding. The key is fixed in
+     the game, the same for everyone, and is published in the sources below;
+  5. 1 byte, the end record: `0b`.
+
+**What was found.** Unwrapping and wrapping the two PC files again gives identical bytes. All three JSON texts share the
+same 1,930 key paths with the same types, and none has a path the others lack. So going between the two layouts looks like
+a change of wrapping only.
+
+**Rules for the transform.**
+
+- **The JSON bytes stay exactly as they are.** Never parse and write the JSON again: that changed the bytes of a real save.
+  Parsing is only for checking.
+- Anything unexpected (another header, bytes after the end, bad padding, text after the JSON) is refused with a clear
+  message, never dropped silently.
+- The result is unwrapped again and compared with the input before it is used.
+
+**Sources.** The layout was compared with these and then confirmed on the copies. No code was taken from them; check their
+licences before using any.
+
+- MS-NRBF, Microsoft's description of the record format:
+  <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nrbf/75b9fe09-be15-475f-85b8-ae7b7558cfe5>
+- <https://gist.github.com/jesux/d9b3c66e82a0086b6c16acede80faceb> (Python: header, length, key, padding, end byte)
+- <https://github.com/KayDeeTee/Hollow-Knight-SaveManager> (`SaveLoader.java`: cipher, mode, padding, key)
+
+**Load tests. All three must pass before the transform ships.**
+
+- [x] 1. **Switch to PC format, loaded in Dual Souls: passed** (maintainer, 2026-12-22, Dual Souls 1.0.3 on the S23). A
+      Peanuts save, wrapped by a throw-away script, was imported into slot 2. It showed the expected values; after some play
+      and Save and Quit, the reloaded save had the new progress.
+- [ ] 2. PC to Switch layout, loaded in Peanuts. Its folder is synced, so this needs a snapshot and its own plan first.
+- [ ] 3. A converted save, loaded in the real PC game.
+
+Also untested: a save with real progress (charms, map, bosses; the tested one was from the very start of the game), slots
+other than slot 2, and `shared.dat`.
 
 ### Phase 3 open verification items (ADR 0007 section 4)
 
