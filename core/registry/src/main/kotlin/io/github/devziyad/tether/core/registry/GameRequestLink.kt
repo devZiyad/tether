@@ -43,7 +43,9 @@ public object GameRequestLink {
             buildList {
                 add("template" to TEMPLATE)
                 add("labels" to LABEL)
-                add("title" to "Game request: $clean")
+                // The app id in the title is what a search for duplicates finds.
+                val id = steamAppId?.takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
+                add("title" to "[Request] $clean$id")
                 add("game_name" to clean)
                 if (steamAppId != null && steamAppId > 0) add("steam_app_id" to steamAppId.toString())
             }

@@ -75,7 +75,11 @@ private fun NotInRegistry(
         open.openUri(GameRequestLink.existingRequests(query, appId))
     }) { Text("Request this game") }
     if (searched) {
-        Text("Is it already requested? If not, open the form (the name is filled in).")
+        Text(
+            "Already requested? Open it and give it a 👍 (do not comment \"+1\"). Nothing there? Open the form: the " +
+                "name and app id are filled in.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         OutlinedButton({ open.openUri(GameRequestLink.newRequest(query, appId)) }) { Text("None found: open the form") }
     }
 }

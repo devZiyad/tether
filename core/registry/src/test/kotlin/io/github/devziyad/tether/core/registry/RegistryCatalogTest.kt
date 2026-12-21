@@ -152,6 +152,8 @@ class RegistryCatalogTest {
         val url = GameRequestLink.newRequest("Hollow Knight & Co", 367520)
         assertTrue(url.startsWith("https://github.com/devZiyad/tether-registry/issues/new?template=game-request.yml"))
         assertTrue("game_name=Hollow+Knight+%26+Co" in url, url)
+        assertTrue("title=%5BRequest%5D+Hollow+Knight+%26+Co+%28367520%29" in url, url)
+        assertTrue("title=%5BRequest%5D+No+id&" in GameRequestLink.newRequest("No id", null), "no empty parentheses")
         assertTrue("steam_app_id=367520" in url, url)
         assertTrue("steam_app_id" !in GameRequestLink.newRequest("No id", null))
     }
