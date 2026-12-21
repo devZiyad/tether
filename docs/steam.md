@@ -2,12 +2,11 @@
 
 # Steam: Steam Cloud sync and presence
 
-> **Status (Phase 3, not released):** the sync, ownership, login and presence logic is built and tested against
-> fakes, and the JavaSteam adapter is written and bound, but **it has not been run against Steam** beyond the
-> read-only trial of [ADR 0007](adr/0007-steam-client-and-cloud.md). Anything marked **unverified** has not been tried.
-> Pulling and uploading saves was then checked with one account on a phone and a PC (Hollow Knight, family sharing).
-> Two things are deliberately switched off until they are checked: **removing files from Steam Cloud** and
-> **cancelling the token** on sign-out. A downloaded file (Steam sends larger ones zipped) is saved only if its
+> **Status (v0.4.0):** the sync, ownership, login and presence logic is tested against fakes, and the JavaSteam
+> adapter was run against Steam with one account on a phone and a PC (Hollow Knight, family sharing; see
+> [ADR 0007](adr/0007-steam-client-and-cloud.md)). Anything marked **unverified** has not been tried. Two things are
+> deliberately not available: **removing files from Steam Cloud** (switched off) and **cancelling the token** on
+> sign-out (not built; planned for v0.4.1). A downloaded file (Steam sends larger ones zipped) is saved only if its
 > checksum matches Steam's; otherwise nothing is saved.
 
 ## What it does
@@ -61,6 +60,14 @@ On the game's page, **Steam Cloud**:
 - If an upload would exceed the game's cloud quota or file limit, nothing is uploaded and the game says so.
 - Sync runs when you sync (**Sync now**, after a session, before **Play**), not on a timer.
 
+### Exporting a save from a port into the bridge folder
+
+Tether syncs only files whose names match the game's patterns (for example `user?.dat`). If you export a save over a
+file that already exists, the Android file picker may save it under a new name such as **`user1 (1).dat`**. That name
+does not match, so Tether ignores it and shows "Already in sync". **Delete or overwrite the old file first** (choose
+Replace in the picker), so the only file with the right name is the new one. (A warning in the app for near-matches
+like this is a planned follow-up.)
+
 ### Linking a game you added by hand
 
 A game that is not in the registry has no `steamCloud` entry, so its page shows **Link to Steam Cloud**: the Steam app
@@ -113,7 +120,8 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
 | Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
 | Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
-| Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only |
+| Token revocation on sign-out | **not built, and v0.4.0 ships without it**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only, so **remove the device in Steam's account security settings** (the sign-out screen says so). Planned for v0.4.1, tested on a test account first |
+| Another Steam client running | **untested (V5):** a Tether logon might sign out a Steam client that is running on your PC with the same account. Use a different account for Tether, or expect to sign the PC client in again |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
 | Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |
 

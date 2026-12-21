@@ -409,6 +409,16 @@ natively); presence is visible to a friend account during a session.
         loads.
       - Every write on the alt needs the maintainer's approval first (this also covers the V3 write test and V4).
 
+### Follow-ups after v0.4.0 (decided by the maintainer, 2026-12-21)
+
+- [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
+      with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
+      security settings.
+- [ ] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
+      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`.
+- [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
+- [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
+
 ### Phase 3 follow-ups to do before shipping (raised by the maintainer, 2026-12-20, during the Stage 1 trial)
 
 - [x] **Registry-provided Steam mapping, so users do not type it** (done: the Hollow Knight `steamCloud` entry is on
