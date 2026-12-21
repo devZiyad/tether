@@ -471,9 +471,17 @@ Bug fixes, correct docs and the first signed release. Local commits only: every 
 change and Steam logon needs the maintainer's approval first.
 
 - [x] 1. Branch `fix/v0.4.2` from `main`; this plan.
-- [ ] 2. `LaunchActivity` fixes, each with a test that fails before the fix: refuse forwarded intents that would pass on
+- [x] 2. `LaunchActivity` fixes, each with a test that failed before the fix: refuse forwarded intents that would pass on
       file access; survive a start that Android refuses; back off from Steam (throttling, and repeated launch
       requests); handle a second request while a prompt is open.
+      - *File access:* `LaunchPlanner` refuses the share, chooser and camera actions, whatever their extras say. A request
+        with extras Tether cannot read is refused too (it crashed; found while writing the tests).
+      - *Refused start:* `startGame` turns every refusal into a message on the "Not started" screen.
+      - *Steam:* `SteamBackoff` (30 min after throttling, 5 min after a taken session, in memory, shared by cloud,
+        licenses and presence) and `LaunchCooldown` around the Steam coordinator only (a clean answer is used again for
+        60 s; 10 s between tries otherwise). The times are our choice, Steam publishes none. Fakes only, no real logon.
+      - *Second request:* the latest one wins; one for the same game or runner keeps the running sync.
+      - Checked with the whole instrumented suite on the API 29 emulator (83 tests), not on a phone.
 - [ ] 3. Version: one source for `versionName`, derived `versionCode = major * 10000 + minor * 100 + patch` (0.4.2 is
       402), and a check that the tag matches in CI and in the pre-push hook.
 - [ ] 3b. Token revocation investigation, listing step only (after 3 and **before 4**, because it must update the app

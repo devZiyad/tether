@@ -36,9 +36,22 @@ Send **one** of the two extras. The package name of Tether is the application id
 For a forwarded intent Tether removes what it never held and must not pass on: URI grant flags, clip data and a
 selector. Extras, data, the action and the explicit component are kept, and the intent is started in a new task.
 
+Tether refuses a forwarded intent whose action shares a file or asks for a photo or video (`SEND`, `SEND_MULTIPLE`,
+`CHOOSER` and the camera capture actions). Android turns the extras of those actions into file access by itself, and that
+access would be given in Tether's name.
+
+### Repeated requests
+
+- A second request while Tether's screen is open replaces the first one. If it is for the same game or runner, the sync
+  that is running goes on.
+- For a game that also syncs with Steam Cloud, a clean Steam answer is used again for one minute, and after a failure the
+  next Steam sync waits until 10 seconds have passed. Your own server is asked every time.
+
 ### Failure and visibility
 
 - If Tether is not installed, `startActivity` throws `ActivityNotFoundException`: start the game yourself.
+- If Android refuses to start the game (a screen that is missing or not exported, a `file://` address), Tether says so and
+  nothing is started.
 - The call does not return a result. Tether starts the game itself, so the frontend can treat it as "launched".
 - A frontend that targets Android 11+ should declare `<queries><package android:name="io.github.devziyad.tether"/></queries>`
   to see Tether.

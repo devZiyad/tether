@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- "Sync, then launch" requests from other apps:
+  - a forwarded intent that shares a file or asks for a photo or video is refused. Android would have turned its extras
+    into file access given in Tether's name;
+  - a request that Android refuses to start (a screen that is not exported, a `file://` address) or that cannot be read
+    no longer crashes Tether. A game that did not start now says why;
+  - a second request while the screen is open replaces the first one instead of being ignored. A double tap still syncs
+    only once.
+- Tether now stops using Steam for 30 minutes after Steam throttles it, and for 5 minutes after another client takes the
+  session. This was documented but not done: every later sync logged on again.
+- Repeated launch requests no longer cause a Steam logon each: a clean Steam answer is used again for one minute, and after
+  a failure the next Steam sync waits until 10 seconds have passed.
+
 ## [0.4.1] - 2026-12-21
 
 Bug-fix release after Phase 3. Checked on a real phone and PC with the test account (2026-12-21): a Tether logon
