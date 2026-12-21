@@ -47,6 +47,13 @@ class NearMatchesTest {
     }
 
     @Test
+    fun theWarningNamesTheFileAndSaysWhatToDo() {
+        assertEquals(null, NearMatches.warning(emptyList()))
+        val text = NearMatches.warning(listOf(NearMatch("user1 (1).dat", "user1.dat")))
+        assertTrue(text != null && "user1 (1).dat" in text && "user1.dat" in text && "Replace" in text)
+    }
+
+    @Test
     fun anUnsafePathIsNeverReported() {
         assertTrue(NearMatches.find(listOf("../user1 (1).dat", "/user1 (1).dat"), mapping).isEmpty())
     }

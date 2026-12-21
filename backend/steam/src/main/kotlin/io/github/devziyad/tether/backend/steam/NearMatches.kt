@@ -33,6 +33,16 @@ public object NearMatches {
             .mapNotNull { path -> withoutSuffix(path)?.takeIf(mapping::covers)?.let { NearMatch(path, it) } }
             .sortedBy { it.path }
 
+    /** The text for the game page, or null when [found] is empty. */
+    public fun warning(found: List<NearMatch>): String? =
+        if (found.isEmpty()) {
+            null
+        } else {
+            val names = found.joinToString { "\"${it.path}\" (looks like \"${it.looksLike}\")" }
+            "Not synced: $names. The name does not match, so Tether ignores it. Delete the old file or replace it " +
+                "(choose Replace in the file picker), then the right name is the only one."
+        }
+
     private fun withoutSuffix(path: String): String? {
         val slash = path.lastIndexOf('/')
         val folder = path.substring(0, slash + 1)

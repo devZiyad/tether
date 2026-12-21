@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The game page's Steam card warns about a save that the file picker saved under a new name such as `user1 (1).dat`.
+  Its name does not match the game's patterns, so sync ignored it without a word (and said "Already in sync"). The
+  warning names the file and says to delete or replace the old one. Only that one name form is recognised; nothing is
+  renamed, moved or synced for you.
+
 ## [0.4.0] - 2026-12-21
 
 Phase 3 — Steam Cloud, presence, playtime. Tether talks to Steam through the open-source JavaSteam library, which is

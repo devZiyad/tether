@@ -423,14 +423,15 @@ Scope: only what can be built and tested against fakes and the emulator. Nothing
 unmerged until the maintainer decides.
 
 - [x] 0. Branch `fix/v0.4.1` from `main`; this plan.
-- [ ] 1. `NearMatches` (pure, `:backend:steam`): from the local file names of a linked game's folder (unfiltered) and its
+- [x] 1. `NearMatches` (pure, `:backend:steam`): from the local file names of a linked game's folder (unfiltered) and its
       `CloudMapping`, find files that do not match the patterns but would if Android's duplicate suffix (`name (1).ext`)
-      were removed. Nothing is changed or synced; unit tests, including that a file that already matches is never
-      reported.
-- [ ] 2. Wiring: `AppSyncPorts` lists a game's folder without the pattern filter; `SteamSyncPorts.nearMatches`; a
-      warning on the game page's Steam card ("`user1 (1).dat` is not synced because its name does not match `user?.dat`;
-      delete or replace the old file").
-- [ ] 3. Docs: `docs/steam.md` (the "planned follow-up" sentence), CHANGELOG `[Unreleased]`, this file.
+      were removed. Nothing is changed or synced; 8 JVM tests, including that a file that already matches is never
+      reported and that an unsafe path never is.
+- [x] 2. Wiring: `AppSyncPorts.allFileNames` lists a game's folder without the pattern filter;
+      `SteamSyncPorts.nearMatches`; a warning on the game page's Steam card, read each time the page opens.
+      **Not covered by an automated test:** the wiring itself (it needs `AppSyncPorts` with its eight dependencies and
+      a fake folder); it compiles and the logic and the wording are tested. **Not looked at on a screen.**
+- [x] 3. Docs: `docs/steam.md`, CHANGELOG `[Unreleased]`, this file.
 - Waiting for the maintainer (needs real Steam or the phone): **V7 revoke at sign-out** (raw message, alt account
   approval), **V5** (does a Tether logon sign out the PC client), checking the warning on the phone.
 - [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).

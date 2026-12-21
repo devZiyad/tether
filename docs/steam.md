@@ -65,8 +65,9 @@ On the game's page, **Steam Cloud**:
 Tether syncs only files whose names match the game's patterns (for example `user?.dat`). If you export a save over a
 file that already exists, the Android file picker may save it under a new name such as **`user1 (1).dat`**. That name
 does not match, so Tether ignores it and shows "Already in sync". **Delete or overwrite the old file first** (choose
-Replace in the picker), so the only file with the right name is the new one. (A warning in the app for near-matches
-like this is a planned follow-up.)
+Replace in the picker), so the only file with the right name is the new one. The game's Steam card now names such a
+file ("Not synced: `user1 (1).dat` (looks like `user1.dat`)…"). Only a space and a number in parentheses before the
+extension is recognised; Tether never renames or moves the file for you.
 
 ### Linking a game you added by hand
 
