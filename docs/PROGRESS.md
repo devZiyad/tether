@@ -498,6 +498,12 @@ later. Stage 2 stays blocked until a saved sign-in has survived that wait.
 - Display gaps found: the Sync card's status line reads only the WebDAV record ("Not synced yet on this device" after a
   Steam sync) and the conflict prompt uses WebDAV wording ("your server"). Add a Steam status line and neutral wording.
 
+### Phase 4 plan input (maintainer, 2026-12-21; not part of v0.4.0)
+
+Group versions under one game is the **first task of Phase 4** (SPEC section 5, Phase 4). Found while cleaning the
+library: one real game can appear as a registry entry (Switch layout) and as a manual PC entry, with nothing tying them
+together. Transforms need that tie.
+
 ### Phase 3 open verification items (ADR 0007 section 4)
 
 V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform

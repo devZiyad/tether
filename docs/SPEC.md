@@ -329,6 +329,7 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Phase 4 — Transforms
 
+- **First task: group versions under one game** (maintainer note, 2026-12-21; transforms connect versions of the same game, so the grouping comes first). The library shows one card per game; each runner or port is a labeled *version* of it, showing runner name, save format, sync targets and last synced. Manual add offers "Add as a version of an existing game" (for example attach a manually added "Hollow Knight PC" to the registry's "Hollow Knight"). Needs a design note before code: how versions are stored (a game with several save locations already exists in the data model), how sync state and Steam links stay per version, and how a version is detached again.
 - WASM host using Chicory: no WASI filesystem/network/clock; memory cap (e.g. 64 MB) and instruction/time limit (e.g. 5 s).
 - ABI: input is a save set serialized as a simple archive (JSON header + concatenated blobs, spec in `docs/transform-abi.md`); output same format. Export `transform(ptr, len) -> (ptr, len)` plus `abi_version()`.
 - Sync pipeline: when source and target formats differ, look up a transform chain (max length 2), run it, then **round-trip check**: A→B→A must equal the original set hash; otherwise refuse, keep both, and surface an error.
