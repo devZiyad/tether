@@ -160,6 +160,12 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   A brand-new file (no old flags) gets -1; that case was not exercised.
 - **V4 resolved.** The upload needed the `clientId` of the auth session (stored with the refresh token) and the app's
   current public build id, read from Steam's app info (PICS `depots/branches/public/buildid`), and was accepted.
+- **Engine push, phone to PC (2026-12-21, real phone, alt account, "Sync now").** The user changed slot 1 in the port
+  and exported it over `user1.dat`. Tether snapshotted the local file, kept the old cloud copy as a
+  `PRE_OVERWRITE_REMOTE` snapshot, uploaded the one file (Steam asked for 1 block, committed as change number 6, up
+  from 5) and recorded "Uploaded 1 new file(s)". The PC Steam client then launched the game with no cloud conflict and
+  the changed save loaded. First attempt for the record: the export landed as `user1 (1).dat`, which does not match
+  `user?.dat`, so Tether correctly changed nothing ("Already in sync").
 - **Downloads (found in Stage 2).** A cloud file arrives plain when small and as a one-entry zip when larger (the
   response's `fileSize` is the zip's size, `rawFileSize` the file's). Not per game: handled by the adapter, with the
   listed SHA-1 as the gate.
