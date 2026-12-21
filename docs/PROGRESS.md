@@ -435,8 +435,10 @@ unmerged until the maintainer decides.
       `SteamSyncPorts.nearMatches`; a warning on the game page's Steam card, read each time the page opens.
       The folder listing moved into `UnfilteredFileNames` (needs only the DB and `FolderAccess`) and has 4 emulator
       tests (API 29, in-memory Room, a fake folder): lists files the patterns hide, feeds `NearMatches`, a revoked
-      folder and a location in another format give null. **Not tested:** `SteamSyncPorts.nearMatches` itself (its
-      `linked()` lookup needs the registry, the Steam services and the rest) and the card on a screen.
+      folder and a location in another format give null. `SteamSyncPorts.nearMatches` itself has 3 emulator tests over
+      the real `AppSyncPorts` and an in-memory database (only the folder and Steam are fakes): a linked manual game with
+      `user1 (1).dat` is reported, one with proper names and an unlinked game are not. **Not tested:** the card on a
+      screen (the text is tested, the Compose card is not).
 - [x] 3. Docs: `docs/steam.md`, CHANGELOG `[Unreleased]`, this file.
 - [x] 4. **V7 against fakes** (the maintainer allowed this while away): `TokenRevoker` (pure) revokes only the sign-in
       whose id the token's own `jti` claim gives, and only if exactly one listed sign-in has it; otherwise it revokes
