@@ -108,8 +108,12 @@ class SessionSyncListenerTest {
         listener.onStarted(session)
         assertTrue(active.contains("runner-x"), "the runner counts as running from the start")
         listener.onEnded(session, 2_000, row)
-        withTimeout(10_000) { attempted.await() }
-        assertFalse(active.contains("runner-x"), "the runner is free again before the sync starts")
+        // Wait for the listener's own queue (attribution, then the session-end sync), not for "a server look": the
+        // preview that onStarted launches also asks the ports for a backend and used to end this wait too early,
+        // before the attribution was written (the flaky failure of 2026-12-21).
+        withTimeout(10_000) { listener.awaitIdle() }
+        assertTrue(attempted.isCompleted, "the session-end sync asked for the server")
+        assertFalse(active.contains("runner-x"), "the runner is free again once the session has ended")
         return db.playSessionDao().since(0).single() to true
     }
 

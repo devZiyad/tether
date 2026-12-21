@@ -11,6 +11,7 @@ import io.github.devziyad.tether.core.sync.SyncTrigger
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -44,6 +45,17 @@ class SessionSyncListener(
 
     init {
         scope.launch { for (job in queue) runIsolated(job) }
+    }
+
+    /**
+     * Returns when every job queued so far (the "before" hashing, the attribution and the session-end sync) has run.
+     * The queue is sequential, so a marker job that has run means the ones before it are finished. For tests, which
+     * must not guess how long that takes.
+     */
+    internal suspend fun awaitIdle() {
+        val done = CompletableDeferred<Unit>()
+        queue.send { done.complete(Unit) }
+        done.await()
     }
 
     // One failed job must not stop the queue. The coordinator journals sync failures; anything else is dropped for
