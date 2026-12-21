@@ -108,13 +108,14 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 
 | Item | State |
 | --- | --- |
-| Sign-in through JavaSteam | QR was exercised by the read-only trial; the adapter code itself has not run. Password and Steam Guard: untested |
+| Sign-in through JavaSteam | **QR works** (real phone). Password and Steam Guard: untested |
+| Staying signed in | A saved sign-in was once refused after hours (ADR 0007, V6). Tether now asks Steam to renew the token once and tries again; the renewal call is **not yet verified against Steam**. If it does not help you sign in again |
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
-| Uploading cloud files | **verified** (V3, V4): new files keep the platform flags of the file they replace |
-| Removing cloud files | **switched off**: never tried against Steam |
-| Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7) |
-| Presence | written, never sent to Steam; on a family-shared game, untested and disabled (V9) |
-| Release build size and R8 | to do before the first release that ships Steam |
+| Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
+| Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
+| Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only |
+| Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
+| Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size |
 
 ## For developers
 
