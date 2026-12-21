@@ -115,7 +115,7 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
 | Token revocation on sign-out | **not built**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
-| Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size |
+| Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |
 
 ## For developers
 

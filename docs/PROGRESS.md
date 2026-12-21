@@ -548,9 +548,12 @@ passed on the emulator.
 
 **R8 result.** Release APK with R8 and resource shrinking, signed with the debug key (`releaseCheck`): **19.9 MB**,
 against 54.1 MB unminified release and 72.5 MB debug (the 66.1 MB figure was an older unminified size). It installs,
-starts and shows the library on the API 29 emulator with no crash. **Not verified:** a JavaSteam connection from the
-minified build (it needs a Steam connection; the keep rules keep the whole library, so a reflective failure is
-unlikely, but it is untested).
+starts and shows the library on the API 29 emulator with no crash. **Real Steam from the minified build, verified
+2026-12-21** (real phone, alt account, debug-signed `releaseCheck` installed over the debug build, data kept): a logon
+with the saved sign-in, a cloud list and a checksum-checked download (a newer save the PC had uploaded) worked, then a
+sign-out and a fresh QR sign-in worked, with no crash and no error. JavaSteam's own log is off in a non-debuggable
+build, so the evidence is what the app showed and the new local file. Not covered by this test: an upload from the
+minified build (that was verified on the debug build).
 
 **Seen once.** CI failed once on `fba4c03` with "Could not find com.google.zxing:core:3.5.3" from both repositories
 (the same dependency had passed on earlier pushes); a re-run of the failed job passed. It looks like a transient
