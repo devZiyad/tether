@@ -33,6 +33,34 @@ internal object TokenClaims {
         return audience?.split(',')?.any { it.trim().trim('"') == "renew" } ?: false
     }
 
+    /**
+     * The token's own id, if its `jti` claim is a plain decimal number. Anything else gives null, and the one real
+     * Steam token checked (2026-12-21) was such a case: its `jti` has three `_`-separated parts. So this is null in
+     * practice and nothing is revoked (see [TokenRevoker]). A guess at how that form maps to Steam's token id could
+     * name another sign-in, so none is made.
+     */
+    fun tokenId(token: String): Long? =
+        payload(token)?.let {
+            Regex("\"jti\"\\s*:\\s*\"(\\d{1,18})\"")
+                .find(it)
+                ?.groupValues
+                ?.get(1)
+                ?.toLongOrNull()
+        }
+
+    /**
+     * What the token's `jti` claim looks like, for the debug log only: never its value. Tells a missing claim, a plain
+     * decimal number and any other form (with its length and how many `_`-separated parts it has) apart.
+     */
+    fun jtiShape(token: String): String {
+        val value = payload(token)?.let { Regex("\"jti\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
+        return when {
+            value == null -> "no jti claim"
+            value.matches(Regex("\\d{1,18}")) -> "decimal, ${value.length} digits"
+            else -> "other, ${value.length} chars, ${value.split('_').size} part(s)"
+        }
+    }
+
     private fun number(
         json: String,
         name: String,

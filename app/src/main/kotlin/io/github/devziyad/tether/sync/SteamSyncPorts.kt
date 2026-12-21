@@ -7,6 +7,8 @@ import io.github.devziyad.tether.backend.steam.CloudLinkCheck
 import io.github.devziyad.tether.backend.steam.CloudListing
 import io.github.devziyad.tether.backend.steam.CloudMapping
 import io.github.devziyad.tether.backend.steam.LinkCheck
+import io.github.devziyad.tether.backend.steam.NearMatch
+import io.github.devziyad.tether.backend.steam.NearMatches
 import io.github.devziyad.tether.backend.steam.SteamGameConfig
 import io.github.devziyad.tether.backend.steam.SteamServices
 import io.github.devziyad.tether.backend.steam.SteamSyncEngine
@@ -105,6 +107,17 @@ class SteamSyncPorts(
         root: String,
         patterns: List<String>,
     ): LinkCheck? = services.cloud()?.list(appId)?.let { CloudLinkCheck.check(root, patterns, it) }
+
+    /**
+     * Files in the game's folder that sync ignores because their name does not match the patterns, but that look like
+     * a save saved under a new name by the file picker (`user1 (1).dat`). Empty if the game is not linked or its folder
+     * cannot be read. Reads the local folder only; nothing is sent to Steam.
+     */
+    suspend fun nearMatches(gameId: String): List<NearMatch> {
+        val link = linked(enabledOnly = false).firstOrNull { it.key.gameId == gameId }
+        val names = link?.let { app.allFileNames(it.key) }
+        return if (link == null || names == null) emptyList() else NearMatches.find(names, link.config.mapping)
+    }
 
     override val remoteName: String = "Steam Cloud"
 

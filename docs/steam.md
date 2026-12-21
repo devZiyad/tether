@@ -32,7 +32,8 @@ app shows this text and asks you to accept it before the first sign-in.
 How the design limits the risk: you sign in rarely and only when you ask; there is no polling and no permanent
 connection (connect, work, log off); Tether backs off at once when Steam throttles it and never loops; it says
 honestly what it is (it never claims to be Windows, Linux, a Steam Deck or the Steam client); the password is never
-stored; sign-out deletes the token here (cancelling it on Steam's side is not built in yet, see below).
+stored; sign-out deletes the token here (it does not cancel it on Steam's side: **remove the device in Steam's account
+security settings** after signing out, see below).
 
 ## Signing in
 
@@ -43,8 +44,10 @@ stored; sign-out deletes the token here (cancelling it on Steam's side is not bu
 3. Or **account name and password**: Steam may ask for a Steam Guard code (email or mobile app). The password is sent
    to Steam and not kept.
 4. Tether stores only a sign-in token, the account name and Steam's session ids, encrypted with a key in the Android
-   Keystore. **Sign out** deletes them here. It **cannot yet cancel the token on Steam's side** (JavaSteam has no
-   call for it, V7), so the screen tells you to remove the device in Steam's account security settings.
+   Keystore. **Sign out deletes them here only. It does not cancel the sign-in on Steam's side**: that sign-in stays
+   valid until you remove this device in Steam's account security settings (authorized devices), so do that after you
+   sign out. The screen says so. (Tether tries to cancel it, but the real test showed it cannot tell which of the
+   account's sign-ins is its own, and it never guesses; see the limits table below.)
 
 ## Steam Cloud sync, per game
 
@@ -65,8 +68,9 @@ On the game's page, **Steam Cloud**:
 Tether syncs only files whose names match the game's patterns (for example `user?.dat`). If you export a save over a
 file that already exists, the Android file picker may save it under a new name such as **`user1 (1).dat`**. That name
 does not match, so Tether ignores it and shows "Already in sync". **Delete or overwrite the old file first** (choose
-Replace in the picker), so the only file with the right name is the new one. (A warning in the app for near-matches
-like this is a planned follow-up.)
+Replace in the picker), so the only file with the right name is the new one. The game's Steam card now names such a
+file ("Not synced: `user1 (1).dat` (looks like `user1.dat`)…"). Only a space and a number in parentheses before the
+extension is recognised; Tether never renames or moves the file for you.
 
 ### Linking a game you added by hand
 
@@ -120,8 +124,8 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
 | Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
 | Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
-| Token revocation on sign-out | **not built, and v0.4.0 ships without it**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only, so **remove the device in Steam's account security settings** (the sign-out screen says so). Planned for v0.4.1, tested on a test account first |
-| Another Steam client running | **untested (V5):** a Tether logon might sign out a Steam client that is running on your PC with the same account. Use a different account for Tether, or expect to sign the PC client in again |
+| Token revocation on sign-out | **does not work (V7, tested 2026-12-21)**: the saved token's `jti` claim is not a plain number (three `_`-separated parts), so Tether cannot tell which of the account's sign-ins is its own and **revokes nothing**; it never guesses, because a wrong guess could cancel the PC client's or the phone app's sign-in. Sign-out first checks this and gives up before connecting. Sign-out always deletes the token here, and the screen tells you to **remove the device in Steam's account security settings**, which is the way to do it. Whether a verified mapping exists is a v0.4.2 investigation (`docs/PROGRESS.md`); until then do it by hand |
+| Another Steam client running | **checked once (V5, 2026-12-21):** with the PC client online as the same account, a Tether logon and a full sync did **not** sign the PC client out or show "logged in elsewhere". One observation on one account; if Steam changes this, use a different account for Tether |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
 | Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |
 

@@ -69,13 +69,34 @@ internal class JavaSteamAuth : SteamAuthPort {
         }
 
     /**
-     * JavaSteam has no revoke call in its high-level API (ADR 0007, V7), so this does not revoke yet: it reports that
-     * by throwing, and the controller still clears the vault and tells the user to remove the device in Steam.
+     * Would cancel this device's sign-in on Steam's side (V7): log on with the saved token, list the account's
+     * sign-ins and revoke the one the token names ([TokenRevoker]). **It does not work today:** the real test on
+     * 2026-12-21 showed that the token's `jti` is not a plain number, so the token cannot be matched to a listed
+     * sign-in and **nothing is ever revoked**. It therefore checks the `jti` first and gives up **before connecting**,
+     * so a sign-out costs no pointless Steam logon. Any failure throws, and the controller still forgets the token
+     * locally and tells the user to remove the device in Steam by hand.
      */
-    override suspend fun revoke(session: SteamSession): Unit =
-        throw SteamUnavailableException(
-            "Revoking the sign-in is not built in yet; remove the device in Steam's settings",
-        )
+    @Suppress("TooGenericExceptionCaught") // any failure is noted in the debug log and rethrown unchanged
+    override suspend fun revoke(session: SteamSession) {
+        SteamDiagnostics.note("revoke: starting, token jti is ${TokenClaims.jtiShape(session.refreshToken)}")
+        if (TokenClaims.tokenId(session.refreshToken) == null) {
+            SteamDiagnostics.note("revoke: skipped, the token cannot be matched to a sign-in on Steam")
+            throw SteamUnavailableException("This sign-in carries no id that Tether can match on Steam")
+        }
+        try {
+            withLink { link ->
+                link.logOn(session)
+                SteamDiagnostics.note("revoke: logged on")
+                TokenRevoker.revoke(session, SteamTokenRegistry(link.authenticationService))
+            }
+            SteamDiagnostics.note("revoke: done")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SteamDiagnostics.note("revoke: failed, ${e.javaClass.simpleName}: ${e.message}")
+            throw e
+        }
+    }
 
     /** Polls the same QR session, reconnecting when Steam drops the idle connection (after about 60 s). */
     private suspend fun pollUntilApproved(

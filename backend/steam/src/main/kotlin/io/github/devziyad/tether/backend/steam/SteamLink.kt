@@ -3,8 +3,10 @@
 package io.github.devziyad.tether.backend.steam
 
 import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.rpc.service.Authentication
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
 import `in`.dragonbra.javasteam.steam.handlers.steamcloud.SteamCloud
+import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback
@@ -64,6 +66,12 @@ internal class SteamLink : Closeable {
     val apps: SteamApps = checkNotNull(client.getHandler(SteamApps::class.java))
     val cloud: SteamCloud = checkNotNull(client.getHandler(SteamCloud::class.java))
     private var pump: Job? = null
+
+    /** Steam's `Authentication` service on this connection (token list and revoke, V7). Needs a logged-on link. */
+    val authenticationService: Authentication
+        get() =
+            checkNotNull(client.getHandler(SteamUnifiedMessages::class.java)) { "no unified messages handler" }
+                .createService(Authentication::class.java)
 
     /** Becomes true while Steam is disconnected; the QR login uses it to reconnect (Steam drops idle sessions). */
     @Volatile var dropped: Boolean = false

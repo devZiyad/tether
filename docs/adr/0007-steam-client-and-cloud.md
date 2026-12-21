@@ -69,7 +69,8 @@ All items were read from the jar or the sources jar, offline.
   codes). `LogOnDetails.accessToken` takes the refresh token for password-less logon. `AuthSessionDetails` defaults
   to platform type `SteamClient` and website id `Client`.
 - **Sign-out.** JavaSteam has no wrapper, but the raw `Authentication` service has `revokeRefreshToken` and
-  `enumerateTokens`, reachable through `SteamUnifiedMessages`.
+  `enumerateTokens`, reachable through `SteamUnifiedMessages`. (Using them needs the numeric token id, which Tether
+  could not derive from its token; see "Results of V5 and V7" in section 4.)
 - **Cloud.** A ready `SteamCloud` handler exists: `getAppFileListChange`, `clientFileDownload`, `beginAppUploadBatch`,
   `beginFileUpload` / `commitFileUpload`, `completeAppUploadBatch`, `signalAppLaunchIntent`, `signalAppExitSyncDone`.
   The change list has `currentChangeNumber`, `isOnlyDelta`, `pathPrefixes`, `machineNames` and `appBuildIDHwm`. Each
@@ -223,6 +224,27 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   polling path was written but **not exercised**. The login screen (3.6) must show the QR within seconds, redraw it
   when Steam refreshes it, and reconnect and continue polling the same session if the connection drops.
 
+### Results of V5 and V7 (2026-12-21, alt account, real phone and PC)
+
+- **V5: a Tether logon does not sign out a running PC Steam client.** The PC client was online as the alt account; the
+  phone then logged on with the saved token and ran a full sync (about 20 seconds). The PC client stayed online and
+  showed neither "signed out" nor "logged in elsewhere". One observation, on one account, with the default platform
+  type (`SteamClient`); the reverse direction (PC logon while Tether is connected) and the other platform types were
+  not tried. Tether holds a connection only for the duration of a job (decision 5), which limits the exposure.
+- **V7: the revoke does not work, because Tether cannot identify its own sign-in.** The raw
+  `Authentication.EnumerateTokens` / `RevokeRefreshToken` messages exist in JavaSteam 1.8.0, and revoking needs the
+  numeric `token_id` of the sign-in. The design identified Tether's token by the token's own `jti` claim, assuming a
+  plain number. The real token's `jti` has **three `_`-separated parts (19 characters)**, so the assumption was wrong
+  and the matcher refused before asking Steam for anything. Observed: the logon with the saved token was accepted, no
+  list was requested and no revoke was sent, so **nothing is known about Steam's answers** (whether `Logout` is the
+  right revoke action, whether an empty `signature` is accepted, how the list shows the sign-in). The fallback worked
+  as designed: sign-out deleted the token locally, said the sign-in was not cancelled, and the maintainer removed the
+  device by hand on the account's authorized devices page.
+- **Decision.** Do not guess how the three-part `jti` maps to `token_id`: a wrong guess could cancel the PC client's or
+  the phone app's sign-in. Sign-out checks the `jti` form first and gives up before connecting. The in-app text says
+  that sign-out only deletes the token here and that the device must be removed in Steam's settings. A v0.4.2
+  investigation (`docs/PROGRESS.md`) decides between a verified mapping and removing the revoke code for good.
+
 ## 5. Family sharing (the acceptance setup)
 
 The acceptance account is an alt in the maintainer's Steam Family that owns Hollow Knight only through sharing.
@@ -260,7 +282,8 @@ library. VAC is not the risk (no game code runs). Presence is the greyest part (
 Mitigations in the design: rare, user-driven logons; no polling; immediate back-off on `RateLimitExceeded`,
 `AccountLoginDeniedThrottle` and `LoggedInElsewhere` and no reconnect loop; honest identification (section 2.7); no
 stored password and QR login first; everything opt-in per game with an in-app disclosure that the client is
-unofficial; sign-out that revokes the token; presence off by default, owned or borrowed-and-verified games only, only
+unofficial; sign-out that deletes the token here and tells you to remove the device in Steam (a revoke on Steam's side
+was designed but does not work yet, see the V7 result in section 4); presence off by default, owned or borrowed-and-verified games only, only
 during real play. Real-account use is limited to the alt account and to steps the maintainer approves.
 
 ## 7. Consequences

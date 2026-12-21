@@ -388,12 +388,16 @@ natively); presence is visible to a friend account during a session.
 - [x] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. All four are written and say what the adapter does and
       does not do; everything not proven against Steam is marked unverified. The CHANGELOG "Unreleased" entry is
       re-read once more when 3.11 is done, as for every phase
-- [~] **Before the first release that ships Steam** (done 2026-12-21 except the JavaSteam-connection check on the
-      minified build: 19.9 MB, installs and starts on the emulator; see the Handoff): enable R8 and resource shrinking for release, with keep rules for
+- [x] **Before the first release that ships Steam** (done 2026-12-21, including the real-Steam check of the minified
+      build: 19.9 MB, a logon, a listing and a download worked; see the Handoff): enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
       unminified debug figure (maintainer request, 2026-12-20)
-- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9).
+- [x] 3.11 Acceptance (manual, alt account, with approval). **Done 2026-12-21 for the save sync** (Stages 2 and 3
+      below: download, upload and PC to Android, all passed on the real phone and PC). **Not done, and shipped as
+      documented limits:** the presence check against a friend account and the borrowed-game presence test (V9);
+      presence is written but was never sent to Steam. The text below is the plan as written.
+      Original scope: manual, alt account, with approval, including the borrowed-game presence test (V9).
       **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private and the port only has
       per-slot import/export (slots 1 to 4), so the test uses manual export/import through
       `/sdcard/Tether-test/HollowKnight/`. Slot 1 exports as `user1.dat` (64,454 B), which matches the cloud name
@@ -411,13 +415,71 @@ natively); presence is visible to a friend account during a session.
 
 ### Follow-ups after v0.4.0 (decided by the maintainer, 2026-12-21)
 
-- [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
-      with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
-      security settings.
-- [ ] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
-      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`.
-- [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
+- [~] **Revoke the token on Steam's side at sign-out (V7).** v0.4.0 shipped without it. v0.4.1 has the code, written
+      against fakes, and the real test on the alt (2026-12-21) showed it **does not work**: the token's `jti` is not a
+      plain number, so nothing can be matched and nothing is revoked. Shipped as a documented limit ("remove the device
+      by hand"); the investigation is planned as v0.4.2, below.
+- [x] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
+      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`. Done in v0.4.1 step 1 to 3 below.
+
+#### v0.4.1 plan (branch `fix/v0.4.1`, from `main` at v0.4.0; written 2026-12-21 while the maintainer was away)
+
+Scope: only what can be built and tested against fakes and the emulator. Nothing is merged or tagged; the branch stays
+unmerged until the maintainer decides.
+
+- [x] 0. Branch `fix/v0.4.1` from `main`; this plan.
+- [x] 1. `NearMatches` (pure, `:backend:steam`): from the local file names of a linked game's folder (unfiltered) and its
+      `CloudMapping`, find files that do not match the patterns but would if Android's duplicate suffix (`name (1).ext`)
+      were removed. Nothing is changed or synced; 8 JVM tests, including that a file that already matches is never
+      reported and that an unsafe path never is.
+- [x] 2. Wiring: `AppSyncPorts.allFileNames` lists a game's folder without the pattern filter;
+      `SteamSyncPorts.nearMatches`; a warning on the game page's Steam card, read each time the page opens.
+      The folder listing moved into `UnfilteredFileNames` (needs only the DB and `FolderAccess`) and has 4 emulator
+      tests (API 29, in-memory Room, a fake folder): lists files the patterns hide, feeds `NearMatches`, a revoked
+      folder and a location in another format give null. `SteamSyncPorts.nearMatches` itself has 3 emulator tests over
+      the real `AppSyncPorts` and an in-memory database (only the folder and Steam are fakes): a linked manual game with
+      `user1 (1).dat` is reported, one with proper names and an unlinked game are not. The card itself was checked on
+      the maintainer's phone in step 5 (no automated Compose test).
+- [x] 3. Docs: `docs/steam.md`, CHANGELOG `[Unreleased]`, this file.
+- [x] 4. **V7 against fakes** (the maintainer allowed this while away; the real test in step 5 showed the matching
+      rule cannot work): `TokenRevoker` (pure) revokes only the sign-in
+      whose id the token's own `jti` claim gives, and only if exactly one listed sign-in has it; otherwise it revokes
+      nothing and throws. `SteamTokenRegistry` builds the raw `EnumerateTokens` / `RevokeRefreshToken` requests;
+      `JavaSteamAuth.revoke` logs on with the saved token and uses them. Sign-out already forgot the token locally
+      and showed "remove the device in Steam" when the revoke fails (tests in `SteamLoginControllerTest`); 7 new JVM
+      tests for the revoker. **Never sent to Steam.**
+- [x] 5. **Real tests on the phone, PC and alt (2026-12-21, with the maintainer, step by step), then the docs.**
+      - *Install:* the `fix/v0.4.1` debug build was installed over the app on the S23 (data kept).
+      - *Near-match warning:* with a copy `user1 (1).dat` in `/sdcard/Tether-test/HollowKnight/` the Hollow Knight card
+        showed the red "Not synced: "user1 (1).dat" (looks like "user1.dat")…" text; the copy was removed again.
+      - *V5:* with the PC client online as the alt, a Tether logon and a full sync did **not** sign the PC client out
+        (no "signed out", no "logged in elsewhere"). One observation on one account.
+      - *V7:* sign-out logged on fine, but the token's `jti` is 19 characters in 3 `_`-separated parts, not a plain
+        number, so the matcher refused: **no list was requested and no revoke was sent**. The fallback worked (token
+        deleted locally, the screen said it was not cancelled) and the maintainer removed the device by hand. Nothing
+        is known about Steam's answers to `EnumerateTokens` / `RevokeRefreshToken`.
+      - *Changes:* the revoke checks the `jti` first and gives up before connecting (a test needs no network); the
+        Steam screen's notice and sign-out card now say that sign-out only deletes the token here and the device must
+        be removed in Steam's settings; CHANGELOG, `docs/steam.md` and ADR 0007 record V5 and V7 as above; revoke steps
+        are logged to logcat (debug build only, no tokens, ids or names).
+- [x] **V5:** does a Tether logon sign out a running PC Steam client. **Answered 2026-12-21: no** (one observation).
 - [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
+
+#### v0.4.2 investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
+
+**Verify the jti to Steam token-id mapping.** One more sign-in and sign-out cycle on the alt, **with the maintainer's
+approval each time**, that logs the account's sign-in list (count, connected flags and, for the sign-in just made, the
+fields that could identify it) next to the token's `jti` shape, to learn how the three-part `jti` relates to the
+numeric `token_id`. Never log tokens, account names or other devices' ids. Two acceptable outcomes:
+
+- **(a) A verified mapping:** the rule is proven on the alt (exactly one sign-in matches, the revoke is accepted, the
+  device leaves the authorized devices list, and the PC client's and any other sign-in are untouched). Then ship a
+  working revoke and update the docs and the in-app text.
+- **(b) Not possible through JavaSteam** (no safe way to tell which sign-in is Tether's): **remove the revoke code**
+  (`TokenRevoker`, `SteamTokenRegistry`, the `Authentication` service use in `SteamLink`) and keep "remove the device by
+  hand" as the documented, permanent way, in the app text, `docs/steam.md` and ADR 0007.
+
+Until then v0.4.1's behaviour stands: sign-out deletes the token here, never revokes, and says so.
 
 ### Phase 3 follow-ups to do before shipping (raised by the maintainer, 2026-12-20, during the Stage 1 trial)
 
@@ -462,11 +524,13 @@ natively); presence is visible to a friend account during a session.
 No intermediate tag. The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml` form, the
 volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until step 3. Order:
 
-1. [ ] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
+1. [x] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
       `registry-pin.txt` and regenerate `app/src/main/assets/registry.json` with `build-index`), then R8 with keep rules
       (item above) and the CHANGELOG `0.4.0` entry. All of it passes the full build, including the drift check.
-2. [ ] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.**
-3. [ ] **Registry:** bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
+2. [x] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.** (Merge commit
+      `d4aa60f`, tag `v0.4.0`.)
+3. [x] **Registry:** (done: `chore(ci): pin tether validator to v0.4.0` is `077da4e`, merged as `2c2915f`, registry tag
+      `v0.4.0`; `TETHER_REF` is `v0.4.0`.) Bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
       (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch and tag the registry. The bump
       changes only the workflow file, so the profile content and the app's bundled copy stay identical and the drift
       check still passes. (The new `steam-` format rule is enforced by the registry's CI only after this bump; the app's
@@ -520,13 +584,16 @@ V1 file names, prefixes and platform flags of PC-written files · V2 root overri
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
 and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
-(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); open: V5, V7, V9, and removing
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); **V5 answered 2026-12-21: no sign-out of the PC client; V7: the revoke does not work, the token's `jti` cannot be matched (see ADR 0007 and the v0.4.2 investigation);** open: V9, and removing
 files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)
 
-**Where things stand (2026-12-21).** Branch `phase-3-steam` is pushed; nothing is merged or tagged. The registry branch
-`phase-3-steam` in `../tether-registry` is pushed and unmerged. Steam Cloud sync works end to end on the alt account
+**Update (later on 2026-12-21): Phase 3 is released.** Both repos were merged to `main` and tagged `v0.4.0`; the
+paragraph below is the state before that and is kept as history.
+
+**Where things stand (2026-12-21, before the release).** Branch `phase-3-steam` is pushed; nothing is merged or tagged.
+The registry branch `phase-3-steam` in `../tether-registry` is pushed and unmerged. Steam Cloud sync works end to end on the alt account
 (QR login, listing, download, upload, both directions with the PC client). Built on top of that this stretch: edit,
 remove, hide and pause for games and edit for folders; per-remote status lines; the ownership failure reason; Steam
 name search with a "Request this game" path (search the existing requests first, then the prefilled form); the
