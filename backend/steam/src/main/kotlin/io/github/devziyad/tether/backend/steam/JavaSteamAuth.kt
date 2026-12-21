@@ -69,13 +69,16 @@ internal class JavaSteamAuth : SteamAuthPort {
         }
 
     /**
-     * JavaSteam has no revoke call in its high-level API (ADR 0007, V7), so this does not revoke yet: it reports that
-     * by throwing, and the controller still clears the vault and tells the user to remove the device in Steam.
+     * Cancels this device's sign-in on Steam's side (V7): logs on with the saved token, lists the account's sign-ins
+     * and revokes the one the token names ([TokenRevoker]). Any failure throws, and the controller still forgets the
+     * token locally and tells the user to remove the device in Steam. **Never sent to Steam yet.**
      */
-    override suspend fun revoke(session: SteamSession): Unit =
-        throw SteamUnavailableException(
-            "Revoking the sign-in is not built in yet; remove the device in Steam's settings",
-        )
+    override suspend fun revoke(session: SteamSession) {
+        withLink { link ->
+            link.logOn(session)
+            TokenRevoker.revoke(session, SteamTokenRegistry(link.authenticationService))
+        }
+    }
 
     /** Polls the same QR session, reconnecting when Steam drops the idle connection (after about 60 s). */
     private suspend fun pollUntilApproved(

@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.backend.steam
+
+/** One sign-in (refresh token) Steam lists for the account: its id, never its text. */
+internal data class RegisteredToken(
+    val tokenId: Long,
+)
+
+/** The account's list of sign-ins on Steam's side. The JavaSteam implementation is [SteamTokenRegistry]. */
+internal interface TokenRegistry {
+    /** Every active sign-in of the signed-in account. Throws if Steam cannot answer. */
+    suspend fun list(): List<RegisteredToken>
+
+    /** Revokes the sign-in with [tokenId] for [steamId]. Throws if Steam refuses. */
+    suspend fun revoke(
+        tokenId: Long,
+        steamId: Long,
+    )
+}
+
+/**
+ * Cancels Tether's own sign-in on Steam's side (V7, ADR 0007), and **only** that one.
+ *
+ * Tether's token is identified by the id inside the token itself ([TokenClaims.tokenId]) and revoked only if exactly
+ * one listed sign-in has that id. When the token carries no usable id, or the list does not contain it exactly once,
+ * **nothing is revoked** and an exception says so: guessing could cancel the PC client's or the phone app's
+ * sign-in, which is worse than leaving ours to be removed by hand. The caller (`SteamLoginController.signOut`)
+ * forgets the token locally whatever happens here and tells the user to remove the device in Steam's security
+ * settings.
+ *
+ * **Unverified against Steam:** that the token's `jti` claim is a plain number equal to Steam's token id. If it is not,
+ * this never revokes anything, and the sign-out screen says so.
+ */
+internal object TokenRevoker {
+    suspend fun revoke(
+        session: SteamSession,
+        registry: TokenRegistry,
+    ) {
+        val id =
+            TokenClaims.tokenId(session.refreshToken)
+                ?: throw SteamUnavailableException("This sign-in carries no id that Tether can match on Steam")
+        require(session.steamId != 0L) { "The account's Steam id is unknown" }
+        val matches = registry.list().filter { it.tokenId == id }
+        if (matches.size != 1) {
+            throw SteamUnavailableException(
+                "Tether's sign-in was not found exactly once in the account's list (found ${matches.size})",
+            )
+        }
+        registry.revoke(id, session.steamId)
+    }
+}

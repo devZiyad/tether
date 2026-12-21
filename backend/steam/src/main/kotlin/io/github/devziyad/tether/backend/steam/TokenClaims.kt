@@ -33,6 +33,20 @@ internal object TokenClaims {
         return audience?.split(',')?.any { it.trim().trim('"') == "renew" } ?: false
     }
 
+    /**
+     * The token's own id, if its `jti` claim is a plain decimal number. Anything else (a missing claim, hex, parts
+     * joined by `_`) gives null: the form of Steam's `jti` is not verified, and a wrong guess could name another
+     * sign-in (see [TokenRevoker]).
+     */
+    fun tokenId(token: String): Long? =
+        payload(token)?.let {
+            Regex("\"jti\"\\s*:\\s*\"(\\d{1,18})\"")
+                .find(it)
+                ?.groupValues
+                ?.get(1)
+                ?.toLongOrNull()
+        }
+
     private fun number(
         json: String,
         name: String,
