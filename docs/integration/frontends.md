@@ -40,12 +40,16 @@ Tether refuses a forwarded intent whose action shares a file or asks for a photo
 `CHOOSER` and the camera capture actions). Android turns the extras of those actions into file access by itself, and that
 access would be given in Tether's name.
 
+Extras must be plain: text, numbers, true/false, addresses (`Uri`), and arrays, lists or bundles of those. An intent with
+another intent, clip data or any other object in its extras is refused, because Tether cannot check what it would pass on.
+
 ### Repeated requests
 
 - A second request while Tether's screen is open replaces the first one. If it is for the same game or runner, the sync
   that is running goes on.
-- For a game that also syncs with Steam Cloud, a clean Steam answer is used again for one minute, and after a failure the
-  next Steam sync waits until 10 seconds have passed. Your own server is asked every time.
+- For a game that also syncs with Steam Cloud, a clean Steam answer is used again for one minute as long as the save on
+  this device has not changed, and after a failure the next Steam sync waits until 10 seconds have passed. Your own server
+  is asked every time. The sync after a game closes is never skipped or held back by this.
 
 ### Failure and visibility
 

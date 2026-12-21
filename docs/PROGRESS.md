@@ -477,11 +477,17 @@ change and Steam logon needs the maintainer's approval first.
       - *File access:* `LaunchPlanner` refuses the share, chooser and camera actions, whatever their extras say. A request
         with extras Tether cannot read is refused too (it crashed; found while writing the tests).
       - *Refused start:* `startGame` turns every refusal into a message on the "Not started" screen.
-      - *Steam:* `SteamBackoff` (30 min after throttling, 5 min after a taken session, in memory, shared by cloud,
+      - *Steam:* `SteamBackoff` (30 min after throttling, 5 min after a taken session, shared by cloud,
         licenses and presence) and `LaunchCooldown` around the Steam coordinator only (a clean answer is used again for
         60 s; 10 s between tries otherwise). The times are our choice, Steam publishes none. Fakes only, no real logon.
       - *Second request:* the latest one wins; one for the same game or runner keeps the running sync.
-      - Checked with the whole instrumented suite on the API 29 emulator (83 tests), not on a phone.
+      - *After the maintainer's review (2026-12-22), each with a test that failed first:* a launch reuses a Steam answer only
+        while the local save has the same content, and a launch sync that ends after another sync is not reused (the sync
+        after a game closes never used it); the pause is saved, so a restart does not end it, and it is shown on the Steam
+        screen and in every refusal; a forwarded intent with anything but plain extras is refused.
+      - Checked with the whole instrumented suite on the API 29 emulator (88 tests), not on a phone.
+      - **Before the merge:** build and test every commit of this branch in a temporary worktree, and run all instrumented
+        tests again on the finished code.
 - [ ] 3. Version: one source for `versionName`, derived `versionCode = major * 10000 + minor * 100 + patch` (0.4.2 is
       402), and a check that the tag matches in CI and in the pre-push hook.
 - [ ] 3b. Token revocation investigation, listing step only (after 3 and **before 4**, because it must update the app
