@@ -29,7 +29,8 @@ import java.util.Date
  */
 internal class JavaSteamCloud(
     session: SteamSession,
-    private val renewer: SessionRenewer? = null,
+    private val renewer: SessionRenewer,
+    private val backoff: SteamBackoff,
 ) : SteamCloudPort {
     /** The session in use: replaced when a logon needed a renewed token, so later calls use the new one. */
     @Volatile private var session: SteamSession = session
@@ -248,8 +249,10 @@ internal class JavaSteamCloud(
     private suspend fun <T> withSteam(block: suspend (SteamLink) -> T): T {
         val link = SteamLink()
         try {
-            link.connect()
-            session = link.logOn(session, renewer)
+            backoff.guard {
+                link.connect()
+                session = link.logOn(session, renewer)
+            }
             return block(link)
         } finally {
             link.finish()

@@ -22,6 +22,9 @@ public class JavaSteamServices(
     /** Renews a saved sign-in that Steam refuses (once, never in a loop) and saves the new token (ADR 0007, V6). */
     private val renewer = SessionRenewer(vault, now)
 
+    /** Shared by the cloud, the license list and presence: a refusal in one of them pauses all three. */
+    private val backoff = SteamBackoff(now)
+
     override val auth: SteamAuthPort = JavaSteamAuth()
 
     private class Cached(
@@ -33,7 +36,7 @@ public class JavaSteamServices(
     private val ownershipLock = Mutex()
     private var cached: Cached? = null
 
-    override suspend fun cloud(): SteamCloudPort? = vault.load()?.let { JavaSteamCloud(it, renewer) }
+    override suspend fun cloud(): SteamCloudPort? = vault.load()?.let { JavaSteamCloud(it, renewer, backoff) }
 
     /**
      * What the licenses say. Reading them is a whole Steam logon, and screens ask often, so the answer is kept for
@@ -44,12 +47,13 @@ public class JavaSteamServices(
         return ownershipLock.withLock {
             val hit = cached?.takeIf { it.steamId == session.steamId && now() - it.at < OWNERSHIP_TTL_MS }
             hit?.ownership
-                ?: (readLicenses?.invoke(session) ?: JavaSteamLibrary.read(session, renewer))
+                ?: backoff
+                    .guard { readLicenses?.invoke(session) ?: JavaSteamLibrary.read(session, renewer) }
                     .also { cached = Cached(session.steamId, now(), it) }
         }
     }
 
-    override suspend fun presence(): SteamPresencePort? = vault.load()?.let { JavaSteamPresence(it, renewer) }
+    override suspend fun presence(): SteamPresencePort? = vault.load()?.let { JavaSteamPresence(it, renewer, backoff) }
 
     private companion object {
         const val OWNERSHIP_TTL_MS = 10 * 60_000L

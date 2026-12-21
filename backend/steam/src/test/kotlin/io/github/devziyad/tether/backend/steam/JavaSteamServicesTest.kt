@@ -5,6 +5,7 @@ package io.github.devziyad.tether.backend.steam
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -62,6 +63,21 @@ class JavaSteamServicesTest {
             s.ownership()
             vault.session = SteamSession("another_account", 200L, "another-token")
             s.ownership()
+            assertEquals(2, reads)
+        }
+
+    @Test
+    fun afterSteamThrottlesNothingLogsOnAgainUntilThePauseIsOver() =
+        runBlocking {
+            val s =
+                JavaSteamServices(Vault(account), { clock }) {
+                    reads++
+                    throw SteamThrottledException("Steam asked Tether to slow down")
+                }
+            repeat(5) { assertFailsWith<SteamThrottledException> { s.ownership() } }
+            assertEquals(1, reads)
+            clock = 30 * 60_000L
+            assertFailsWith<SteamThrottledException> { s.ownership() }
             assertEquals(2, reads)
         }
 

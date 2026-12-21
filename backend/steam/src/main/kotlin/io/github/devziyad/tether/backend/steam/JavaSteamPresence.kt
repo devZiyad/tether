@@ -21,7 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class JavaSteamPresence(
     session: SteamSession,
-    private val renewer: SessionRenewer? = null,
+    private val renewer: SessionRenewer,
+    private val backoff: SteamBackoff,
 ) : SteamPresencePort {
     @Volatile private var session: SteamSession = session
     private var link: SteamLink? = null
@@ -38,8 +39,10 @@ internal class JavaSteamPresence(
             firstState.complete(it.isPlayingBlocked)
             blocked.tryEmit(it.isPlayingBlocked)
         }
-        fresh.connect()
-        session = fresh.logOn(session, renewer)
+        backoff.guard {
+            fresh.connect()
+            session = fresh.logOn(session, renewer)
+        }
         return fresh
     }
 
