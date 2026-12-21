@@ -414,8 +414,25 @@ natively); presence is visible to a friend account during a session.
 - [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
       with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
       security settings.
-- [ ] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
-      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`.
+- [x] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
+      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`. Done in v0.4.1 step 1 to 3 below.
+
+#### v0.4.1 plan (branch `fix/v0.4.1`, from `main` at v0.4.0; written 2026-12-21 while the maintainer was away)
+
+Scope: only what can be built and tested against fakes and the emulator. Nothing is merged or tagged; the branch stays
+unmerged until the maintainer decides.
+
+- [x] 0. Branch `fix/v0.4.1` from `main`; this plan.
+- [ ] 1. `NearMatches` (pure, `:backend:steam`): from the local file names of a linked game's folder (unfiltered) and its
+      `CloudMapping`, find files that do not match the patterns but would if Android's duplicate suffix (`name (1).ext`)
+      were removed. Nothing is changed or synced; unit tests, including that a file that already matches is never
+      reported.
+- [ ] 2. Wiring: `AppSyncPorts` lists a game's folder without the pattern filter; `SteamSyncPorts.nearMatches`; a
+      warning on the game page's Steam card ("`user1 (1).dat` is not synced because its name does not match `user?.dat`;
+      delete or replace the old file").
+- [ ] 3. Docs: `docs/steam.md` (the "planned follow-up" sentence), CHANGELOG `[Unreleased]`, this file.
+- Waiting for the maintainer (needs real Steam or the phone): **V7 revoke at sign-out** (raw message, alt account
+  approval), **V5** (does a Tether logon sign out the PC client), checking the warning on the phone.
 - [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
 - [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
 
