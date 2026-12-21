@@ -7,17 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Checked on a real phone and PC with the test account (2026-12-21): a Tether logon does **not** sign out a running
+PC Steam client (V5), and sign-out does **not** cancel the sign-in on Steam's side (V7, below).
+
 ### Added
 
-- Sign-out now tries to cancel Tether's own sign-in on Steam's side (the raw `Authentication` messages that list the
-  account's sign-ins and revoke one). **Written and tested against fakes only; never sent to Steam.** It revokes only
-  the sign-in that the token itself names, and nothing if it cannot tell which that is (it is unverified that the
-  token's `jti` is Steam's token id). Sign-out still always deletes the token here and says so when the cancel fails,
-  telling you to remove the device in Steam's account security settings.
 - The game page's Steam card warns about a save that the file picker saved under a new name such as `user1 (1).dat`.
   Its name does not match the game's patterns, so sync ignored it without a word (and said "Already in sync"). The
   warning names the file and says to delete or replace the old one. Only that one name form is recognised; nothing is
   renamed, moved or synced for you.
+
+### Changed
+
+- The Steam screen and the sign-out notice now say plainly that **sign-out only deletes the token on this device**: the
+  sign-in stays valid on Steam's side until you remove the device in Steam's account security settings (authorized
+  devices). Remove it there after you sign out.
+
+### Known limits
+
+- **Cancelling the sign-in on Steam's side does not work (V7).** Sign-out tries it, using Steam's own `Authentication`
+  messages, but the real test showed that the saved token's `jti` claim is not a plain number, so Tether cannot tell
+  which of the account's sign-ins is its own and **revokes nothing** (it never guesses, because a wrong guess could
+  cancel the PC client's or the phone app's sign-in). Sign-out checks this first and gives up before connecting to
+  Steam. A verified way of matching is a follow-up (`docs/PROGRESS.md`, v0.4.2 investigation); until then, remove the
+  device by hand.
 
 ## [0.4.0] - 2026-12-21
 

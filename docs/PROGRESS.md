@@ -415,9 +415,10 @@ natively); presence is visible to a friend account during a session.
 
 ### Follow-ups after v0.4.0 (decided by the maintainer, 2026-12-21)
 
-- [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
-      with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
-      security settings. **Code written against fakes on `fix/v0.4.1` (plan step 4); the real test is still open.**
+- [~] **Revoke the token on Steam's side at sign-out (V7).** v0.4.0 shipped without it. v0.4.1 has the code, written
+      against fakes, and the real test on the alt (2026-12-21) showed it **does not work**: the token's `jti` is not a
+      plain number, so nothing can be matched and nothing is revoked. Shipped as a documented limit ("remove the device
+      by hand"); the investigation is planned as v0.4.2, below.
 - [x] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
       `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`. Done in v0.4.1 step 1 to 3 below.
 
@@ -437,22 +438,48 @@ unmerged until the maintainer decides.
       tests (API 29, in-memory Room, a fake folder): lists files the patterns hide, feeds `NearMatches`, a revoked
       folder and a location in another format give null. `SteamSyncPorts.nearMatches` itself has 3 emulator tests over
       the real `AppSyncPorts` and an in-memory database (only the folder and Steam are fakes): a linked manual game with
-      `user1 (1).dat` is reported, one with proper names and an unlinked game are not. **Not tested:** the card on a
-      screen (the text is tested, the Compose card is not).
+      `user1 (1).dat` is reported, one with proper names and an unlinked game are not. The card itself was checked on
+      the maintainer's phone in step 5 (no automated Compose test).
 - [x] 3. Docs: `docs/steam.md`, CHANGELOG `[Unreleased]`, this file.
-- [x] 4. **V7 against fakes** (the maintainer allowed this while away): `TokenRevoker` (pure) revokes only the sign-in
+- [x] 4. **V7 against fakes** (the maintainer allowed this while away; the real test in step 5 showed the matching
+      rule cannot work): `TokenRevoker` (pure) revokes only the sign-in
       whose id the token's own `jti` claim gives, and only if exactly one listed sign-in has it; otherwise it revokes
       nothing and throws. `SteamTokenRegistry` builds the raw `EnumerateTokens` / `RevokeRefreshToken` requests;
       `JavaSteamAuth.revoke` logs on with the saved token and uses them. Sign-out already forgot the token locally
       and showed "remove the device in Steam" when the revoke fails (tests in `SteamLoginControllerTest`); 7 new JVM
       tests for the revoker. **Never sent to Steam.**
-- Waiting for the maintainer (needs real Steam or the phone): **the real V7 test on the alt account** (approval; last,
-  because it ends the session). It must settle: is the token's `jti` the token id (if not, the matching rule has to
-  change; today it then revokes nothing), is `Logout` the right revoke action, is an empty `signature` accepted, and
-  does the device leave Steam's list. **V5** (does a Tether logon sign out the PC client); checking the warning on the
-  phone; merge and tag `v0.4.1` (rename the CHANGELOG entry then).
-- [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
+- [x] 5. **Real tests on the phone, PC and alt (2026-12-21, with the maintainer, step by step), then the docs.**
+      - *Install:* the `fix/v0.4.1` debug build was installed over the app on the S23 (data kept).
+      - *Near-match warning:* with a copy `user1 (1).dat` in `/sdcard/Tether-test/HollowKnight/` the Hollow Knight card
+        showed the red "Not synced: "user1 (1).dat" (looks like "user1.dat")…" text; the copy was removed again.
+      - *V5:* with the PC client online as the alt, a Tether logon and a full sync did **not** sign the PC client out
+        (no "signed out", no "logged in elsewhere"). One observation on one account.
+      - *V7:* sign-out logged on fine, but the token's `jti` is 19 characters in 3 `_`-separated parts, not a plain
+        number, so the matcher refused: **no list was requested and no revoke was sent**. The fallback worked (token
+        deleted locally, the screen said it was not cancelled) and the maintainer removed the device by hand. Nothing
+        is known about Steam's answers to `EnumerateTokens` / `RevokeRefreshToken`.
+      - *Changes:* the revoke checks the `jti` first and gives up before connecting (a test needs no network); the
+        Steam screen's notice and sign-out card now say that sign-out only deletes the token here and the device must
+        be removed in Steam's settings; CHANGELOG, `docs/steam.md` and ADR 0007 record V5 and V7 as above; revoke steps
+        are logged to logcat (debug build only, no tokens, ids or names).
+- [x] **V5:** does a Tether logon sign out a running PC Steam client. **Answered 2026-12-21: no** (one observation).
 - [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
+
+#### v0.4.2 investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
+
+**Verify the jti to Steam token-id mapping.** One more sign-in and sign-out cycle on the alt, **with the maintainer's
+approval each time**, that logs the account's sign-in list (count, connected flags and, for the sign-in just made, the
+fields that could identify it) next to the token's `jti` shape, to learn how the three-part `jti` relates to the
+numeric `token_id`. Never log tokens, account names or other devices' ids. Two acceptable outcomes:
+
+- **(a) A verified mapping:** the rule is proven on the alt (exactly one sign-in matches, the revoke is accepted, the
+  device leaves the authorized devices list, and the PC client's and any other sign-in are untouched). Then ship a
+  working revoke and update the docs and the in-app text.
+- **(b) Not possible through JavaSteam** (no safe way to tell which sign-in is Tether's): **remove the revoke code**
+  (`TokenRevoker`, `SteamTokenRegistry`, the `Authentication` service use in `SteamLink`) and keep "remove the device by
+  hand" as the documented, permanent way, in the app text, `docs/steam.md` and ADR 0007.
+
+Until then v0.4.1's behaviour stands: sign-out deletes the token here, never revokes, and says so.
 
 ### Phase 3 follow-ups to do before shipping (raised by the maintainer, 2026-12-20, during the Stage 1 trial)
 
@@ -557,7 +584,7 @@ V1 file names, prefixes and platform flags of PC-written files · V2 root overri
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
 and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
-(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); open: V5, V7, V9, and removing
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); **V5 answered 2026-12-21: no sign-out of the PC client; V7: the revoke does not work, the token's `jti` cannot be matched (see ADR 0007 and the v0.4.2 investigation);** open: V9, and removing
 files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)
