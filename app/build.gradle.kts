@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        // A separate app (its name is in src/debug/res), so a debug build never replaces an installed Tether or its data.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             // R8 with keep rules for JavaSteam and protobuf, which are reached by reflection (proguard-rules.pro).
             isMinifyEnabled = true

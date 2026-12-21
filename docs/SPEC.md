@@ -447,7 +447,8 @@ Rules:
 
 ## 10. Project defaults (decided)
 
-- Name: **Tether**. Package / applicationId: `io.github.devziyad.tether`.
+- Name: **Tether**. Package / applicationId: `io.github.devziyad.tether`. Debug builds are a separate app, **Tether
+  Debug**, with the id suffix `.debug`.
 - Repos: `devZiyad/tether` (app + SDK) and `devZiyad/tether-registry`.
 - Min SDK 29; distribution via GitHub Releases first, F-Droid later.
 - Test devices: an Android handheld + a phone; WebDAV test server via `rclone serve webdav` in Docker on the owner's home server (ask before running anything there).

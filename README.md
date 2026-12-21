@@ -51,6 +51,9 @@ Requirements:
 ./gradlew :app:installDebug   # install on a connected device
 ```
 
+A debug build is a separate app, **Tether Debug** (`io.github.devziyad.tether.debug`), with its own data. It installs next
+to Tether, not over it.
+
 ## Modules
 
 See SPEC section 3 for the full layout. `:transform`, `:sdk` and `:sdk-sample` are still stubs; each is filled in by

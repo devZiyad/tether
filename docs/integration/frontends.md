@@ -20,6 +20,8 @@ resolved silently), then starts the game.
 | Extra `io.github.devziyad.tether.extra.LAUNCH_INTENT` (Intent) | The intent the frontend would have used to start the game. Tether syncs the games of that runner, then sends this intent. |
 
 Send **one** of the two extras. The package name of Tether is the application id `io.github.devziyad.tether`.
+(A debug build is a separate app, `io.github.devziyad.tether.debug`, that answers the same action. Always set the package,
+as in the examples below, so Android does not have to ask which one is meant.)
 
 ### What Tether does
 
