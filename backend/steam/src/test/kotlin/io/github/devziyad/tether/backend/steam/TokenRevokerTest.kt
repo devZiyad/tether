@@ -106,6 +106,15 @@ class TokenRevokerTest {
     }
 
     @Test
+    fun `the jti shape for the log never contains the value`() {
+        val decimal = TokenClaims.jtiShape(jwt("""{"jti":"4242"}"""))
+        assertEquals("decimal, 4 digits", decimal)
+        val other = TokenClaims.jtiShape(jwt("""{"jti":"18C3_2320D4F0_6D6B0"}"""))
+        assertTrue("part(s)" in other && "18C3" !in other && "2320D4F0" !in other, other)
+        assertEquals("no jti claim", TokenClaims.jtiShape(jwt("""{"aud":["client"]}""")))
+    }
+
+    @Test
     fun `token id is read only from a plain decimal jti`() {
         assertEquals(4242L, TokenClaims.tokenId(jwt("""{"jti":"4242"}""")))
         assertNull(TokenClaims.tokenId(jwt("""{"jti":"abc"}""")))

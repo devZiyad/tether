@@ -47,6 +47,19 @@ internal object TokenClaims {
                 ?.toLongOrNull()
         }
 
+    /**
+     * What the token's `jti` claim looks like, for the debug log only: never its value. Tells a missing claim, a plain
+     * decimal number and any other form (with its length and how many `_`-separated parts it has) apart.
+     */
+    fun jtiShape(token: String): String {
+        val value = payload(token)?.let { Regex("\"jti\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) }
+        return when {
+            value == null -> "no jti claim"
+            value.matches(Regex("\\d{1,18}")) -> "decimal, ${value.length} digits"
+            else -> "other, ${value.length} chars, ${value.split('_').size} part(s)"
+        }
+    }
+
     private fun number(
         json: String,
         name: String,

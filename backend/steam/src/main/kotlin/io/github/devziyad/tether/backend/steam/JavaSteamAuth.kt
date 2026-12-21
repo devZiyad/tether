@@ -73,10 +73,21 @@ internal class JavaSteamAuth : SteamAuthPort {
      * and revokes the one the token names ([TokenRevoker]). Any failure throws, and the controller still forgets the
      * token locally and tells the user to remove the device in Steam. **Never sent to Steam yet.**
      */
+    @Suppress("TooGenericExceptionCaught") // any failure is noted in the debug log and rethrown unchanged
     override suspend fun revoke(session: SteamSession) {
-        withLink { link ->
-            link.logOn(session)
-            TokenRevoker.revoke(session, SteamTokenRegistry(link.authenticationService))
+        SteamDiagnostics.note("revoke: starting")
+        try {
+            withLink { link ->
+                link.logOn(session)
+                SteamDiagnostics.note("revoke: logged on")
+                TokenRevoker.revoke(session, SteamTokenRegistry(link.authenticationService))
+            }
+            SteamDiagnostics.note("revoke: done")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SteamDiagnostics.note("revoke: failed, ${e.javaClass.simpleName}: ${e.message}")
+            throw e
         }
     }
 

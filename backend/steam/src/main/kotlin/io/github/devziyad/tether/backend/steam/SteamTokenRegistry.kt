@@ -22,12 +22,13 @@ internal class SteamTokenRegistry(
     override suspend fun list(): List<RegisteredToken> {
         val request = CAuthentication_RefreshToken_Enumerate_Request.newBuilder().setIncludeRevoked(false).build()
         val response = service.enumerateTokens(request).toFuture().awaitFuture()
+        SteamDiagnostics.note("revoke: EnumerateTokens answered ${response.result}")
         if (response.result !=
             EResult.OK
         ) {
             throw SteamUnavailableException("Steam refused the sign-in list: ${response.result}")
         }
-        return response.body.refreshTokensList.map { RegisteredToken(it.tokenId) }
+        return response.body.refreshTokensList.map { RegisteredToken(it.tokenId, it.loggedIn) }
     }
 
     override suspend fun revoke(
@@ -42,6 +43,7 @@ internal class SteamTokenRegistry(
                 .setRevokeAction(EAuthTokenRevokeAction.k_EAuthTokenRevokeLogout)
                 .build()
         val response = service.revokeRefreshToken(request).toFuture().awaitFuture()
+        SteamDiagnostics.note("revoke: RevokeRefreshToken answered ${response.result}")
         if (response.result !=
             EResult.OK
         ) {

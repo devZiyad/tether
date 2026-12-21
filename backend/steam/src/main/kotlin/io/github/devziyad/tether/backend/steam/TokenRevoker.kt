@@ -5,6 +5,8 @@ package io.github.devziyad.tether.backend.steam
 /** One sign-in (refresh token) Steam lists for the account: its id, never its text. */
 internal data class RegisteredToken(
     val tokenId: Long,
+    /** Steam says this sign-in is connected right now. Only counted in the debug log, never used to choose. */
+    val loggedIn: Boolean = false,
 )
 
 /** The account's list of sign-ins on Steam's side. The JavaSteam implementation is [SteamTokenRegistry]. */
@@ -37,11 +39,17 @@ internal object TokenRevoker {
         session: SteamSession,
         registry: TokenRegistry,
     ) {
+        SteamDiagnostics.note("revoke: token jti is ${TokenClaims.jtiShape(session.refreshToken)}")
         val id =
             TokenClaims.tokenId(session.refreshToken)
                 ?: throw SteamUnavailableException("This sign-in carries no id that Tether can match on Steam")
         require(session.steamId != 0L) { "The account's Steam id is unknown" }
-        val matches = registry.list().filter { it.tokenId == id }
+        val listed = registry.list()
+        val matches = listed.filter { it.tokenId == id }
+        SteamDiagnostics.note(
+            "revoke: Steam lists ${listed.size} sign-in(s), ${listed.count { it.loggedIn }} connected, " +
+                "${matches.size} match the token's id",
+        )
         if (matches.size != 1) {
             throw SteamUnavailableException(
                 "Tether's sign-in was not found exactly once in the account's list (found ${matches.size})",
