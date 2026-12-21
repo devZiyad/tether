@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Parcel
+import android.os.Parcelable
+import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -92,6 +95,62 @@ class LaunchPlannerTest {
             assertTrue(out.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
             assertNull(out.clipData)
             assertNull(out.selector)
+        }
+
+    @Test
+    fun aForwardedIntentThatWouldPassOnFileAccessIsRefused() =
+        runBlocking<Unit> {
+            // Android turns these extras into a file grant when the activity is started, whatever flags were removed.
+            val file = Uri.parse("content://example.invalid/save")
+            val requests =
+                mapOf(
+                    "send" to Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, file),
+                    "send several" to
+                        Intent(Intent.ACTION_SEND_MULTIPLE)
+                            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(file)),
+                    "capture" to
+                        Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, file),
+                    "chooser" to
+                        Intent(Intent.ACTION_CHOOSER).putExtra(
+                            Intent.EXTRA_INTENT,
+                            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, file),
+                        ),
+                )
+            for ((name, original) in requests) {
+                original.component = ComponentName(peanuts, "$peanuts.ExampleActivity")
+                val result = planner.plan(request { putExtra(SyncThenLaunch.EXTRA_LAUNCH_INTENT, original) })
+                assertIs<PlanResult.Refused>(result, name)
+            }
+        }
+
+    /** What another app can send: an extra of a class that only exists in that app. */
+    private class OnlyInTheOtherApp : Parcelable {
+        override fun describeContents() = 0
+
+        override fun writeToParcel(
+            dest: Parcel,
+            flags: Int,
+        ) = dest.writeInt(1)
+    }
+
+    private fun asReceivedFromAnotherApp(sent: Intent): Intent {
+        val parcel = Parcel.obtain()
+        try {
+            sent.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            return Intent.CREATOR
+                .createFromParcel(parcel)
+                .apply { setExtrasClassLoader(ClassLoader.getSystemClassLoader()) }
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Test
+    fun aRequestWithUnreadableExtrasIsRefusedInsteadOfCrashing() =
+        runBlocking<Unit> {
+            val sent = request { putExtra("example-extra", OnlyInTheOtherApp()) }
+            refused(planner.plan(asReceivedFromAnotherApp(sent)))
         }
 
     @Test
