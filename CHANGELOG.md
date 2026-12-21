@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Sign-out now tries to cancel Tether's own sign-in on Steam's side (the raw `Authentication` messages that list the
+  account's sign-ins and revoke one). **Written and tested against fakes only; never sent to Steam.** It revokes only
+  the sign-in that the token itself names, and nothing if it cannot tell which that is (it is unverified that the
+  token's `jti` is Steam's token id). Sign-out still always deletes the token here and says so when the cancel fails,
+  telling you to remove the device in Steam's account security settings.
 - The game page's Steam card warns about a save that the file picker saved under a new name such as `user1 (1).dat`.
   Its name does not match the game's patterns, so sync ignored it without a word (and said "Already in sync"). The
   warning names the file and says to delete or replace the old one. Only that one name form is recognised; nothing is

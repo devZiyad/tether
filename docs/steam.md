@@ -43,8 +43,10 @@ stored; sign-out deletes the token here (cancelling it on Steam's side is not bu
 3. Or **account name and password**: Steam may ask for a Steam Guard code (email or mobile app). The password is sent
    to Steam and not kept.
 4. Tether stores only a sign-in token, the account name and Steam's session ids, encrypted with a key in the Android
-   Keystore. **Sign out** deletes them here. It **cannot yet cancel the token on Steam's side** (JavaSteam has no
-   call for it, V7), so the screen tells you to remove the device in Steam's account security settings.
+   Keystore. **Sign out** deletes them here, then tries to cancel the token on Steam's side too (V7). That cancel is
+   **written but has never been sent to Steam**: it only cancels the one sign-in that the token itself names and
+   never another device's, and when it cannot tell, or Steam refuses, the screen says so and you remove the device in
+   Steam's account security settings. Until it has been tested, assume you have to.
 
 ## Steam Cloud sync, per game
 
@@ -121,7 +123,7 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
 | Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
 | Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
-| Token revocation on sign-out | **not built, and v0.4.0 ships without it**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only, so **remove the device in Steam's account security settings** (the sign-out screen says so). Planned for v0.4.1, tested on a test account first |
+| Token revocation on sign-out | **written, never sent to Steam** (V7; v0.4.0 shipped without it): raw `Authentication` messages list the account's sign-ins and revoke the one the token names, and nothing else. It is unverified that the token's `jti` claim equals Steam's token id; if not, nothing is ever revoked. Sign-out always deletes the token here, and when the cancel fails the screen tells you to **remove the device in Steam's account security settings**. Needs a test on a test account first |
 | Another Steam client running | **untested (V5):** a Tether logon might sign out a Steam client that is running on your PC with the same account. Use a different account for Tether, or expect to sign the PC client in again |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
 | Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |

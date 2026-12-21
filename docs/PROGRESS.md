@@ -388,12 +388,16 @@ natively); presence is visible to a friend account during a session.
 - [x] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. All four are written and say what the adapter does and
       does not do; everything not proven against Steam is marked unverified. The CHANGELOG "Unreleased" entry is
       re-read once more when 3.11 is done, as for every phase
-- [~] **Before the first release that ships Steam** (done 2026-12-21 except the JavaSteam-connection check on the
-      minified build: 19.9 MB, installs and starts on the emulator; see the Handoff): enable R8 and resource shrinking for release, with keep rules for
+- [x] **Before the first release that ships Steam** (done 2026-12-21, including the real-Steam check of the minified
+      build: 19.9 MB, a logon, a listing and a download worked; see the Handoff): enable R8 and resource shrinking for release, with keep rules for
       JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
       `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
       unminified debug figure (maintainer request, 2026-12-20)
-- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9).
+- [x] 3.11 Acceptance (manual, alt account, with approval). **Done 2026-12-21 for the save sync** (Stages 2 and 3
+      below: download, upload and PC to Android, all passed on the real phone and PC). **Not done, and shipped as
+      documented limits:** the presence check against a friend account and the borrowed-game presence test (V9);
+      presence is written but was never sent to Steam. The text below is the plan as written.
+      Original scope: manual, alt account, with approval, including the borrowed-game presence test (V9).
       **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private and the port only has
       per-slot import/export (slots 1 to 4), so the test uses manual export/import through
       `/sdcard/Tether-test/HollowKnight/`. Slot 1 exports as `user1.dat` (64,454 B), which matches the cloud name
@@ -413,7 +417,7 @@ natively); presence is visible to a friend account during a session.
 
 - [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
       with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
-      security settings.
+      security settings. **Code written against fakes on `fix/v0.4.1` (plan step 4); the real test is still open.**
 - [x] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
       `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`. Done in v0.4.1 step 1 to 3 below.
 
@@ -429,11 +433,22 @@ unmerged until the maintainer decides.
       reported and that an unsafe path never is.
 - [x] 2. Wiring: `AppSyncPorts.allFileNames` lists a game's folder without the pattern filter;
       `SteamSyncPorts.nearMatches`; a warning on the game page's Steam card, read each time the page opens.
-      **Not covered by an automated test:** the wiring itself (it needs `AppSyncPorts` with its eight dependencies and
-      a fake folder); it compiles and the logic and the wording are tested. **Not looked at on a screen.**
+      The folder listing moved into `UnfilteredFileNames` (needs only the DB and `FolderAccess`) and has 4 emulator
+      tests (API 29, in-memory Room, a fake folder): lists files the patterns hide, feeds `NearMatches`, a revoked
+      folder and a location in another format give null. **Not tested:** `SteamSyncPorts.nearMatches` itself (its
+      `linked()` lookup needs the registry, the Steam services and the rest) and the card on a screen.
 - [x] 3. Docs: `docs/steam.md`, CHANGELOG `[Unreleased]`, this file.
-- Waiting for the maintainer (needs real Steam or the phone): **V7 revoke at sign-out** (raw message, alt account
-  approval), **V5** (does a Tether logon sign out the PC client), checking the warning on the phone.
+- [x] 4. **V7 against fakes** (the maintainer allowed this while away): `TokenRevoker` (pure) revokes only the sign-in
+      whose id the token's own `jti` claim gives, and only if exactly one listed sign-in has it; otherwise it revokes
+      nothing and throws. `SteamTokenRegistry` builds the raw `EnumerateTokens` / `RevokeRefreshToken` requests;
+      `JavaSteamAuth.revoke` logs on with the saved token and uses them. Sign-out already forgot the token locally
+      and showed "remove the device in Steam" when the revoke fails (tests in `SteamLoginControllerTest`); 7 new JVM
+      tests for the revoker. **Never sent to Steam.**
+- Waiting for the maintainer (needs real Steam or the phone): **the real V7 test on the alt account** (approval; last,
+  because it ends the session). It must settle: is the token's `jti` the token id (if not, the matching rule has to
+  change; today it then revokes nothing), is `Logout` the right revoke action, is an empty `signature` accepted, and
+  does the device leave Steam's list. **V5** (does a Tether logon sign out the PC client); checking the warning on the
+  phone; merge and tag `v0.4.1` (rename the CHANGELOG entry then).
 - [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
 - [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
 
@@ -480,11 +495,13 @@ unmerged until the maintainer decides.
 No intermediate tag. The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml` form, the
 volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until step 3. Order:
 
-1. [ ] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
+1. [x] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
       `registry-pin.txt` and regenerate `app/src/main/assets/registry.json` with `build-index`), then R8 with keep rules
       (item above) and the CHANGELOG `0.4.0` entry. All of it passes the full build, including the drift check.
-2. [ ] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.**
-3. [ ] **Registry:** bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
+2. [x] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.** (Merge commit
+      `d4aa60f`, tag `v0.4.0`.)
+3. [x] **Registry:** (done: `chore(ci): pin tether validator to v0.4.0` is `077da4e`, merged as `2c2915f`, registry tag
+      `v0.4.0`; `TETHER_REF` is `v0.4.0`.) Bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
       (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch and tag the registry. The bump
       changes only the workflow file, so the profile content and the app's bundled copy stay identical and the drift
       check still passes. (The new `steam-` format rule is enforced by the registry's CI only after this bump; the app's
@@ -543,8 +560,11 @@ files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)
 
-**Where things stand (2026-12-21).** Branch `phase-3-steam` is pushed; nothing is merged or tagged. The registry branch
-`phase-3-steam` in `../tether-registry` is pushed and unmerged. Steam Cloud sync works end to end on the alt account
+**Update (later on 2026-12-21): Phase 3 is released.** Both repos were merged to `main` and tagged `v0.4.0`; the
+paragraph below is the state before that and is kept as history.
+
+**Where things stand (2026-12-21, before the release).** Branch `phase-3-steam` is pushed; nothing is merged or tagged.
+The registry branch `phase-3-steam` in `../tether-registry` is pushed and unmerged. Steam Cloud sync works end to end on the alt account
 (QR login, listing, download, upload, both directions with the PC client). Built on top of that this stretch: edit,
 remove, hide and pause for games and edit for folders; per-remote status lines; the ownership failure reason; Steam
 name search with a "Request this game" path (search the existing requests first, then the prefilled form); the
