@@ -147,6 +147,9 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   registry's `steamCloud.root` must be the whole prefix with `files` globs relative to it (`*.dat`). The
   `%GameInstall%` in the SPEC example is illustrative only. A file's local path is its name relative to the prefix, so
   the granted Android folder (which holds `user1.dat` directly) maps with no translation.
+  **Correction (2026-12-22):** the pattern for our profile is **`user?.dat`**, not `*.dat`. `*.dat` would also match
+  `shared.dat` and the version copy `user1_1.5.12620.dat`, which Tether must not touch. The registry has used `user?.dat`
+  since its first Steam entry. (The `*.dat` in V2 below is Steam's own definition and is right.)
 - **V2 resolved: root overrides.** The app's cloud definition lists `savefiles` as root `WinAppDataLocalLow`, path
   `Team Cherry/Hollow Knight`, pattern `*.dat`, plus `rootoverrides` for **MacOS** (`MacHome`, path rewritten to
   `/Library/Application Support/unity.Team Cherry.Hollow Knight`) and **Linux** (`LinuxHome`, path rewritten to

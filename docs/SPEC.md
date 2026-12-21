@@ -16,7 +16,7 @@ Today every port author re-implements Steam login and cloud saves, and players g
 
 1. **The engine is ours; the game knowledge is the community's.** Game profiles, save locations and save transforms live in a separate Git registry that anyone can contribute to via PR. The app never hard-codes a game.
 2. **Never lose a save.** Every write is preceded by a versioned snapshot. Uncertain situations become a conflict prompt, never a silent overwrite.
-3. **Session-aware sync, not continuous file sync.** Pull before a game runs, push after it exits, never touch saves mid-session.
+3. **Session-aware sync, not continuous file sync.** Pull before a game runs when the launch goes through Tether, push after it exits, never touch saves mid-session. A game opened some other way is noticed only once it is running, so nothing is written then (section 5, Phase 2).
 4. **Works without anyone's cooperation, better with it.** Shared folders + recipes work for any app today; the SDK upgrades the experience for ports that adopt it.
 5. **Least privilege.** Storage Access Framework (SAF) grants, no root, no broad storage permission. Credentials stay in the app and are never exposed to other apps or transforms.
 
@@ -100,7 +100,9 @@ that is interrupted leaves the remote unchanged. Steam sync is **per-game opt-in
 remotely": sync pulls it back (Steam: when every remaining local file equals its cloud file; WebDAV: when every
 remaining local file is an unchanged copy of the head or the base). A push after an edit keeps the remote's files that
 are missing locally, and so does "keep this device's" on a conflict. Removing a file from a remote happens only through an explicit user action with a confirmation
-dialog, after a snapshot of what is removed (Steam: `SteamSyncEngine.deleteFromCloud`; the UI comes with 3.8).
+dialog, after a snapshot of what is removed. For Steam this exists (`SteamSyncEngine.deleteFromCloud` and its dialogs on
+the game page) but is **switched off**: it was never tried against Steam, so the adapter refuses the last step and nothing
+is removed.
 
 ---
 
@@ -305,9 +307,10 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Phase 2 — Session-aware sync between devices (WebDAV)
 
-- `Backend` interface (ADR 0005): `listHeads`, `getHead`, `putOwnHead`, `hasObject`, `putObject`, `getObject`, `putSet`, `getSet`, device/retire records. It needs **no atomic primitive** (no compare-and-set, no locks): every mutable remote file has a single writer, so any store that can put, get and list files can implement it, including a plain folder. The sync engine never depends on a specific backend.
+- `Backend` interface (ADR 0005): `listGames`, `listHeads`, `putOwnHead`, `hasObject`, `putObject`, `getObject`, `putSet`, `getSet`, device/retire records, session logs. It needs **no atomic primitive** (no compare-and-set, no locks): every mutable remote file has a single writer, so any store that can put, get and list files can implement it, including a plain folder. The sync engine never depends on a specific backend.
 - WebDAV implementation (works with Nextcloud, `rclone serve webdav`, a home server). Credentials in Android Keystore-backed encrypted storage.
-- Session detection: `UsageStatsManager` (user grants usage access). Runner enters foreground → session start → **pull** if remote is newer; runner leaves foreground (debounced, e.g. 10 s) → session end → snapshot → **push**.
+- Session detection: `UsageStatsManager` (user grants usage access). Runner enters foreground → session start → **read-only preview**: a newer remote save is reported, nothing is written, because the game is already open. Runner leaves foreground (20 s grace period) → session end → snapshot → **push** (ADR 0006).
+- **Pull before the game starts** happens when the launch goes through Tether: the Play button or the `SYNC_THEN_LAUNCH` intent ([`docs/integration/frontends.md`](integration/frontends.md)). The periodic sync also pulls while no game is open.
 - Manual "sync now" per game and global.
 - Conflict UI per section 2.
 - Playtime: per game per runner, shown in the library; synced via session log.
@@ -326,6 +329,11 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 - Clear in-app disclosure that this uses an unofficial client protocol.
 
 **Acceptance:** a save pushed from Android appears in Steam Cloud and loads on PC for a game where formats match natively (pick a test game with identical formats); presence visible to a friend account during a session.
+
+**Deferred, not passed** (maintainer, 2026-12-22). The save part passed on 2026-12-21. Two presence checks are still open, and presence was never sent to Steam:
+
+1. *Presence visible to a friend account.* Can be tested with a game the account owns.
+2. *Presence on a family-shared game* and what it does to the lender (V9, ADR 0007). Stays switched off until it is tested.
 
 ### Phase 4 — Transforms
 
@@ -370,7 +378,10 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 - Steam/RA/WebDAV credentials: encrypted at rest (Keystore), never logged, never sent over AIDL except scoped tokens.
 - Transforms: sandboxed, no I/O, resource-limited, SHA-256 pinned.
-- Exported components: only the AIDL service, permission-protected, with per-caller approval.
+- Exported components, only these:
+  - the launcher screen (`MainActivity`), which takes no input from the caller;
+  - `LaunchActivity`, for "sync, then launch" from frontends. Any app may call it, without a permission or approval, so it stays within these limits: it starts **only packages the registry lists for a runner**; it passes on no file access (no URI grants, clip data or selector, no share, chooser or camera action, only plain extras); it returns no save data or sync result to the caller; a sync it starts follows all normal rules (snapshot first, a conflict is never resolved silently); Steam logons from repeated calls are limited (a clean answer is reused for one minute, 10 seconds between tries after a failure). Details: [`docs/integration/frontends.md`](integration/frontends.md);
+  - the AIDL service (Phase 5), permission-protected, with per-caller approval.
 - No analytics by default. If added later: opt-in, documented.
 - Logs redact tokens, account names and full URIs.
 

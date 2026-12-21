@@ -55,22 +55,33 @@ Conflicts are detected by reading, never prevented by locking.**
 
 ### Backend interface (shaped for a folder backend)
 
-(The last four functions are declared in `DeviceDirectory`, which `Backend` extends.)
+(Listing updated 2026-12-22 to match the code; the decision is unchanged. `hasObject` also takes the size, so a partial
+upload counts as absent, and the play-session logs were added.)
 
 ```kotlin
-interface Backend : DeviceDirectory {
+interface Backend : DeviceDirectory, SessionLogStore {
+    val deviceId: String                                               // the only device it may write for
     suspend fun listGames(): List<GameKey>                             // (gameId, format) pairs that have any head
     suspend fun listHeads(game: GameKey): HeadListing                  // readable heads + names of ignored files
     suspend fun putOwnHead(game: GameKey, head: Head)                  // single writer: this device only
-    suspend fun hasObject(sha256: String): Boolean
+    suspend fun hasObject(sha256: String, size: Long): Boolean         // false if the size differs
     suspend fun putObject(sha256: String, size: Long, open: () -> InputStream)   // idempotent
     suspend fun getObject(sha256: String): InputStream                 // throws if missing
-    suspend fun putSet(game: GameKey, manifest: SetManifest)           // idempotent
-    suspend fun getSet(game: GameKey, snapshotId: String): SetManifest?  // null = not (yet) visible
+    suspend fun putSet(game: GameKey, manifest: SnapshotManifest)      // idempotent
+    suspend fun getSet(game: GameKey, snapshotId: String): SnapshotManifest?  // null = not (yet) visible
+}
+
+interface DeviceDirectory {
     suspend fun listDevices(): List<DeviceRecord>
     suspend fun putOwnDevice(record: DeviceRecord)
     suspend fun listRetired(): Set<String>
     suspend fun retire(deviceId: String)
+}
+
+interface SessionLogStore {                                            // sessions/<yyyy-mm>/<deviceId>.jsonl
+    suspend fun listSessionLogs(): List<SessionLogRef>
+    suspend fun putOwnSessionLog(month: String, content: String)       // single writer: this device only
+    suspend fun getSessionLog(month: String, deviceId: String): String?  // null = not (yet) visible
 }
 ```
 
