@@ -15,6 +15,13 @@ public data class ParsedRegistry(
     val warnings: List<String>,
 )
 
+/** A registry game found by name that has a Steam Cloud mapping: what the link form fills in from it. */
+public data class SteamMatch(
+    val gameId: String,
+    val name: String,
+    val cloud: SteamCloud,
+)
+
 /** Thrown when a registry document cannot be used at all (malformed JSON, unsupported schema version). */
 public class RegistryFormatException(
     message: String,
@@ -34,6 +41,19 @@ public class RegistryCatalog private constructor(
     public val runners: List<CompiledRunner> = emptyList(),
 ) {
     private val runnerById: Map<String, CompiledRunner> = runners.associateBy { it.runnerId }
+
+    /**
+     * Registry games with a Steam Cloud mapping whose name contains [query] (ignoring case), best matches first: a
+     * name that starts with the query comes before one that only contains it. A blank query finds nothing.
+     */
+    public fun searchSteam(query: String): List<SteamMatch> {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) return emptyList()
+        return games
+            .mapNotNull { g -> g.steamCloud?.let { SteamMatch(g.gameId, g.name, it) } }
+            .filter { needle in it.name.lowercase() }
+            .sortedWith(compareBy({ !it.name.lowercase().startsWith(needle) }, { it.name.lowercase() }))
+    }
 
     public fun runner(runnerId: String): CompiledRunner? = runnerById[runnerId]
 
@@ -87,7 +107,8 @@ public class RegistryCatalog private constructor(
             val games = mutableListOf<GameProfile>()
             val byId = HashMap<String, GameProfile>()
             val byIdentity = HashMap<Identity, GameProfile>()
-            for (g in doc.games) {
+            for (profile in doc.games) {
+                val g = withoutUnsafeSteamLink(profile, warnings)
                 val problem = problemWith(g, byId, byIdentity)
                 if (problem != null) {
                     warnings += "Skipped '${g.gameId}': $problem"
@@ -100,6 +121,19 @@ public class RegistryCatalog private constructor(
             val runners = compileRunners(doc.runners, warnings)
             return ParsedRegistry(RegistryCatalog(doc.version, games, byId, byIdentity, runners), warnings)
         }
+
+        /** A Steam Cloud mapping must name a PC format (`steam-…`); one tied to a console or port format is ignored. */
+        private fun withoutUnsafeSteamLink(
+            g: GameProfile,
+            warnings: MutableList<String>,
+        ): GameProfile {
+            val cloud = g.steamCloud
+            if (cloud == null || cloud.format.startsWith(STEAM_FORMAT_PREFIX)) return g
+            warnings += "Ignored the Steam Cloud mapping of '${g.gameId}': format '${cloud.format}' is not a PC format"
+            return g.copy(steamCloud = null)
+        }
+
+        private const val STEAM_FORMAT_PREFIX = "steam-"
 
         /** A runner profile that does not compile is skipped (with a warning); the others still work. */
         private fun compileRunners(

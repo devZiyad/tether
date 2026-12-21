@@ -44,6 +44,7 @@ import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.launch.SyncThenLaunch
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
+import io.github.devziyad.tether.ui.steam.GameSteamSection
 import io.github.devziyad.tether.ui.sync.GameSyncSection
 import kotlinx.coroutines.launch
 
@@ -51,9 +52,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun GameScreen(
     onBack: () -> Unit,
+    onEdit: () -> Unit,
     viewModel: GameViewModel = hiltViewModel(),
 ) {
     val game by viewModel.game.collectAsState()
+    val manual by viewModel.manual.collectAsState()
     val identities by viewModel.identities.collectAsState()
     val locations by viewModel.locations.collectAsState()
     val history by viewModel.history.collectAsState()
@@ -65,6 +68,7 @@ fun GameScreen(
     var restoring by remember { mutableStateOf<SnapshotEntity?>(null) }
 
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { viewModel.left.collect { onBack() } }
     LaunchedEffect(locations) { viewModel.refreshFiles() }
 
     Scaffold(
@@ -72,6 +76,18 @@ fun GameScreen(
             TopAppBar(
                 title = { Text(game?.name ?: "Game") },
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    GameMenuButton(
+                        name = game?.name.orEmpty(),
+                        manual = manual,
+                        paused = game?.syncPaused == true,
+                        hasLocations = locations.isNotEmpty(),
+                        onEdit = onEdit,
+                        onSetPaused = viewModel::setSyncPaused,
+                        onHide = viewModel::hide,
+                        onRemove = viewModel::remove,
+                    )
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -91,8 +107,14 @@ fun GameScreen(
                     }
                 }
             }
+            if (game?.syncPaused == true) {
+                item {
+                    PausedBanner(onResume = { viewModel.setSyncPaused(false) })
+                }
+            }
             if (locations.isNotEmpty()) {
                 item { GameSyncSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
+                item { GameSteamSection(onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } }) }
             }
             if (identities.isNotEmpty()) {
                 item { Section("Identity") }
@@ -223,5 +245,7 @@ private fun SnapshotReason.label(): String =
         SnapshotReason.AUTO_SYNC -> "Background sync"
         SnapshotReason.MERGE -> "Conflict resolved"
         SnapshotReason.CONFLICT_COPY -> "Kept from a conflict"
+        SnapshotReason.PRE_OVERWRITE_REMOTE -> "Steam Cloud before an upload"
+        SnapshotReason.REMOTE_COPY -> "From Steam Cloud"
         SnapshotReason.UNKNOWN -> "Snapshot"
     }

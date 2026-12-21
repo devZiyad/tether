@@ -46,6 +46,7 @@ import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
 import io.github.devziyad.tether.ui.sync.formatPlaytime
 
+@Suppress("LongParameterList") // one callback per destination the screen can open
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -54,6 +55,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenSync: () -> Unit,
     onAddGame: () -> Unit,
+    onOpenManaged: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsState()
@@ -84,6 +86,13 @@ fun LibraryScreen(
                                 onClick = {
                                     menuOpen = false
                                     onOpenFolders()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Hidden and removed games") },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenManaged()
                                 },
                             )
                             DropdownMenuItem(

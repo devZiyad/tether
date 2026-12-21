@@ -211,11 +211,26 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
       history screen names every reason; unknown reasons from newer versions read as `UNKNOWN` (also through WebDAV).
 - [x] HTTP 423: `DavClient` retries three times with back-off, then throws `BackendBusyException` (retryable, clear
       message). Tests: temporary lock, permanent lock (heads unchanged), locked download.
-- [~] Flaky `lintAnalyzeDebugAndroidTest`: **root cause not found, not quarantined.** Tried to reproduce with 3 forced
-      runs of the lint tasks, 2 full `build --rerun-tasks` and 2 overlapping full builds on one checkout: every run
-      passed, so there is no error text to analyse and no evidence the flake is outside our control. The pre-push hook
-      now runs `./gradlew build --stacktrace`, so the next occurrence records its cause. Left open: if it appears again,
-      read that output first (parallel execution, build cache and memory with `-Xmx3g` are the unproven suspects).
+- [x] Flaky `lintAnalyzeDebugAndroidTest`: **worked around, 2026-12-20.** It could not be reproduced on demand (3
+      forced lint runs, 2 full `build --rerun-tasks`, 2 overlapping builds). The next failure, caught by the pre-push
+      hook's `--stacktrace`, showed the cause: lint's own Kotlin analysis (a FIR resolve error, "from RAW_FIR to
+      COMPILER_REQUIRED_ANNOTATIONS") crashed while analysing the test source `SyncSettingsStoreTest.kt`. That is a bug
+      in the lint tool (AGP 9.5.3, Kotlin 2.5.0), not in our code. Fix: `lint { ignoreTestSources = true }` in the
+      `:app` module and in the Android library convention plugin, so lint no longer analyses test sources at all (the
+      `lintAnalyzeDebugAndroidTest` and `lintAnalyzeDebugUnitTest` tasks are gone; app sources are still linted).
+      Test sources stay covered by the tests, ktlint and detekt. Checked with 3 forced full lint runs and a full build,
+      all passing; because the flake was never reproducible on demand, "it holds" is judged by construction (the
+      failing task no longer exists), not by run counts. Not tried: a newer AGP, which was not needed. Reopen if a
+      lint task fails with the same "Unexpected failure during lint analysis" on a main source.
+
+### Phase 5 design input: port launchers (not scheduled; Phase 3 scope is unchanged)
+
+Port launchers (Recompa, PORTAL, DroidDeck's Recomps tab, Decomp Buddy's catalog) are integration tiers between "the
+port adopts the SDK" and "manual setup": `SYNC_THEN_LAUNCH`, a **register port** API, a status query, and a small SDK
+client library that delivers them. The full design input, the integration targets, the catalog idea (read at runtime,
+never copy GPL data into the CC-BY-SA registry), the open questions and the parked `steam_api` shim are in
+[`docs/integration/roadmap.md`](integration/roadmap.md). Design it alongside the Phase 5 SDK; it changes nothing in
+Phases 3 and 4.
 
 ### Follow-ups (not in Phase 2)
 
@@ -223,9 +238,7 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
   kept off the server (found in acceptance: Mario Kart 8 uploaded because Hollow Knight shares the Peanuts folder).
   Add a per-game "Sync this game" setting, off by default for games the user has not chosen, and make the sync log
   and the library badge show it.
-- **Flaky `lintAnalyzeDebugAndroidTest` (still open, see "Bug-fix release v0.3.1").** It occasionally fails once and
-  passes on an immediate re-run (seen twice during Phase 2) and could not be reproduced in 7 runs. The pre-push hook
-  now prints the stack trace; read it the next time it fails, then fix the cause (or quarantine it with the reason).
+- **Flaky `lintAnalyzeDebugAndroidTest`: closed** (lint no longer analyses test sources; see "Bug-fix release v0.3.1").
 
 - **Repeat the acceptance with a real second device (Odin 3 Portal).** Phase 2 acceptance used the S23 Ultra as
   device A and the emulator as device B (a copy of the Hollow Knight save layout); the emulator cannot run the game.
@@ -249,3 +262,309 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
   frontier heads, never from single-head base hashes, and Syncthing `.sync-conflict-*` files are ignored and
   reported. The Phase 2 `Backend` interface is designed so this needs only a new implementation, no sync-engine
   changes.
+
+## Phase 3 — Steam Cloud, presence, playtime (branch `phase-3-steam`)
+
+Decisions (maintainer, 2026-12-20; ADR 0007): a separate `SteamSyncEngine` (Steam is not a `Backend`); Steam sync is
+per-game opt-in, off by default; QR login first, credentials plus Steam Guard as the fallback; presence only when
+started by Tether's Play button or when the runner hosts exactly one presence-enabled game; acceptance on an alt
+account in the maintainer's Steam Family that owns Hollow Knight by family sharing. Real Steam logins only with the
+maintainer's approval, each time. Automated tests never use a real account.
+
+Acceptance (SPEC §5): a save pushed from Android appears in Steam Cloud and loads on PC (a game whose formats match
+natively); presence is visible to a friend account during a session.
+
+- [x] 3.0 Offline spike (no Steam connection): JavaSteam 1.8.0 resolves from Maven Central, all licenses permissive
+      (`docs/dependencies.md`); dexes at minSdk 29; `SteamSpikeSmokeTest` passes on the API 29 emulator; API surface
+      for auth, Cloud, licenses (incl. `Borrowed`), presence and revoke read from the sources. Cost: debug APK +23 MB.
+      The spike tasks (`spikeLicenses`, `spikeInspect`, `spikeSource`, `spikeParentLicenses`) and the smoke test stay
+      until 3.3 replaces them.
+- [x] 3.1 ADR 0007 and the SPEC §2/§3/Phase 3 wording (single-state remotes, platform handling, family sharing)
+- [x] 3.2 `SyncRunner` interface extracted from `SyncEngine` (the coordinator depends on it; `SyncRunnerSeamTest`);
+      Room v3 adds `steam_account`, `steam_game` (per-game `cloudSync` and `presence`, both off when there is no
+      row) and `steam_sync_state` (change number plus file-set hash) as new tables, so no existing table changes.
+      Migration tests pass on the emulator (16 tests in `:core:data`)
+- [x] 3.3 `:backend:steam` module setup; `SteamCloudPort` (the cloud half of the planned `SteamClientPort`; login and
+      licenses join it in 3.6/3.7) plus a test fake; `CloudMapping` (root must match exactly, glob match, unsafe names
+      such as `..` never map) and `SteamHashes` (SHA-1, and a pinned canonical set hash over SHA-1 values). The spike
+      Gradle tasks are gone. JavaSteam leaves the module until the adapter (3.5); `SteamSpikeSmokeTest` stays and now
+      gets JavaSteam through `androidTestImplementation`
+- [x] 3.4 `SteamSyncEngine` (a `SyncRunner`) with the pure `SteamDecider` table. Tested against the fake cloud: every
+      table row, snapshot before overwriting either side (new reasons `PRE_OVERWRITE_REMOTE` and `REMOTE_COPY`), an
+      upload cut mid-batch leaves Steam and the base unchanged, a change-number move between the decision and the
+      write (new wait reason `REMOTE_CHANGED`), a pending remote operation, an incomplete listing, a damaged
+      download, files outside the game's mapping untouched, platform flags kept on overwrite, and the three conflict
+      resolutions (a choice about an older Steam state is not applied). Preview writes nothing.
+      Decisions worth knowing: an empty side never overwrites a non-empty one (an emptied cloud is refilled from the
+      phone, an emptied folder is refilled from Steam); "keep both" keeps the local copy as a pinned local snapshot
+      because Steam has no place for it. Not wired into the app yet (3.8)
+- [x] 3.5 JavaSteam cloud adapter: change list, download, upload batch. **Update 2026-12-21: it has now run against
+      Steam** (the alt account, real phone and PC): QR login, license list, cloud listing, **download** (with the
+      unzip fix) and **upload** (V3, V4) all passed; the sentences below are the state before that and are kept as
+      history. Still not run: removal (refused in code), revoke (V7), presence (V9), the password path, and the new
+      token renewal. *History:* **written and compiled, not run against Steam** (`JavaSteamServices`, `JavaSteamAuth`, `JavaSteamCloud`, `JavaSteamLibrary`, `JavaSteamPresence`, over
+      `SteamLink`, which connects, logs on, works and logs off; JavaSteam 1.8.0 and protobuf-java are `implementation`
+      of `:backend:steam`; bound in `SyncModule.steamServices()`). What each part rests on: **QR login** (reconnects
+      and polls the same session when Steam drops the connection), **cloud listing**, **license list** and **package to
+      apps** follow what the read-only session exercised. **Unverified, so written defensively:** the password and
+      Steam Guard path; extracting the SteamID64 from the refresh token's `sub` claim; **download**, which accepts the
+      bytes only if their SHA-1 equals the one Steam listed (so an unknown encoding fails loudly instead of ever
+      reaching a save folder); **presence** (games-played message, playing-session-state callback). **Deliberately
+      not enabled:** **upload** (`apply` refuses, waiting for V3 and V4: a write to someone's Steam Cloud on a guess
+      is not acceptable), **revoke** on sign-out (JavaSteam has no call, V7: the sign-out screen says to remove the
+      device in Steam), and reading `quota`/`maxnumfiles` into `CloudLimits` (the app passes none yet). Only
+      `steamIdOf` has a unit test; everything else needs the real session of 3.11. The read-only session on the alt account is
+      done (2026-12-20): V1, V2 and V8 are resolved and V3 and V6 partly (ADR 0007, "Results of the read-only
+      session"). **Still open: V4** (does an upload need the auth session's `clientID`) and the V3 write test, both of
+      which need a write on the alt account and the maintainer's approval. Done against the fake: a push beyond the
+      app's quota or file count is refused (`CloudLimits`, `WaitReason.CLOUD_FULL`; the test game's definition lists
+      10,000,000 bytes and 16 files, counted over all of the app's cloud files), 3 tests. The adapter must read both
+      numbers from the app info
+- [x] 3.6 Login: QR, credentials plus Steam Guard, token vault, sign-out with revoke, disclosure screen.
+      **Update 2026-12-21:** the JavaSteam `SteamAuthPort`, the Keystore vault and the login, disclosure and sign-out
+      screens exist and the QR login works on a real phone (the "Left" list below is history). **Open:** the password
+      and Steam Guard path (untested), revoke on sign-out (V7: tested last, with the alt account, because it ends the
+      session) and the saved sign-in that lapsed (V6, renewal built, see ADR 0007). *History.* **Done against fakes:** `SteamAuthPort` (QR and password sign-in, Steam Guard prompts, revoke) and
+      `SteamTokenVault`; `SteamLoginController`, the login state machine (QR with redraw on refresh, guard code
+      prompts incl. a wrong code and a mobile-app approval, cancel, failures as reasons, sign-out that revokes and
+      still forgets the token locally when the revoke fails, restore); `QrMatrix` (ZXing core 3.5.3, Apache-2.0,
+      recorded in `docs/dependencies.md`; round-trip tested). 17 tests, nothing real.
+      **Left:** the JavaSteam implementation of `SteamAuthPort`, which must show the QR within seconds, reconnect and
+      keep polling the same QR session when Steam drops the connection (after ~60 s unauthenticated), and answer
+      the revoke (written with the adapter, below); the Keystore-backed `SteamTokenVault`, the login, disclosure and
+      sign-out screens and the Hilt wiring (they need the app to depend on `:backend:steam` again, so they come with
+      3.8); and the real tests of V5 to V7, which need a real session (3.11)
+- [x] 3.7 Ownership rules, including borrowed licenses (V8): `SteamOwnership` / `SteamAccess` (owned, borrowed,
+      not owned) from licenses plus the apps each package grants, with the `RegionRestrictionExpired` decision (ADR 0007)
+      and `presenceAllowed` (owned only, until V9). 9 tests on the flag sets seen in the real session. **The "On
+      Steam" / "On Steam (family sharing)" badge itself is wired in 3.8**: it needs the license data, which exists
+      only once login (3.6) and the adapter's read side (3.5) are in, so there is nothing to show before that.
+- [x] Rule change (maintainer, 2026-12-20): **local deletions never propagate to a remote.** Steam: a push sends
+      uploads only, a missing local file is pulled back, `SteamSyncEngine.deleteFromCloud` is the only way to remove a
+      cloud file (snapshot first, only the game's own files). WebDAV: before this, a file deleted locally was
+      published as a new snapshot without it and other devices then deleted it locally (the old snapshot stayed on
+      the server, and a pre-restore snapshot kept the local copy); now a deletion-only change is pulled back and a
+      push keeps the head's missing files (`SyncDecider`, `LocalState.files`, `SyncEngine.withRemoteOnlyFiles`).
+      "Keep this device's" on a conflict keeps every local file and the remote's files that are missing locally (with
+      several conflicting heads the first head in device order wins a path); tested in both engines. The explicit
+      delete action and its confirmation dialog are part of 3.8
+- [x] 3.8 Cloud sync wiring: per-game opt-in, coordinator, sync log, Steam side of the conflict prompt, and the
+      explicit "delete from Steam Cloud" action (confirmation dialog, uses `deleteFromCloud`). Done against fakes:
+      the app runs Steam beside WebDAV through `CompositeSyncer` and `SteamSyncPorts`; `SteamVault` keeps the
+      session (account, id, auth client id, refresh token) AES-GCM encrypted under the Keystore key and records the
+      disclosure acceptance (instrumented `SteamVaultTest`, emulator); the Steam screen (Sync, then "Steam account")
+      shows the unofficial-client disclosure before any login, then QR login first, name and password as the
+      fallback, Steam Guard prompt, and sign-out with a confirmation; the game page has the "On Steam" badge, the
+      off-by-default switch and "Remove files from Steam Cloud…" (pick files, confirm, snapshot first). The real
+      connection still returns "unavailable" until the JavaSteam adapter exists. The screens were compiled and the
+      vault tested on the emulator, but **the new screens were not yet looked at on a screen**
+- [x] 3.8b "Link to Steam Cloud" for manually added games (approved by the maintainer 2026-12-20, needed for 3.11
+      because Hollow Knight has no registry `steamCloud` entry). `steam_game` gains nullable `cloudRoot` and
+      `cloudFiles` (Room version 4, `MIGRATION_3_4`, `4.json`, two migration tests on the emulator); the pure
+      `CloudLinkCheck` (8 tests) classifies a root and patterns against Steam's listing into errors (block saving) and
+      warnings ("Save anyway"); the form previews "Will sync / Never touched" and only saves exactly what was
+      previewed; `SteamSyncPorts` turns a linked manual game into a config and a unit (the SPEC says only registry
+      games sync: this is the one deliberate exception, Steam only, by explicit link); `JavaSteamServices` caches the
+      licenses for 10 minutes so game pages do not each cause a Steam logon. **Follow-up after acceptance (not
+      blocking):** add `steamCloud` to the registry's hollow-knight profile using only values verified in the
+      read-only session (app id, root, `user?.dat`) and mark the format as the PC format, distinct from
+      peanuts-native
+- [x] 3.9 Presence with the attribution rule; blocked/playing-elsewhere handling; disabled for borrowed games until V9.
+      Done against fakes. `PresenceAttribution` (pure), `PresenceController` over a `SteamPresencePort`, and
+      `SteamSessionPresence` in the app, hooked into `SessionSyncListener` (start, resume, end) and fed by the Play
+      button through `PlayRequests` (2-minute window, used once). Rules as built: only OWNED apps (borrowed and not
+      owned are refused); not started if Steam says the account is playing elsewhere; if that appears mid-session
+      the controller yields and sends nothing more, not even the final "stopped" message (a games-played message
+      while blocked logs the session off); the connection is closed at the end; every failure is swallowed so
+      presence can never delay playing or syncing; one connection per session, no polling. The game page has a
+      separate presence switch, off by default and disabled unless the account owns the game.
+      **Interpretation to confirm:** the spec says presence runs "only when the session was started with Tether's
+      Play button for that game, or the runner hosts exactly one presence-enabled game". I read it as: if the Play
+      button named a game, that game alone decides (so Play on game A with presence off reports nothing, even if
+      game B on the same runner has presence on); the one-enabled-game rule applies only when the runner was opened
+      some other way. Tested both ways. The real `SteamPresencePort` is `JavaSteamPresence` (3.5), written but never
+      sent to Steam; V9 is still untested. `SteamSessionPresence` also watches the port's blocked-state changes so a
+      block that appears mid-session silences the controller
+- [x] 3.10 Docs: `docs/steam.md`, README, CHANGELOG, handoff. All four are written and say what the adapter does and
+      does not do; everything not proven against Steam is marked unverified. The CHANGELOG "Unreleased" entry is
+      re-read once more when 3.11 is done, as for every phase
+- [~] **Before the first release that ships Steam** (done 2026-12-21 except the JavaSteam-connection check on the
+      minified build: 19.9 MB, installs and starts on the emulator; see the Handoff): enable R8 and resource shrinking for release, with keep rules for
+      JavaSteam and protobuf (reflection), test the release build on the emulator (login screen, a fake-port sync, no
+      `ClassNotFound` or `NoSuchMethod` from JavaSteam), and report the resulting APK size against the 66.1 MB
+      unminified debug figure (maintainer request, 2026-12-20)
+- [ ] 3.11 Acceptance (manual, alt account, with approval), including the borrowed-game presence test (V9).
+      **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private and the port only has
+      per-slot import/export (slots 1 to 4), so the test uses manual export/import through
+      `/sdcard/Tether-test/HollowKnight/`. Slot 1 exports as `user1.dat` (64,454 B), which matches the cloud name
+      (V1). The cloud also holds `shared.dat` and `user1_1.5.12620.dat`, which the export does not include and Tether
+      must never touch.
+      - Setup: a manually added game linked to Hollow Knight's Steam Cloud, root
+        `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`, file glob `user?.dat` (the glob syntax has no `[1-4]`; do not
+        use `*.dat` or `user*.dat`, they match the version file). `GlobScopeTest` guards the scoping.
+      - Before any write: compare the exported `user1.dat` with the cloud's current one (size and structure). If the
+        format differs, stop and report.
+      - Android to PC: push `user1.dat` to the alt's cloud; the alt loads slot 1 on the PC.
+      - PC to Android: play on the PC, Tether pulls `user1.dat`, the maintainer imports it into the port, and it
+        loads.
+      - Every write on the alt needs the maintainer's approval first (this also covers the V3 write test and V4).
+
+### Follow-ups after v0.4.0 (decided by the maintainer, 2026-12-21)
+
+- [ ] **v0.4.1: revoke the token on Steam's side at sign-out (V7).** Needs a raw Steam message; test on the alt account
+      with the maintainer's approval. v0.4.0 ships without it and tells the user to remove the device in Steam's
+      security settings.
+- [ ] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
+      `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`.
+- [ ] **V5:** does a Tether logon sign out a running PC Steam client (documented as untested).
+- [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
+
+### Phase 3 follow-ups to do before shipping (raised by the maintainer, 2026-12-20, during the Stage 1 trial)
+
+- [x] **Registry-provided Steam mapping, so users do not type it** (done: the Hollow Knight `steamCloud` entry is on
+      the registry branch, the app uses it, a manual link overrides it; the `steam-pc` format is distinct from
+      `peanuts-native` and the validator and catalog enforce the `steam-` prefix). Each game's registry profile should carry the Steam
+      `appId`, cloud `root` and file `patterns` (the `steamCloud` entry already in the schema) and Tether should pull
+      it automatically. The manual "Link to Steam Cloud" form stays as an override: the user may edit or replace the
+      registry's values. Needs a distinct PC format next to `peanuts-native` for Hollow Knight (see 3.8b follow-up).
+- [ ] **Consider a public community registry as a source for those mappings** (a public place that already lists
+      where each game keeps its Steam Cloud files), to seed or cross-check our own profiles. Evaluate before use:
+      licence compatibility with CC-BY-SA-4.0 (ask the maintainer first if unusual), accuracy, and update rate. Values
+      from it are never trusted blindly: the read-only preview ("Will sync / Never touched") still checks them against
+      what Steam lists for the signed-in account.
+- [x] **Find a game by name, not by app id** (done, with the decision of 2026-12-21: **no requests index and no CI
+      automation**. "Request this game" first opens a GitHub search of the existing requests for the app id, then a
+      second button opens the prefilled `game-request.yml` form; a volunteer writes the profile PR by hand, see the
+      registry's CONTRIBUTING.md). The original design follows as history. The link form should search the registry's games by name and fill the
+      Steam app id, folder and patterns from the chosen profile (no typing). If the game is not in the registry, a
+      simple button opens a prefilled GitHub issue in a fixed template (game name, Steam app id, cloud folder, file
+      patterns, format, evidence) so anyone can answer it with a registry PR. Open questions: how the button reaches
+      GitHub without Tether sending anything itself (an `ACTION_VIEW` link to the new-issue page, so the user sees
+      and sends it), the issue template and label, and a CI check that turns a filled issue into a profile PR.
+      **No duplicate requests:** the app should say whether a request already exists. Cleanest design: the registry's
+      CI publishes a small static index of open requests (game name, Steam app id, issue link, state such as
+      "requested" or "being worked on") together with the registry data Tether already fetches, so checking costs no
+      extra network call and sends nothing about the user. The form then shows "Already requested: being worked on"
+      with a link to the issue (so the user can add a thumbs-up or evidence) and offers "Request this game" only
+      when there is none. The match is by Steam app id, not by name.
+- [ ] **Game art.** Show cover art for games in the library and on game pages. Open questions, to decide before any
+      code: where it comes from (Steam's public art for a known app id, the registry, or the user's own picture),
+      licensing and attribution, storage and cache size, and the privacy rule that no request is made without the user
+      opting in. Not part of Phase 3's tested scope; schedule it after testing and before the release.
+- [x] Stage 1 findings to fix: the ownership read failed silently and left the badge empty (the reason is shown now);
+      one Steam logon after another was refused (`AccessDenied`; each logon now waits for the previous log-off; fixed
+      and verified on the phone, commit `42b8d3e`); "Never touched" lists full cloud paths (now relative to the folder
+      where they share it); edit, remove, hide and pause for games and edit for folders (`6864c4c`, `e97c82a`); the
+      Sync card names the remote in its status line and in conflicts (`58f93ec`).
+
+### Release checklist for v0.4.0 (decided by the maintainer, 2026-12-21)
+
+No intermediate tag. The registry branch `phase-3-steam` (Hollow Knight `steamCloud`, the `game-request.yml` form, the
+volunteer guide) stays unmerged and its CI keeps the validator pin `v0.3.0` until step 3. Order:
+
+1. [ ] **On tether `phase-3-steam`:** re-bundle the registry from the registry branch's content commit (update
+      `registry-pin.txt` and regenerate `app/src/main/assets/registry.json` with `build-index`), then R8 with keep rules
+      (item above) and the CHANGELOG `0.4.0` entry. All of it passes the full build, including the drift check.
+2. [ ] **Merge tether to `main`** (`git merge --no-ff --signoff`) **and tag `v0.4.0` on `main`.**
+3. [ ] **Registry:** bump `TETHER_REF` to `v0.4.0` in the registry branch as its own commit
+      (`chore(ci): pin tether validator to v0.4.0`), then merge the registry branch and tag the registry. The bump
+      changes only the workflow file, so the profile content and the app's bundled copy stay identical and the drift
+      check still passes. (The new `steam-` format rule is enforced by the registry's CI only after this bump; the app's
+      catalog already enforces it.) The registry commit that `registry-pin.txt` names must stay reachable: merge it
+      with a merge commit, never squash, and do not delete the commit.
+
+**Stage 1 observations (alt, 2026-12-20, real phone).** QR sign-in worked; the connection takes about a second. Hollow
+Knight shows "available through family sharing"; the cloud listing matches V1. A refresh-token logon was accepted once,
+then a second logon two seconds later was refused (`AccessDenied`) while the first was still logging off, and the saved
+sign-in kept being refused after a 15-minute wait until the user signed in again by QR. Since each logon now waits for
+the previous one to finish, two logons in a row both succeeded (keep that: never run two at once). **V6 finding
+(Stage 2 attempt, same day):** a saved sign-in was accepted for the first minutes and refused (`AccessDenied`) after
+about 15 to 25 minutes, every time: not caused by overlap, a reinstall, or the network (the same on mobile data and on
+Wi-Fi). The token's own claims (logged at each logon: issued, expiry, audience, never the account id) said about 210
+days and audience `client, web, renew, derive`. **Likely cause, fixed in code, not yet verified:** the adapter never set
+`AuthSessionDetails.persistentSession`, whose JavaSteam default is `false` (a temporary session). Every sign-in now asks
+for a persistent one (`JavaSteamAuth.newDetails`, with a test). To verify: sign in again, then log on again 25 minutes
+later. Stage 2 stays blocked until a saved sign-in has survived that wait.
+
+**Stage 2 and 3 results (alt, 2026-12-21, real phone and PC).** All passed.
+- *Download:* a small file (`shared.dat`, 88 bytes) arrives as is; a larger one (`user1.dat`, 64,454 bytes) arrives as a
+  one-entry zip (46,148 bytes on the wire; the response's `fileSize` is the zip, `rawFileSize` the file). Steam decides
+  per file, so nothing per game is needed in the registry. `CloudBody` unzips (capped at the listed size) and the listed
+  SHA-1 must still match.
+- *Check (read-only):* three files, all platform flags -1, change number 2; all downloaded and SHA-verified; snapshot
+  kept in History; format check passed (same size and first bytes as the PC file).
+- *Upload (V3, V4):* one batch, one file, accepted; change number 2 to 3; only `user1.dat` changed, flags stayed -1;
+  `clientId` from the auth session and the build id from Steam's app info (never guessed) were enough. The PC client then
+  launched with no cloud conflict and loaded the uploaded save.
+- *Stage 3 (PC to Android):* after playing on the PC, the real sync path (Steam Cloud switch on, Sync now) asked which
+  copy to keep on the first run (no common starting point yet), pulled the PC's version into the bridge folder after
+  snapshotting the local file, touched only `user1.dat`, and the port loaded it.
+- *Session lapse (open):* with `persistentSession` a saved sign-in survived 29 minutes, then was refused after 2 h 18 min
+  and once after 288 s following an app reinstall. Logons now also set `shouldRememberPassword` (as the real client
+  does); through 28+ minutes and a Wi-Fi drop they were accepted. Still to verify over hours. **If it still lapses,
+  renewing the token (audience `renew`) is the next step: this would annoy users.**
+- The temporary upload gate and the debug trial card are deleted. `JavaSteamCloud.apply` uploads every file of a batch;
+  removals are refused (never tried against Steam).
+- Display gaps found: the Sync card's status line reads only the WebDAV record ("Not synced yet on this device" after a
+  Steam sync) and the conflict prompt uses WebDAV wording ("your server"). Add a Steam status line and neutral wording.
+
+### Phase 4 plan input (maintainer, 2026-12-21; not part of v0.4.0)
+
+Group versions under one game is the **first task of Phase 4** (SPEC section 5, Phase 4). Found while cleaning the
+library: one real game can appear as a registry entry (Switch layout) and as a manual PC entry, with nothing tying them
+together. Transforms need that tie.
+
+### Phase 3 open verification items (ADR 0007 section 4)
+
+V1 file names, prefixes and platform flags of PC-written files · V2 root overrides in the game's app info · V3 platform
+flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
+PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
+and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); open: V5, V7, V9, and removing
+files from Steam Cloud (never tried).**
+
+### Handoff (Phase 3 so far, for a fresh session)
+
+**Where things stand (2026-12-21).** Branch `phase-3-steam` is pushed; nothing is merged or tagged. The registry branch
+`phase-3-steam` in `../tether-registry` is pushed and unmerged. Steam Cloud sync works end to end on the alt account
+(QR login, listing, download, upload, both directions with the PC client). Built on top of that this stretch: edit,
+remove, hide and pause for games and edit for folders; per-remote status lines; the ownership failure reason; Steam
+name search with a "Request this game" path (search the existing requests first, then the prefilled form); the
+registry's Steam mapping for Hollow Knight (registry branch) with a manual link as an override; a `steam-` format rule
+(validator and catalog); token renewal for a refused saved sign-in; R8 with keep rules.
+
+**What is left before the release** (in this order, as decided by the maintainer):
+1. The overnight session-lapse result (V6), then install the new build on the phone; the maintainer removes the wrong
+   "Hollow Knight (PC port)" entry; the engine-initiated push check (phone to PC); the renewal test if the sign-in
+   still lapses; **V7 sign-out last** (it ends the session).
+2. The release steps in "Release checklist for v0.4.0" above (re-bundle the registry, CHANGELOG, merge, tag, then the
+   registry pin and merge).
+Not blocking: game art and the public-registry evaluation (see the follow-ups), the password path, V5.
+
+**Shipped limits, documented in `docs/steam.md`:** presence on family-shared games stays disabled (V9); removing files
+from Steam Cloud stays disabled; upload was verified on one game and one file only.
+
+**Decisions made without the maintainer that deserve a look.** (a) Presence attribution: a Play press naming a game
+decides alone, even over a runner's single enabled game (see 3.9). (b) `RegionRestrictionExpired` does not take a
+license away (ADR 0007, unverified). (c) The Steam screen's wording (the notice follows ADR 0007 section 6 and should be
+read by the maintainer). (d) `SteamSession` now carries the auth `clientId` (V4). (e) The registry `steamCloud.format`
+must start with `steam-`. (f) Renewal is tried at most once per ten minutes.
+
+**Flake fixed (2026-12-21).** `SessionSyncListenerTest.sessionIsCreditedToTheOneGameWhoseSaveChanged` failed once in
+three emulator runs. Cause: `onStarted` also launches a server preview, and that preview asked the test's fake for a
+backend, which ended the test's wait before the queued attribution had written its row. The listener now has
+`awaitIdle()` (a marker job on its own sequential queue) and the test waits on that. Eight runs of the class in a row
+passed on the emulator.
+
+**R8 result.** Release APK with R8 and resource shrinking, signed with the debug key (`releaseCheck`): **19.9 MB**,
+against 54.1 MB unminified release and 72.5 MB debug (the 66.1 MB figure was an older unminified size). It installs,
+starts and shows the library on the API 29 emulator with no crash. **Real Steam from the minified build, verified
+2026-12-21** (real phone, alt account, debug-signed `releaseCheck` installed over the debug build, data kept): a logon
+with the saved sign-in, a cloud list and a checksum-checked download (a newer save the PC had uploaded) worked, then a
+sign-out and a fresh QR sign-in worked, with no crash and no error. JavaSteam's own log is off in a non-debuggable
+build, so the evidence is what the app showed and the new local file. Not covered by this test: an upload from the
+minified build (that was verified on the debug build).
+
+**Seen once.** CI failed once on `fba4c03` with "Could not find com.google.zxing:core:3.5.3" from both repositories
+(the same dependency had passed on earlier pushes); a re-run of the failed job passed. It looks like a transient
+fetch problem, not a repo problem. If it recurs, look at it.

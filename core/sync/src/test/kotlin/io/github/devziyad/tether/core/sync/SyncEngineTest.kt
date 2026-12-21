@@ -194,6 +194,37 @@ class SyncEngineTest {
     }
 
     @Test
+    fun keepLocalTieBreakLeavesTheLosingHeadsVersionOfAMissingFileRecoverable() {
+        val a = Device("a")
+        val b = Device("b")
+        val c = Device("c")
+        a.write("save.dat", "v1")
+        a.write("extra.dat", "x")
+        a.sync()
+        b.sync()
+        c.sync()
+        a.write("extra.dat", "x-from-a")
+        c.write("extra.dat", "x-from-c")
+        race(a, c)
+        val headC = heads().getValue("c")
+        b.write("save.dat", "b-edit")
+        Files.delete(b.saves.resolve("extra.dat"))
+        assertTrue(b.sync() is SyncOutcome.NeedsResolution)
+        val merged = b.resolve(Resolution.KeepLocal) as SyncOutcome.Merged
+        // The first head in device order ("a") wins the path that is missing here; the next sync brings it back.
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        assertEquals("x-from-a", b.read("extra.dat"))
+        assertEquals("b-edit", b.read("save.dat"))
+        // ... and the merge keeps both heads as parents, so the loser's snapshot and its content stay on the remote.
+        assertTrue(headC in merged.merge.parents, "the losing head is a parent of the merge: ${merged.merge.parents}")
+        val loser = runBlocking { b.backend.getSet(game, headC) }
+        assertNotNull(loser, "the losing head's manifest is still readable")
+        val sha = loser.files.single { it.path == "extra.dat" }.sha256
+        val bytes = runBlocking { b.backend.getObject(sha).use { it.readBytes() } }
+        assertEquals("x-from-c", String(bytes))
+    }
+
+    @Test
     fun keepRemoteSnapshotsTheLocalStateFirstThenTakesTheRemoteFiles() {
         val (a, b, _) = threeInSyncOnV1()
         a.write("save.dat", "edit on a")
@@ -377,5 +408,86 @@ class SyncEngineTest {
         assertFailsWith<IllegalArgumentException> { b.resolve(Resolution.KeepLocal) }
         assertNull(null)
         assertEquals(setOf("a", "b"), heads().keys)
+    }
+
+    // --- deleting locally never deletes remotely --------------------------------------------------------------
+
+    private fun twoFilesInSync(): Pair<Device, Device> {
+        val a = Device("a")
+        val b = Device("b")
+        a.write("slot1.sav", "one")
+        a.write("slot2.sav", "two")
+        assertTrue(a.sync() is SyncOutcome.Pushed)
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        return a to b
+    }
+
+    @Test
+    fun aFileDeletedLocallyIsPulledBackAndNothingIsPublished() {
+        val (_, b) = twoFilesInSync()
+        val before = heads()
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        assertEquals("two", b.read("slot2.sav"))
+        assertEquals(before, heads())
+    }
+
+    @Test
+    fun emptyingTheLocalFolderPublishesNothingAndRestoresEverything() {
+        val (_, b) = twoFilesInSync()
+        val before = heads()
+        Files.delete(b.saves.resolve("slot1.sav"))
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        assertEquals(listOf("slot1.sav", "slot2.sav"), b.files())
+        assertEquals(before, heads())
+    }
+
+    @Test
+    fun editingOneFileAndDeletingAnotherPushesTheEditButKeepsTheDeletedFileRemotely() {
+        val (a, b) = twoFilesInSync()
+        b.write("slot1.sav", "one-edited")
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.Pushed)
+        assertTrue(a.sync() is SyncOutcome.Pulled)
+        assertEquals("one-edited", a.read("slot1.sav"))
+        assertEquals("two", a.read("slot2.sav"))
+    }
+
+    @Test
+    fun aDeletionOnlyChangeWhileTheRemoteMovedOnIsPulledNotAConflict() {
+        val (a, b) = twoFilesInSync()
+        a.write("slot1.sav", "one-played-elsewhere")
+        assertTrue(a.sync() is SyncOutcome.Pushed)
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.Pulled)
+        assertEquals("one-played-elsewhere", b.read("slot1.sav"))
+        assertEquals("two", b.read("slot2.sav"))
+    }
+
+    @Test
+    fun keepLocalKeepsEveryLocalFileAndTheRemotesFilesThatAreMissingHere() {
+        val (a, b) = twoFilesInSync()
+        a.write("slot1.sav", "one-played-elsewhere")
+        assertTrue(a.sync() is SyncOutcome.Pushed)
+        b.write("slot1.sav", "one-edited-here")
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.NeedsResolution)
+        assertTrue(b.resolve(Resolution.KeepLocal) is SyncOutcome.Merged)
+        assertEquals("one-edited-here", b.read("slot1.sav"))
+        assertTrue(a.sync() is SyncOutcome.Pulled)
+        assertEquals("one-edited-here", a.read("slot1.sav"))
+        assertEquals("two", a.read("slot2.sav"))
+    }
+
+    @Test
+    fun aRealEditPlusADeletionStillConflictsWhenTheRemoteMovedOn() {
+        val (a, b) = twoFilesInSync()
+        a.write("slot1.sav", "one-played-elsewhere")
+        assertTrue(a.sync() is SyncOutcome.Pushed)
+        b.write("slot1.sav", "one-edited-here")
+        Files.delete(b.saves.resolve("slot2.sav"))
+        assertTrue(b.sync() is SyncOutcome.NeedsResolution)
+        assertEquals("one-edited-here", b.read("slot1.sav"))
     }
 }

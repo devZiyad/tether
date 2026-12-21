@@ -13,10 +13,14 @@ public data class Base(
  *
  * @property setHash canonical hash of the local save set, or null if there are no local save files.
  * @property base the last synced snapshot, or null if this game was never synced here.
+ * @property files the local files by path with their SHA-256. Used for the rule that deleting locally never deletes
+ * remotely: a local set whose files are all unchanged copies of known files has no edits, only missing files, and
+ * those are pulled back. Empty means unknown, and then the rule is not applied.
  */
 public data class LocalState(
     val setHash: String?,
     val base: Base?,
+    val files: Map<String, String> = emptyMap(),
 )
 
 public enum class ConflictKind {
@@ -42,6 +46,12 @@ public enum class WaitReason {
 
     /** A head's objects are missing or corrupt on the remote (partly uploaded or synced). */
     OBJECTS_NOT_READY,
+
+    /** A single-state remote (Steam Cloud) changed while this sync was running, so nothing was written. */
+    REMOTE_CHANGED,
+
+    /** The push would exceed the remote's quota or file limit (Steam Cloud), so nothing was uploaded. */
+    CLOUD_FULL,
 }
 
 /** What the sync engine should do for one game (SPEC section 2). A decision never writes anything itself. */
@@ -104,10 +114,29 @@ public object SyncDecider {
         return when {
             local.setHash == null -> Decision.Pull(head) // never push an empty save set
             local.setHash == head.setHash -> Decision.InSync(head)
+            // Deleting locally never deletes remotely: only unchanged files left means "no local copy" of the rest.
+            hasOnlyUnchangedFilesOf(local, head.snapshotId, graph) -> Decision.Pull(head)
             base == null -> Decision.Conflict(listOf(head), ConflictKind.NO_COMMON_ANCESTOR)
-            else -> againstBase(local.setHash != base.setHash, base, head, graph)
+            else -> againstBase(editedSince(local, base, graph), base, head, graph)
         }
     }
+
+    /** True if every local file is byte-identical to the same path in snapshot [snapshotId] (and it is readable). */
+    private suspend fun hasOnlyUnchangedFilesOf(
+        local: LocalState,
+        snapshotId: String,
+        graph: SnapshotGraph,
+    ): Boolean {
+        val known = graph.manifest(snapshotId)?.files?.associate { it.path to it.sha256 }
+        return known != null && local.files.isNotEmpty() && local.files.all { (path, sha) -> known[path] == sha }
+    }
+
+    /** Did the user change or add a file since [base]? Missing files are not a change (see [LocalState.files]). */
+    private suspend fun editedSince(
+        local: LocalState,
+        base: Base,
+        graph: SnapshotGraph,
+    ): Boolean = local.setHash != base.setHash && !hasOnlyUnchangedFilesOf(local, base.snapshotId, graph)
 
     private suspend fun againstBase(
         dirty: Boolean,

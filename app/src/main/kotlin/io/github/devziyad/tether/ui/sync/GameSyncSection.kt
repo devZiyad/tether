@@ -49,6 +49,7 @@ fun GameSyncSection(
 ) {
     val context = LocalContext.current
     val status by viewModel.status.collectAsState()
+    val steamStatus by viewModel.steamStatus.collectAsState()
     val conflict by viewModel.conflict.collectAsState()
     val sides by viewModel.sides.collectAsState()
     val busy by viewModel.busy.collectAsState()
@@ -66,15 +67,10 @@ fun GameSyncSection(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Sync", style = MaterialTheme.typography.titleMedium)
-            Text(
-                when {
-                    hasConflict -> "The saves on this device and your server differ. Nothing was overwritten."
-                    status?.lastSyncAt != null ->
-                        "Last synced ${DateUtils.getRelativeTimeSpanString(
-                            status!!.lastSyncAt!!,
-                        )}: ${status?.lastResult.orEmpty()}"
-                    else -> "Not synced yet on this device."
-                },
+            StatusLines(
+                conflictWith = conflict?.remote,
+                server = status?.let { it.lastSyncAt to it.lastResult },
+                steam = steamStatus?.let { it.lastSyncAt to it.lastResult },
             )
             if (hasConflict) {
                 Button(onClick = viewModel::openConflict, enabled = !busy) { Text("Choose which to keep") }
@@ -93,6 +89,36 @@ fun GameSyncSection(
             onDismiss = viewModel::closeConflict,
         )
     }
+}
+
+/**
+ * What the last sync did, per remote: the server and Steam Cloud each keep their own record, so each gets its own
+ * line, and a game that synced only through Steam no longer reads "not synced yet".
+ */
+@Composable
+private fun StatusLines(
+    conflictWith: String?,
+    server: Pair<Long?, String?>?,
+    steam: Pair<Long?, String?>?,
+) {
+    val lines =
+        listOfNotNull(
+            line("your server", server),
+            line("Steam Cloud", steam),
+        )
+    when {
+        conflictWith != null -> Text(SyncText.conflictBanner(conflictWith))
+        lines.isEmpty() -> Text("Not synced yet on this device.")
+        else -> lines.forEach { Text(it) }
+    }
+}
+
+private fun line(
+    remote: String,
+    state: Pair<Long?, String?>?,
+): String? {
+    val at = state?.first ?: return null
+    return SyncText.statusLine(remote, DateUtils.getRelativeTimeSpanString(at).toString(), state.second)
 }
 
 @Composable

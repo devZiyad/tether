@@ -77,6 +77,7 @@ private class FormState {
 fun SyncSettingsScreen(
     onBack: () -> Unit,
     onOpenLog: () -> Unit,
+    onOpenSteam: () -> Unit,
     viewModel: SyncSettingsViewModel = hiltViewModel(),
 ) {
     val saved by viewModel.settings.collectAsState()
@@ -116,6 +117,7 @@ fun SyncSettingsScreen(
             SessionSection()
             HorizontalDivider()
             OutlinedButton(onClick = onOpenLog) { Text("Sync log and \"Sync all\"") }
+            OutlinedButton(onClick = onOpenSteam) { Text("Steam account (unofficial, off by default)") }
             HorizontalDivider()
             Text("Devices", style = MaterialTheme.typography.titleMedium)
             if (devices.isEmpty()) Text("Run \"Test server\" to see the devices that share this server.")

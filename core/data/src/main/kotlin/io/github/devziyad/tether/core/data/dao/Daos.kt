@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 import io.github.devziyad.tether.core.data.entity.GameEntity
 import io.github.devziyad.tether.core.data.entity.GameIdentityEntity
+import io.github.devziyad.tether.core.data.entity.GameOrigin
 import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
 import io.github.devziyad.tether.core.data.entity.RomHashCacheEntity
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
@@ -25,6 +26,19 @@ public data class LibraryRow(
     val snapshotCount: Int,
     /** Time played on this device that was credited to this game (other devices' time is on the Game screen). */
     val playtimeMillis: Long = 0,
+)
+
+/**
+ * A game the user hid or paused. A hidden game with no location is a removed manual game whose snapshots were kept.
+ */
+public data class ManagedRow(
+    val gameId: String,
+    val name: String,
+    val origin: GameOrigin,
+    val hidden: Boolean,
+    val syncPaused: Boolean,
+    val locationCount: Int,
+    val snapshotCount: Int,
 )
 
 @Dao
@@ -56,11 +70,18 @@ public interface FolderDao {
         binding: io.github.devziyad.tether.core.model.FolderBinding,
     )
 
+    @Query("UPDATE granted_folder SET displayName = :name WHERE id = :id")
+    public suspend fun setDisplayName(
+        id: Long,
+        name: String,
+    )
+
     @Query("DELETE FROM granted_folder WHERE id = :id")
     public suspend fun delete(id: Long)
 }
 
 @Dao
+@Suppress("TooManyFunctions") // one DAO per table; each query is a one-liner
 public interface GameDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     public suspend fun insertGame(game: GameEntity): Long
@@ -77,12 +98,37 @@ public interface GameDao {
     @Query("DELETE FROM game WHERE gameId = :gameId")
     public suspend fun deleteGame(gameId: String)
 
-    /** Deletes games that have neither a location nor a snapshot (nothing of the user's would be lost). */
+    /**
+     * Deletes games that have neither a location nor a snapshot (nothing of the user's would be lost). A hidden game
+     * stays: deleting it would lose the user's choice, and the game would come back visible on the next scan.
+     */
     @Query(
-        "DELETE FROM game WHERE gameId NOT IN (SELECT gameId FROM save_location) " +
+        "DELETE FROM game WHERE hidden = 0 AND gameId NOT IN (SELECT gameId FROM save_location) " +
             "AND gameId NOT IN (SELECT gameId FROM snapshot)",
     )
     public suspend fun deleteEmptyGames(): Int
+
+    @Query("UPDATE game SET hidden = :hidden WHERE gameId = :gameId")
+    public suspend fun setHidden(
+        gameId: String,
+        hidden: Boolean,
+    )
+
+    @Query("UPDATE game SET syncPaused = :paused WHERE gameId = :gameId")
+    public suspend fun setSyncPaused(
+        gameId: String,
+        paused: Boolean,
+    )
+
+    /** Every game the user hid or paused, for the screen that undoes both. */
+    @Query(
+        "SELECT g.gameId AS gameId, g.name AS name, g.origin AS origin, g.hidden AS hidden, " +
+            "g.syncPaused AS syncPaused, " +
+            "(SELECT COUNT(*) FROM save_location l WHERE l.gameId = g.gameId) AS locationCount, " +
+            "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount " +
+            "FROM game g WHERE g.hidden = 1 OR g.syncPaused = 1 ORDER BY g.name COLLATE NOCASE, g.gameId",
+    )
+    public fun observeManaged(): Flow<List<ManagedRow>>
 
     @Query("DELETE FROM game_identity WHERE gameId = :gameId")
     public suspend fun clearIdentities(gameId: String)
@@ -101,7 +147,7 @@ public interface GameDao {
             "(SELECT COUNT(*) FROM snapshot s WHERE s.gameId = g.gameId) AS snapshotCount, " +
             "COALESCE((SELECT SUM(p.endedAt - p.startedAt) FROM play_session p " +
             "WHERE p.gameId = g.gameId AND p.endedAt IS NOT NULL), 0) AS playtimeMillis " +
-            "FROM game g ORDER BY g.name COLLATE NOCASE, g.gameId",
+            "FROM game g WHERE g.hidden = 0 ORDER BY g.name COLLATE NOCASE, g.gameId",
     )
     public fun observeLibrary(): Flow<List<LibraryRow>>
 }
@@ -118,12 +164,25 @@ public interface LocationDao {
     @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
     public suspend fun locationsFor(gameId: String): List<SaveLocationEntity>
 
-    /** Locations of games that come from the registry: the only ones that are synced (SPEC section 2). */
+    /**
+     * Locations of games that come from the registry: the only ones that are synced (SPEC section 2). A game whose
+     * syncing the user paused has no unit, so neither the server nor Steam touches it.
+     */
     @Query(
         "SELECT l.* FROM save_location l JOIN game g ON g.gameId = l.gameId " +
-            "WHERE g.origin = 'REGISTRY' ORDER BY l.gameId, l.format, l.id",
+            "WHERE g.origin = 'REGISTRY' AND g.syncPaused = 0 ORDER BY l.gameId, l.format, l.id",
     )
     public suspend fun registryLocations(): List<SaveLocationEntity>
+
+    /**
+     * Locations of the given games, whatever their origin: for a manual game the user linked to Steam by hand.
+     * Paused games are left out, as in [registryLocations].
+     */
+    @Query(
+        "SELECT l.* FROM save_location l JOIN game g ON g.gameId = l.gameId " +
+            "WHERE l.gameId IN (:gameIds) AND g.syncPaused = 0 ORDER BY l.gameId, l.format, l.id",
+    )
+    public suspend fun locationsOf(gameIds: List<String>): List<SaveLocationEntity>
 
     @Query("SELECT * FROM save_location WHERE gameId = :gameId ORDER BY runner, rootPath")
     public fun observeLocations(gameId: String): Flow<List<SaveLocationEntity>>

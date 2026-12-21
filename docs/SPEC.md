@@ -26,6 +26,7 @@ Tether is infrastructure that makes the experience better for everyone, not a la
 
 - **Users:** saves sync silently in the background; there is nothing to manage.
 - **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe.
+- **Port launchers** (apps that install and launch native ports, for example Recompa, PORTAL and DroidDeck's Recomps tab): integration tiers between "the port adopts the SDK" and "the user sets everything up by hand": launch through `SYNC_THEN_LAUNCH`, a **register port** API, and a status query, all delivered by one small SDK client library. Launchers never modify a port's APK. This is **design input for Phase 5, not scheduled work**, and changes nothing in Phases 3 and 4. See [`docs/integration/roadmap.md`](integration/roadmap.md).
 - **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (sessions, sync, achievements), so they never have to build Steam login or cloud saves themselves.
 - **Community:** game profiles, runner profiles and transforms are data that anyone can contribute.
 
@@ -76,6 +77,30 @@ A conflict prompt shows device, time, size and session playtime for each side. *
 - **Keep both:** like keep remote, and the local content is also uploaded as a pinned snapshot that is a parent of the merge, so it stays visible on every device.
 
 In all cases the overwritten state is snapshotted first. Hashing is over the *canonical* save set (sorted relative paths + file SHA-256).
+
+### Single-state remotes (Steam Cloud, ADR 0007)
+
+Some remotes have **one authoritative state** instead of per-device heads: Steam Cloud keeps one file set per app per
+account, with a change number, and other writers (the PC client) leave no parent information. For these Tether uses
+the base-hash form of the rules above. The **base** is the remote state this device last synced (its change number and
+the set hash of its files); there is no frontier and no merge graph:
+
+- remote equals local (same set of files and hashes) → in sync (record it as the base)
+- remote equals the base: local unchanged → nothing; local changed → **push**
+- remote differs from the base: local unchanged → **pull**; local changed → **conflict**
+- never synced (no base): local empty → pull; remote empty → push; both differ → **conflict**
+- the remote cannot be read completely, or another machine reports a pending operation → *incomplete*: nothing is
+  pushed, pulled or overwritten
+
+Conflict resolution uses the same prompt (keep this device's / keep Steam's / keep both). **Whatever is overwritten is
+snapshotted first, on either side:** the Steam side is downloaded into a local snapshot before it is replaced. A push
+that is interrupted leaves the remote unchanged. Steam sync is **per-game opt-in, off by default**.
+
+**Local deletions never propagate (all remotes).** A save file missing locally means "no local copy", not "delete it
+remotely": sync pulls it back (Steam: when every remaining local file equals its cloud file; WebDAV: when every
+remaining local file is an unchanged copy of the head or the base). A push after an edit keeps the remote's files that
+are missing locally, and so does "keep this device's" on a conflict. Removing a file from a remote happens only through an explicit user action with a confirmation
+dialog, after a snapshot of what is removed (Steam: `SteamSyncEngine.deleteFromCloud`; the UI comes with 3.8).
 
 ---
 
@@ -153,6 +178,11 @@ Retention: keep last N snapshots per Game (default 20) + any snapshot pinned by 
 - **Retiring a device** adds `retired/<deviceId>.json`. A retired device's head is ignored when computing the frontier (a head that is an ancestor of the frontier is ignored anyway). Its snapshots stay in the graph and in history.
 - A file that is not `<deviceId>.json` where a head is expected (for example a Syncthing `.sync-conflict-*` copy) is ignored and reported in the sync log.
 - Objects are verified by SHA-256 when downloaded; a missing or corrupt object makes the head pending.
+
+**Steam Cloud does not use this layout and is not a `Backend`.** It cannot hold heads, manifests or objects (extra files
+would sync to the PC and count against the app's quota), and its state can be changed by the PC client, which
+publishes no parents. It is a separate single-state remote with its own engine (`SteamSyncEngine`, section 2 and
+ADR 0007). The `Backend` interface and the WebDAV protocol are unchanged.
 
 ---
 
@@ -287,17 +317,19 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Phase 3 — Steam Cloud, presence, playtime
 
-- Steam login via JavaSteam with Steam Guard support; store only refresh tokens, never the password.
+- Steam login via JavaSteam with Steam Guard support: **QR login first** (the password never enters Tether), username and password plus Steam Guard as the fallback; store only the refresh token, account name and Steam Guard data, never the password.
 - Ownership check from account licenses; show "on Steam" badge for games whose registry `steamCloud.appId` the user owns.
-- Steam Cloud as a Backend for games with `steamCloud` profiles: map cloud root tokens/paths to the local save set; same base-hash conflict logic.
-- Presence: report "playing <appId>" during sessions for owned games (toggle per game, off by default); playtime accrues on Steam as a side effect.
-- Handle "game running on another device" gracefully (don't fight the PC client; end presence when the session ends).
+- Steam Cloud as a **single-state remote** (not a `Backend`; see section 2 and ADR 0007) for games with `steamCloud` profiles: map cloud root tokens/paths to the local save set; base-hash conflict logic; per-game opt-in, off by default; per-file platform flags preserved or set so the PC downloads the files.
+- Ownership includes **family-shared (borrowed) licenses**, shown as borrowed; presence on a borrowed game stays disabled until its effect on the lender is verified.
+- Presence: report "playing <appId>" during sessions for owned games (toggle per game, off by default); playtime accrues on Steam as a side effect. Sessions are per runner until the Phase 5 SDK, so presence runs only when the session was started with Tether's Play button for that game, or the runner hosts exactly one presence-enabled game.
+- Handle "game running on another device" gracefully (don't fight the PC client; end presence when the session ends; never send presence while Steam reports the account as blocked, which logs the session off).
 - Clear in-app disclosure that this uses an unofficial client protocol.
 
 **Acceptance:** a save pushed from Android appears in Steam Cloud and loads on PC for a game where formats match natively (pick a test game with identical formats); presence visible to a friend account during a session.
 
 ### Phase 4 — Transforms
 
+- **First task: group versions under one game** (maintainer note, 2026-12-21; transforms connect versions of the same game, so the grouping comes first). The library shows one card per game; each runner or port is a labeled *version* of it, showing runner name, save format, sync targets and last synced. Manual add offers "Add as a version of an existing game" (for example attach a manually added "Hollow Knight PC" to the registry's "Hollow Knight"). Needs a design note before code: how versions are stored (a game with several save locations already exists in the data model), how sync state and Steam links stay per version, and how a version is detached again.
 - WASM host using Chicory: no WASI filesystem/network/clock; memory cap (e.g. 64 MB) and instruction/time limit (e.g. 5 s).
 - ABI: input is a save set serialized as a simple archive (JSON header + concatenated blobs, spec in `docs/transform-abi.md`); output same format. Export `transform(ptr, len) -> (ptr, len)` plus `abi_version()`.
 - Sync pipeline: when source and target formats differ, look up a transform chain (max length 2), run it, then **round-trip check**: A→B→A must equal the original set hash; otherwise refuse, keep both, and surface an error.

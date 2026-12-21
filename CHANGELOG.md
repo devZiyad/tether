@@ -7,6 +7,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+Phase 3 — Steam Cloud, presence, playtime. Tether talks to Steam through the open-source JavaSteam library, which is
+not Steam's own client; read [`docs/steam.md`](docs/steam.md) before signing in. Checked on a real phone and PC with
+one test account and one game (Hollow Knight, family sharing): QR sign-in, a saved sign-in that survived at least 14
+hours, a download and an upload of `user1.dat` in both directions with no conflict on the PC, and the same from the
+minified release build (everything except an upload). **Not built or not verified:** cancelling the token on Steam's
+side at sign-out (remove the device in Steam's security settings), removing files from Steam Cloud (switched off),
+presence (written, never sent to Steam), presence on a family-shared game (disabled), password and Steam Guard sign-in,
+and whether a Tether logon signs out a running PC Steam client.
+
+### Added
+
+- Steam Cloud as a second sync target beside WebDAV, per game and off by default (`SteamSyncEngine`, run by the same
+  coordinator through `CompositeSyncer`). Only the files matching the game profile's patterns are ever touched.
+- Conflict handling for Steam Cloud (both sides changed: nothing is overwritten and you choose), a local snapshot
+  of Steam's files before they are replaced, and a refusal to upload past the game's cloud quota or file limit.
+- Ownership: an "On Steam" badge that tells owned games from family-shared (borrowed) ones.
+- Steam account screen with an in-app notice about the unofficial client, QR sign-in, name and password with Steam Guard,
+  and sign-out; the session is kept encrypted with a key in the Android Keystore and the password is never stored.
+- Presence ("playing" on Steam) per game, off by default, for owned games only, reported for the game you started
+  with Play (or the only enabled game on the runner), never while Steam says the account plays elsewhere.
+- "Link to Steam Cloud" for a game added by hand: app id, cloud folder and file patterns, with a read-only preview of
+  what will sync and what will never be touched, warnings for a doubtful link, and unlink (database version 4, two
+  new nullable columns, migrated without touching existing rows).
+- Hollow Knight's registry profile carries its Steam Cloud mapping (app 367520, `user?.dat`, format `steam-pc`), so it
+  is not typed by hand; a link you enter yourself overrides it. Registry profiles' `steamCloud.format` must start with
+  `steam-` (checked by the validator and by the app's catalog).
+- Game management: edit a game (name, folder, sub-folder, patterns), hide it, pause its syncing, or remove it (its
+  snapshots stay until you delete them); a "Hidden and removed games" screen undoes each. Changing a game's files
+  forgets what was last agreed with the remotes and switches Steam Cloud off for it until you turn it on again.
+- Per-remote status lines on the Sync card ("your server" and "Steam Cloud", each with its own last result), and
+  neutral wording in results and conflicts that names the remote.
+- A saved Steam sign-in asks Steam to renew the token once if Steam refuses it, then tries again (not yet verified
+  against Steam; a saved sign-in has otherwise held for at least 14 hours).
+- Search the registry by game name in the Steam link form, and "Request this game": it opens a search of the
+  registry's open game requests, then the prefilled request form (no GitHub call is made by the app).
+- Release builds are minified with R8 and resource shrinking (APK about 19.9 MB, down from 54.1 MB).
+
+### Changed
+
+- A file deleted on this device is never deleted on the remote by a sync, on Steam Cloud or WebDAV; the sync brings it
+  back. "Keep this device's" in a conflict also keeps the remote's files that are missing locally.
+- The "Remove files from Steam Cloud…" button is disabled and the adapter refuses any removal: it was never tried
+  against Steam.
+- Lint no longer analyses test sources (the Android lint check that failed now and then on them is gone).
+
+### Fixed
+
+- A flaky test of play-session attribution (`SessionSyncListenerTest`) no longer races the server preview.
+
+### Known limits
+
+- Signing out deletes the token on the phone only; remove the device in Steam's account security settings (a real
+  revocation is planned for 0.4.1).
+- Exporting a save over an existing file can produce `user1 (1).dat`, which does not match the game's pattern and is
+  ignored; delete or overwrite the old file first (a warning is planned).
+- Upload is verified only on Hollow Knight's `user1.dat`. See [`docs/steam.md`](docs/steam.md) for the full list.
+
 ## [0.3.1] - 2026-12-20
 
 Bug-fix release for Phase 2. No new features.
@@ -114,7 +173,9 @@ Phase 0 — Repository & foundations.
   `CONTRIBUTING.md` (DCO sign-off, side-by-side clone with `tether-registry`) and
   `docs/adr/0001-architecture.md`.
 
-[Unreleased]: https://github.com/devZiyad/tether/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/devZiyad/tether/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/devZiyad/tether/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/devZiyad/tether/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/devZiyad/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/devZiyad/tether/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/devZiyad/tether/releases/tag/v0.1.0

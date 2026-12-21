@@ -2,6 +2,8 @@
 
 package io.github.devziyad.tether.core.sync
 
+import io.github.devziyad.tether.core.model.ManifestFile
+import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.CorruptObjectException
@@ -10,6 +12,8 @@ import io.github.devziyad.tether.core.storage.SaveSetHasher
 import io.github.devziyad.tether.core.storage.SaveTree
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import java.io.FileNotFoundException
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * One game to sync on this device.
@@ -103,24 +107,94 @@ public class SyncEngine(
     private val backend: Backend,
     private val store: SnapshotStore,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : SyncRunner {
     private val restoreEngine = RestoreEngine(store)
 
     /** Looks at the remote and local state and does what SPEC section 2 says. */
-    public suspend fun sync(target: SyncTarget): SyncResult {
+    override suspend fun sync(target: SyncTarget): SyncResult {
         val remote = readRemote(target.game)
-        return act(target, SyncDecider.decide(readLocal(target), remote))
+        val decision = SyncDecider.decide(readLocal(target), remote)
+        // Deleting locally never deletes remotely: a push keeps the files of the head that are missing here.
+        val tree = if (decision is Decision.Push) withRemoteOnlyFiles(target, remote) else target.tree
+        return if (tree == null) {
+            act(target, Decision.Waiting(WaitReason.OBJECTS_NOT_READY))
+        } else {
+            act(retarget(target, tree), decision)
+        }
+    }
+
+    /**
+     * [target]'s tree plus the files of the remote frontier heads that are missing locally (for several heads, the
+     * first head in device order wins a path); null if those files cannot be downloaded yet.
+     */
+    private suspend fun withRemoteOnlyFiles(
+        target: SyncTarget,
+        remote: FrontierState,
+    ): SaveTree? {
+        val local =
+            target.tree
+                .list()
+                .map { it.path }
+                .toSet()
+        val missing = LinkedHashMap<String, ManifestFile>()
+        val sources = ArrayList<SnapshotManifest>()
+        for (head in remote.frontier) {
+            val manifest = remote.graph.manifest(head.snapshotId) ?: continue
+            val wanted = manifest.files.filter { it.path !in local && it.path !in missing }
+            wanted.forEach { missing[it.path] = it }
+            if (wanted.isNotEmpty()) sources += manifest
+        }
+        return when {
+            missing.isEmpty() -> target.tree
+            sources.all { importRemote(it) } -> RemoteOnlyOverlay(target.tree, missing, store)
+            else -> null
+        }
+    }
+
+    private fun retarget(
+        target: SyncTarget,
+        tree: SaveTree,
+    ) = SyncTarget(target.game, tree, target.base, target.runner, target.pushReason)
+
+    /** "Keep this device's": publishes the local files, plus the remote's files that are missing here. */
+    private suspend fun keepLocal(
+        target: SyncTarget,
+        remote: FrontierState,
+        parents: List<String>,
+    ): SyncResult {
+        val tree = withRemoteOnlyFiles(target, remote)
+        return if (tree == null) {
+            SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
+        } else {
+            publishMerge(retarget(target, tree), parents, null, emptyList())
+        }
+    }
+
+    /** A read-only view of [local] plus [extra] files whose content is already in [store]. */
+    private class RemoteOnlyOverlay(
+        private val local: SaveTree,
+        private val extra: Map<String, ManifestFile>,
+        private val store: SnapshotStore,
+    ) : SaveTree {
+        override fun list(): List<SaveFile> = local.list() + extra.values.map { SaveFile(it.path, it.size, it.mtime) }
+
+        override fun openRead(path: String): InputStream =
+            extra[path]?.let { store.openBlob(it.sha256) } ?: local.openRead(path)
+
+        override fun openWrite(path: String): OutputStream = throw UnsupportedOperationException("read-only view")
+
+        override fun delete(path: String): Unit = throw UnsupportedOperationException("read-only view")
     }
 
     /**
      * What [sync] would do, without doing it: reads the remote and decides, and writes nothing, locally or remotely.
      * Safe to call while a game is running.
      */
-    public suspend fun preview(target: SyncTarget): Decision =
+    override suspend fun preview(target: SyncTarget): Decision =
         SyncDecider.decide(readLocal(target), readRemote(target.game))
 
     /** Resolves the current conflict. If it is no longer a conflict (it changed meanwhile) the usual sync runs. */
-    public suspend fun resolve(
+    override suspend fun resolve(
         target: SyncTarget,
         resolution: Resolution,
     ): SyncResult {
@@ -135,7 +209,7 @@ public class SyncEngine(
         }
         val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
         return when (resolution) {
-            is Resolution.KeepLocal -> publishMerge(target, parents, null, emptyList())
+            is Resolution.KeepLocal -> keepLocal(target, remote, parents)
             is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
             is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
         }
@@ -145,8 +219,8 @@ public class SyncEngine(
         FrontierComputer.compute(backend.listHeads(game), backend.listRetired()) { backend.getSet(game, it) }
 
     private fun readLocal(target: SyncTarget): LocalState {
-        val hash = if (target.tree.list().isEmpty()) null else SaveSetHasher.hash(target.tree).setHash
-        return LocalState(hash, target.base)
+        val hashed = if (target.tree.list().isEmpty()) null else SaveSetHasher.hash(target.tree)
+        return LocalState(hashed?.setHash, target.base, hashed?.files?.associate { it.path to it.sha256 }.orEmpty())
     }
 
     private suspend fun act(

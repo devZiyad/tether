@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.GrantedFolderEntity
 import io.github.devziyad.tether.core.data.repo.FolderRepository
+import io.github.devziyad.tether.core.data.repo.GameAdmin
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
 import io.github.devziyad.tether.core.data.repo.RomHashRepository
 import io.github.devziyad.tether.core.model.FolderBinding
@@ -18,6 +19,7 @@ import io.github.devziyad.tether.core.registry.RegistryRepository
 import io.github.devziyad.tether.core.registry.scan.RomHash
 import io.github.devziyad.tether.core.storage.InMemorySaveTree
 import io.github.devziyad.tether.core.storage.SaveTree
+import io.github.devziyad.tether.core.storage.SnapshotStore
 import io.github.devziyad.tether.data.RegistryManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -203,6 +205,67 @@ class ScanOrchestratorTest {
             access.files[id] = f("A.srm")
             scanner.scanAll()
             assertEquals(listOf("A"), library.observeLibrary().first().map { it.name })
+        }
+
+    private fun admin(): GameAdmin {
+        val dir = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "scan-test-store")
+        dir.deleteRecursively()
+        return GameAdmin(db, SnapshotStore(File(dir, "snaps").toPath(), "test-device"))
+    }
+
+    @Test
+    fun aHiddenGameStaysHiddenThroughRescansAndWhenItsFilesChange() =
+        runBlocking<Unit> {
+            val id = addFolder("peanuts", FolderBinding.Runner("title-runner"), f("$titleKnown/slot.bin"))
+            scanner.scanAll()
+            assertEquals(listOf("switch-game"), library.observeLibrary().first().map { it.gameId })
+
+            admin().setHidden("switch-game", true)
+            assertEquals(emptyList(), library.observeLibrary().first())
+
+            scanner.scanAll()
+            access.files[id] = f("$titleKnown/slot.bin", "$titleKnown/slot2.bin") // the save changed on disk
+            scanner.scanAll()
+            assertEquals(emptyList(), library.observeLibrary().first(), "a rescan must not bring it back")
+            assertNotNull(db.gameDao().getGame("switch-game"), "hidden is not removed")
+
+            admin().setHidden("switch-game", false)
+            assertEquals(listOf("switch-game"), library.observeLibrary().first().map { it.gameId })
+        }
+
+    @Test
+    fun aHiddenGameWhoseFilesVanishedIsNotDeletedByTheRescan() =
+        runBlocking<Unit> {
+            val id = addFolder("peanuts", FolderBinding.Runner("title-runner"), f("$titleKnown/slot.bin"))
+            scanner.scanAll()
+            admin().setHidden("switch-game", true)
+
+            access.files[id] = emptyList()
+            scanner.scanAll()
+
+            assertNotNull(db.gameDao().getGame("switch-game"), "the choice to hide survives empty scans")
+        }
+
+    @Test
+    fun aPausedGameKeepsItsLocationsButIsLeftOutOfEverySyncUnit() =
+        runBlocking<Unit> {
+            addFolder("peanuts", FolderBinding.Runner("title-runner"), f("$titleKnown/slot.bin"))
+            scanner.scanAll()
+            assertEquals(
+                listOf("switch-game"),
+                db
+                    .locationDao()
+                    .registryLocations()
+                    .map { it.gameId }
+                    .distinct(),
+            )
+
+            admin().setSyncPaused("switch-game", true)
+            scanner.scanAll() // a rescan must not resume it
+
+            assertEquals(emptyList(), db.locationDao().registryLocations())
+            assertEquals(emptyList(), db.locationDao().locationsOf(listOf("switch-game")))
+            assertEquals(listOf("switch-game"), library.observeLibrary().first().map { it.gameId }, "still shown")
         }
 
     @Test

@@ -19,4 +19,8 @@ extensions.configure<LibraryExtension> {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Lint's Kotlin analysis sometimes crashes on a test source (docs/PROGRESS.md); app code is still linted.
+    lint {
+        ignoreTestSources = true
+    }
 }

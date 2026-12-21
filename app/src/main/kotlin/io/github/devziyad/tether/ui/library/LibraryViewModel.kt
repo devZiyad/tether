@@ -9,7 +9,7 @@ import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.dao.LibraryRow
 import io.github.devziyad.tether.core.data.repo.FolderRepository
 import io.github.devziyad.tether.core.data.repo.LibraryRepository
-import io.github.devziyad.tether.core.sync.SyncCoordinator
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.data.AppSettings
 import io.github.devziyad.tether.scan.FolderScanResult
 import io.github.devziyad.tether.scan.ScanOrchestrator
@@ -44,7 +44,7 @@ class LibraryViewModel
         private val scanner: ScanOrchestrator,
         private val settings: AppSettings,
         db: TetherDatabase,
-        coordinator: SyncCoordinator,
+        coordinator: Syncer,
     ) : ViewModel() {
         /** Per game: needs a decision, has been synced, or is local only. */
         val badges: StateFlow<Map<String, SyncBadge>> =

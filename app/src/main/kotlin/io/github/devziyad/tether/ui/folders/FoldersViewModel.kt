@@ -175,6 +175,24 @@ class FoldersViewModel
             scanner.scanAll()
         }
 
+        /**
+         * Renames a folder in Tether's list and/or changes what it is for. No file is read or written; a change of role
+         * is followed by a rescan so games are matched under the new role.
+         */
+        fun edit(
+            item: FolderItem,
+            name: String,
+            binding: FolderBinding,
+        ) {
+            viewModelScope.launch {
+                if (name.isNotBlank() && name.trim() != item.name) folders.rename(item.id, name)
+                if (binding != item.binding) {
+                    folders.rebind(item.id, binding)
+                    scanner.scanAll()
+                }
+            }
+        }
+
         fun remove(item: FolderItem) {
             viewModelScope.launch {
                 val folder = folders.get(item.id) ?: return@launch

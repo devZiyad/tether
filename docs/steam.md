@@ -1,0 +1,147 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# Steam: Steam Cloud sync and presence
+
+> **Status (v0.4.0):** the sync, ownership, login and presence logic is tested against fakes, and the JavaSteam
+> adapter was run against Steam with one account on a phone and a PC (Hollow Knight, family sharing; see
+> [ADR 0007](adr/0007-steam-client-and-cloud.md)). Anything marked **unverified** has not been tried. Two things are
+> deliberately not available: **removing files from Steam Cloud** (switched off) and **cancelling the token** on
+> sign-out (not built; planned for v0.4.1). A downloaded file (Steam sends larger ones zipped) is saved only if its
+> checksum matches Steam's; otherwise nothing is saved.
+
+## What it does
+
+For a game that also exists on Steam, Tether can
+
+- show whether your account **owns** it or has it through **family sharing** ("On Steam");
+- **sync its saves with Steam Cloud**, next to (not instead of) your WebDAV server, so a save made on the handheld can
+  load on the PC and the other way round, when both use the same file format;
+- **report "playing" to Steam** while you play it (presence), so friends see it and playtime accrues on Steam.
+
+Everything is **off until you switch it on, per game**.
+
+## Read this before you sign in
+
+Tether is **not** Steam's own client. It talks to Steam the way other third-party tools do, through the open-source
+JavaSteam library. Valve publishes no policy that permits or forbids this. Possible consequences, from mild to
+severe: Steam asking you to confirm sign-ins again; sign-ins slowed or refused; the account locked until a password
+reset; community, trade or market restrictions; in the worst case Valve restricting the account. No game code runs, so
+VAC is not involved. **Use an account you can afford to risk** and read Steam's Subscriber Agreement yourself. The
+app shows this text and asks you to accept it before the first sign-in.
+
+How the design limits the risk: you sign in rarely and only when you ask; there is no polling and no permanent
+connection (connect, work, log off); Tether backs off at once when Steam throttles it and never loops; it says
+honestly what it is (it never claims to be Windows, Linux, a Steam Deck or the Steam client); the password is never
+stored; sign-out deletes the token here (cancelling it on Steam's side is not built in yet, see below).
+
+## Signing in
+
+**Sync → Steam account.**
+
+1. Accept the notice.
+2. **QR code** (recommended): scan it with the Steam mobile app and approve. Your password never enters Tether.
+3. Or **account name and password**: Steam may ask for a Steam Guard code (email or mobile app). The password is sent
+   to Steam and not kept.
+4. Tether stores only a sign-in token, the account name and Steam's session ids, encrypted with a key in the Android
+   Keystore. **Sign out** deletes them here. It **cannot yet cancel the token on Steam's side** (JavaSteam has no
+   call for it, V7), so the screen tells you to remove the device in Steam's account security settings.
+
+## Steam Cloud sync, per game
+
+On the game's page, **Steam Cloud**:
+
+- **Sync this game's saves with Steam Cloud** (off by default). Needs a registry profile with a `steamCloud` entry
+  (app id, cloud folder, file patterns), **or, for a game you added by hand, a link you enter yourself** (below).
+- Tether touches **only the files that match the profile's patterns**, under the profile's cloud folder. Other files
+  Steam holds for the game are never read for sync, changed or deleted.
+- A sync is **conflict-checked** like the WebDAV one: if this device and Steam Cloud both changed since they last
+  agreed, nothing is overwritten and you choose which to keep. Before Steam's files are replaced, a snapshot of them
+  is kept locally.
+- If an upload would exceed the game's cloud quota or file limit, nothing is uploaded and the game says so.
+- Sync runs when you sync (**Sync now**, after a session, before **Play**), not on a timer.
+
+### Exporting a save from a port into the bridge folder
+
+Tether syncs only files whose names match the game's patterns (for example `user?.dat`). If you export a save over a
+file that already exists, the Android file picker may save it under a new name such as **`user1 (1).dat`**. That name
+does not match, so Tether ignores it and shows "Already in sync". **Delete or overwrite the old file first** (choose
+Replace in the picker), so the only file with the right name is the new one. (A warning in the app for near-matches
+like this is a planned follow-up.)
+
+### Linking a game you added by hand
+
+A game that is not in the registry has no `steamCloud` entry, so its page shows **Link to Steam Cloud**: the Steam app
+id, the **cloud folder** exactly as Steam lists it (for example `%WinAppDataLocalLow%Team Cherry/Hollow Knight/`) and
+the **file patterns** (one per line, for example `user?.dat`). Nothing is guessed or filled in for you.
+
+1. Sign in to Steam first. **Preview** reads (and writes nothing to) Steam Cloud and shows **Will sync** (the files
+   the folder and patterns match) and **Never touched** (every other file Steam lists for the app, with its full path).
+2. A folder that cannot work (empty, a `\`, a `..` part) or a pattern that is empty or escapes the folder is an
+   **error**: it cannot be saved. A folder that does not start with a `%Root%` token or end with `/`, a link that
+   matches no file, patterns that match every file, or an incomplete list are **warnings**: the button then says
+   **Save anyway**.
+3. Changing any field clears the preview, so what is saved is always what you previewed.
+4. Saving leaves Steam Cloud sync **off**; you switch it on separately. Changing or removing a link forgets what this
+   device last agreed with Steam for the game. **Unlink** deletes nothing in Steam Cloud or on this device.
+
+Use patterns as narrow as the game needs. `user?.dat` matches `user1.dat` but not `user1_1.5.12620.dat`, whereas
+`*.dat` or `user*.dat` would match both. Only a manually added game linked this way is synced with Steam outside the
+registry; the WebDAV sync still covers registry games only.
+
+### Deleting never syncs
+
+A file you delete on this device is **never** deleted in Steam Cloud (or on your WebDAV server) by a sync: the next
+sync brings it back. The only way to remove a file from Steam Cloud is **Remove files from Steam Cloud…** on the game's
+page: pick the files, confirm, and Tether first keeps a copy of what Steam holds. This also affects your other
+devices, so the dialog says so.
+
+## Presence
+
+A second switch on the same page, **Show on Steam that I'm playing this game**, off by default.
+
+- Only for games the account **owns**. For family-shared games the switch is off and cannot be turned on: what
+  reporting does to the lender is **unverified** (ADR 0007, V9).
+- Tether decides which game to report from how the session started. A session is a runner (an emulator or a port),
+  not a game, until the SDK exists. If you press **Play** on a game's page, that game alone decides (reported if its
+  switch is on, nothing otherwise). If the runner was opened some other way, Tether reports only when exactly one game
+  on that runner has the switch on.
+- It is **never sent while Steam says the account is playing somewhere else** (for example your PC). If that starts
+  during your session, Tether goes quiet and sends nothing more, because Steam logs a session off if it is sent
+  while blocked.
+- The connection exists only during the session and is closed at the end. A failure is dropped silently: presence
+  never delays playing or syncing.
+
+## What is not verified yet
+
+| Item | State |
+| --- | --- |
+| Sign-in through JavaSteam | **QR works** (real phone). Password and Steam Guard: untested |
+| Staying signed in | A saved sign-in was once refused after hours (ADR 0007, V6). Tether now asks Steam to renew the token once and tries again; the renewal call is **not yet verified against Steam**. If it does not help you sign in again |
+| Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
+| Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
+| Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
+| Token revocation on sign-out | **not built, and v0.4.0 ships without it**: JavaSteam has no call for it; needs a raw Steam message (V7). Sign-out deletes the token here only, so **remove the device in Steam's account security settings** (the sign-out screen says so). Planned for v0.4.1, tested on a test account first |
+| Another Steam client running | **untested (V5):** a Tether logon might sign out a Steam client that is running on your PC with the same account. Use a different account for Tether, or expect to sign the PC client in again |
+| Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
+| Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |
+
+## For developers
+
+The code is in `:backend:steam` (pure Kotlin: decider, engine, ownership, login state machine, presence) and the
+app's `sync/Steam*.kt` and `ui/steam/`. The rest of the app sees Steam only through `SteamServices`; until the
+adapter exists `UnavailableSteamServices` is bound. Steam is not a `Backend`: it is one state, not per-device heads,
+so it has its own `SteamSyncEngine`, run by the same coordinator beside WebDAV (`CompositeSyncer`).
+
+### Debugging a Steam failure
+
+In a **debuggable build**, JavaSteam's own log (which Steam servers were tried, why a connection dropped) is forwarded
+to logcat under the tag `TetherSteam` (`SteamDiagnostics`, wired in `TetherApp`). Release builds never do this.
+
+```
+adb logcat -s TetherSteam
+```
+
+The login screen also shows the exception text under its message (never a token or account name). Keep both: the
+screen's one-line reason hides the cause. Lesson from the first real run: JavaSteam looks up the server list on the
+thread that calls `connect()`, so every connect, log-off and disconnect must run on `Dispatchers.IO`
+(`NetworkOnMainThreadException` on Android otherwise, shown only as "No CM servers available").

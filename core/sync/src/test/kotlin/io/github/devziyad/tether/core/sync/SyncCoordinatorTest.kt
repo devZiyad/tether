@@ -268,6 +268,29 @@ class SyncCoordinatorTest {
         }
 
     @Test
+    fun `forgetting a game drops its open conflict and changes no file`() =
+        runBlocking {
+            val one = device("one")
+            val two = device("two")
+            one.write(gameA, "slot1.sav", "base")
+            one.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            one.write(gameA, "slot1.sav", "from-one")
+            two.write(gameA, "slot1.sav", "from-two")
+            one.coordinator.syncAll(SyncTrigger.SESSION_END)
+            two.coordinator.syncAll(SyncTrigger.SESSION_END)
+            assertTrue(gameA in two.coordinator.conflicts.value)
+
+            two.coordinator.forgetPending(gameA.gameId)
+
+            assertTrue(
+                two.coordinator.conflicts.value
+                    .isEmpty(),
+            )
+            assertEquals("from-two", two.read(gameA, "slot1.sav"))
+        }
+
+    @Test
     fun `a network failure on one game does not stop the others and changes no head`() =
         runBlocking {
             val one = device("one")

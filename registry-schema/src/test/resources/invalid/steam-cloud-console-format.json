@@ -1,0 +1,10 @@
+{
+  "gameId": "steam-cloud-console-format",
+  "name": "Example (synthetic test fixture): Steam Cloud tied to a console format",
+  "identities": {},
+  "locations": [
+    { "runner": "example-runner", "format": "example-console", "files": ["save.dat"] }
+  ],
+  "steamCloud": { "appId": 1, "format": "example-console", "root": "%ExampleRoot%Studio/Game/", "files": ["user?.dat"] },
+  "notes": "EXAMPLE ONLY - synthetic data for tests."
+}

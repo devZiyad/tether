@@ -12,6 +12,7 @@ import io.github.devziyad.tether.core.data.dao.LocationDao
 import io.github.devziyad.tether.core.data.dao.PlaySessionDao
 import io.github.devziyad.tether.core.data.dao.RomHashDao
 import io.github.devziyad.tether.core.data.dao.SnapshotDao
+import io.github.devziyad.tether.core.data.dao.SteamDao
 import io.github.devziyad.tether.core.data.dao.SyncLogDao
 import io.github.devziyad.tether.core.data.dao.SyncStateDao
 import io.github.devziyad.tether.core.data.entity.DeviceEntity
@@ -22,12 +23,18 @@ import io.github.devziyad.tether.core.data.entity.PlaySessionEntity
 import io.github.devziyad.tether.core.data.entity.RomHashCacheEntity
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.data.entity.SnapshotEntity
+import io.github.devziyad.tether.core.data.entity.SteamAccountEntity
+import io.github.devziyad.tether.core.data.entity.SteamGameEntity
+import io.github.devziyad.tether.core.data.entity.SteamSyncStateEntity
 import io.github.devziyad.tether.core.data.entity.SyncLogEntity
 import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 
 /**
  * Local database. Version 1 is the Phase 1 baseline (released as v0.2.0); version 2 adds the sync tables
- * (`sync_state`, `sync_log`, `play_session`, `device`) through [MIGRATION_1_2]. Foreign keys are enforced by Room.
+ * (`sync_state`, `sync_log`, `play_session`, `device`) through [MIGRATION_1_2]; version 3 adds the Steam tables
+ * (`steam_account`, `steam_game`, `steam_sync_state`) through [MIGRATION_2_3]; version 4 adds the manual Steam Cloud
+ * link (`steam_game.cloudRoot`, `cloudFiles`) through [MIGRATION_3_4]; version 5 adds `game.hidden` and
+ * `game.syncPaused` through [MIGRATION_4_5]. Foreign keys are enforced by Room.
  */
 @Database(
     entities = [
@@ -41,8 +48,11 @@ import io.github.devziyad.tether.core.data.entity.SyncStateEntity
         SyncLogEntity::class,
         PlaySessionEntity::class,
         DeviceEntity::class,
+        SteamAccountEntity::class,
+        SteamGameEntity::class,
+        SteamSyncStateEntity::class,
     ],
-    version = 2,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -64,4 +74,6 @@ public abstract class TetherDatabase : RoomDatabase() {
     public abstract fun playSessionDao(): PlaySessionDao
 
     public abstract fun deviceDao(): DeviceDao
+
+    public abstract fun steamDao(): SteamDao
 }

@@ -48,11 +48,26 @@ public class JournalEntry(
 )
 
 /** Where the coordinator finds what it needs. The app implements these over Room, the registry and the Keystore. */
+@Suppress("TooManyFunctions") // one cohesive port; the remote-agnostic entry points have defaults
 public interface SyncPorts {
-    /** The backend, or null if no server is set up. */
-    public suspend fun backend(): Backend?
+    /** What this remote is called in messages ("your server", "Steam Cloud"), so a result says where it happened. */
+    public val remoteName: String get() = DEFAULT_REMOTE_NAME
 
-    public fun engine(backend: Backend): SyncEngine
+    /** The backend, or null if no server is set up. Remotes that are not a [Backend] (Steam Cloud) leave this null. */
+    public suspend fun backend(): Backend? = null
+
+    public fun engine(backend: Backend): SyncRunner = error("This remote has no backend")
+
+    /**
+     * What to sync with, or null if no remote is set up. Defaults to the engine of [backend]; a remote that is not a
+     * [Backend] (the Steam Cloud engine, ADR 0007) overrides it, and the app runs one coordinator per remote.
+     */
+    public suspend fun runner(): SyncRunner? = backend()?.let { engine(it) }
+
+    /** Called once after every batch that reached the remote. Defaults to [afterBatch] with the backend, if any. */
+    public suspend fun afterBatch() {
+        backend()?.let { afterBatch(it) }
+    }
 
     /** Every syncable save set (registry games only). */
     public suspend fun units(): List<SyncUnit>
@@ -82,10 +97,13 @@ public interface SyncPorts {
     )
 }
 
-/** A conflict waiting for the user (SPEC section 2). */
+private const val DEFAULT_REMOTE_NAME = "your server"
+
+/** A conflict waiting for the user (SPEC section 2). [remote] is the name of the remote it is with. */
 public class PendingConflict(
     public val unit: SyncUnit,
     public val conflict: Decision.Conflict,
+    public val remote: String = DEFAULT_REMOTE_NAME,
 )
 
 public sealed interface UnitResult {
@@ -94,6 +112,8 @@ public sealed interface UnitResult {
     public data class Done(
         override val unit: SyncUnit,
         val outcome: SyncOutcome,
+        /** The remote this happened with, in words for the user. */
+        val remote: String = DEFAULT_REMOTE_NAME,
     ) : UnitResult
 
     public data class Skipped(
@@ -123,41 +143,41 @@ public sealed interface UnitResult {
 public class SyncCoordinator(
     private val ports: SyncPorts,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : Syncer {
     private val mutex = Mutex()
     private val _conflicts = MutableStateFlow<Map<GameKey, PendingConflict>>(emptyMap())
     private val _running = MutableStateFlow(false)
 
-    public val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
+    override val conflicts: StateFlow<Map<GameKey, PendingConflict>> = _conflicts.asStateFlow()
 
     private val _finished = MutableStateFlow(0L)
 
     /** True while a sync batch or a conflict resolution is running (for a "syncing" indicator). */
-    public val running: StateFlow<Boolean> = _running.asStateFlow()
+    override val running: StateFlow<Boolean> = _running.asStateFlow()
 
     /**
      * How many sync batches and conflict resolutions have finished since the app started. Local save files may change
      * during one, so a screen that shows them re-reads them whenever this changes. It is a counter, not a flag like
      * [running]: a flag that goes true and false before a collector wakes up is never seen, a counter always is.
      */
-    public val finished: StateFlow<Long> = _finished.asStateFlow()
+    override val finished: StateFlow<Long> = _finished.asStateFlow()
 
     /** Syncs everything (periodic, network and manual "Sync all"). */
-    public suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
+    override suspend fun syncAll(trigger: SyncTrigger): List<UnitResult> = syncWhere(trigger) { true }
 
     /** Syncs the games of one runner, for example after its session ended. */
-    public suspend fun syncRunner(
+    override suspend fun syncRunner(
         runnerId: String,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.runner == runnerId }
 
-    public suspend fun syncGame(
+    override suspend fun syncGame(
         game: GameKey,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.game == game }
 
     /** Every save set of one game (a game can have more than one format). */
-    public suspend fun syncGameId(
+    override suspend fun syncGameId(
         gameId: String,
         trigger: SyncTrigger,
     ): List<UnitResult> = syncWhere(trigger) { it.game.gameId == gameId }
@@ -169,13 +189,12 @@ public class SyncCoordinator(
         exclusive {
             _running.value = true
             try {
-                val backend = ports.backend() ?: return@exclusive emptyList()
-                val engine = ports.engine(backend)
+                val engine = ports.runner() ?: return@exclusive emptyList()
                 ports
                     .units()
                     .filter(filter)
                     .map { syncUnit(engine, it, trigger) }
-                    .also { finishBatch(backend) }
+                    .also { finishBatch() }
             } finally {
                 _running.value = false
                 _finished.update { it + 1 }
@@ -191,16 +210,16 @@ public class SyncCoordinator(
     private suspend fun <T> exclusive(block: suspend () -> T): T =
         mutex.withLock { withContext(Dispatchers.IO) { block() } }
 
-    private suspend fun finishBatch(backend: Backend) {
+    private suspend fun finishBatch() {
         try {
-            ports.afterBatch(backend)
+            ports.afterBatch()
         } catch (e: IOException) {
             journal(null, JournalKind.ERROR, "Could not publish playtime: ${e.message ?: "network error"}")
         }
     }
 
     private suspend fun syncUnit(
-        engine: SyncEngine,
+        engine: SyncRunner,
         unit: SyncUnit,
         trigger: SyncTrigger,
     ): UnitResult {
@@ -212,7 +231,7 @@ public class SyncCoordinator(
             val result =
                 engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner, trigger.pushReason))
             record(unit, result, trigger)
-            UnitResult.Done(unit, result.outcome)
+            UnitResult.Done(unit, result.outcome, ports.remoteName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -232,7 +251,7 @@ public class SyncCoordinator(
         val moved = outcome !is SyncOutcome.NeedsResolution && outcome !is SyncOutcome.Waiting
         if (moved) ports.saveBase(unit.game, result.base, clock(), detail)
         if (outcome is SyncOutcome.NeedsResolution) {
-            _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict)) }
+            _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict, ports.remoteName)) }
         } else {
             _conflicts.update { it - unit.game }
         }
@@ -268,6 +287,8 @@ public class SyncCoordinator(
             WaitReason.PENDING_HEADS -> "Another device is still uploading; will retry"
             WaitReason.INCOMPLETE_GRAPH -> "The server's history is not complete yet; will retry"
             WaitReason.OBJECTS_NOT_READY -> "The newer save has not finished uploading; will retry"
+            WaitReason.REMOTE_CHANGED -> "The save changed on the server while syncing; will retry"
+            WaitReason.CLOUD_FULL -> "Steam Cloud is full (quota or file limit); nothing was uploaded"
         }
 
     private suspend fun skipped(
@@ -297,15 +318,14 @@ public class SyncCoordinator(
      * Read-only look at a runner's games: which ones have a newer save on the server. Used at the start of a play
      * session, when nothing may be written. Returns the games that would be pulled.
      */
-    public suspend fun preview(runnerId: String): List<SyncUnit> =
+    override suspend fun preview(runnerId: String): List<SyncUnit> =
         exclusive {
-            val backend = ports.backend() ?: return@exclusive emptyList()
-            val engine = ports.engine(backend)
+            val engine = ports.runner() ?: return@exclusive emptyList()
             ports.units().filter { it.runner == runnerId }.filter { unit -> newerOnServer(engine, unit, runnerId) }
         }
 
     private suspend fun newerOnServer(
-        engine: SyncEngine,
+        engine: SyncRunner,
         unit: SyncUnit,
         runnerId: String,
     ): Boolean {
@@ -325,15 +345,19 @@ public class SyncCoordinator(
         return newer
     }
 
+    override fun forgetPending(gameId: String) {
+        _conflicts.update { open -> open.filterKeys { it.gameId != gameId } }
+    }
+
     /** Applies the user's choice for a conflict found earlier. Returns the result, or null if no server is set up. */
-    public suspend fun resolve(
+    override suspend fun resolve(
         game: GameKey,
         resolution: Resolution,
     ): UnitResult? =
         exclusive {
             val pending = _conflicts.value[game] ?: return@exclusive null
             val unit = pending.unit
-            val backend = ports.backend() ?: return@exclusive null
+            val engine = ports.runner() ?: return@exclusive null
             val runner = unit.runner
             if (runner != null && ports.isRunning(runner)) {
                 return@exclusive skipped(unit, "$runner is running; resolve after it closes")
@@ -341,12 +365,9 @@ public class SyncCoordinator(
             _running.value = true // like a sync batch: the save files may change, so screens re-read them after
             try {
                 val result =
-                    ports
-                        .engine(
-                            backend,
-                        ).resolve(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner), resolution)
+                    engine.resolve(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner), resolution)
                 record(unit, result, SyncTrigger.MANUAL)
-                UnitResult.Done(unit, result.outcome)
+                UnitResult.Done(unit, result.outcome, ports.remoteName)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {

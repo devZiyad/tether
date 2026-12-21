@@ -23,6 +23,26 @@ each dependency is there.
 | OkHttp (`com.squareup.okhttp3:okhttp`) and Okio | Apache-2.0 | Registry download (`:core:registry`) | Phase 1 |
 | RE2/J (`com.google.re2j:re2j` 1.8) | BSD-3-Clause | **All regular expressions that come from registry data** (runner-profile `match` rules, templates, globs): linear-time matching, no backreferences or lookaround, so community data cannot cause catastrophic backtracking (ReDoS). `java.util.regex` / `kotlin.text.Regex` must not be used on registry-supplied patterns (ADR 0004). Pure Java, also runs on Android. | Phase 1 |
 
+### Steam (`:backend:steam`, Phase 3, added in the offline spike 3.0)
+
+Licenses were read from each artifact's POM (or, where the POM has none, from its parent POM or the jar's own license
+file) by `./gradlew :backend:steam:spikeLicenses --no-configuration-cache`. All are compatible with GPL-3.0-or-later.
+
+| Dependency | License | Used for |
+|---|---|---|
+| `in.dragonbra:javasteam` 1.8.0 | MIT | Steam client protocol: login (QR, credentials, Steam Guard), Cloud, licenses, presence. Unofficial; see ADR 0007 |
+| `com.google.zxing:core` 3.5.3 | Apache-2.0 | QR-code encoder for the Steam login QR (pure Java, no Android or network use; its decoder is used by the encoder's round-trip test) |
+| `com.google.protobuf:protobuf-java` 4.31.1 | BSD-3-Clause (in `protobuf-parent`'s POM) | Message types of the Steam protocol. JavaSteam gives it runtime scope only, so the module declares it itself |
+| `io.ktor:ktor-client-core`, `-cio`, `-websockets`, `-http`, `-io`, `-network`, `-network-tls`, `-utils`, `-events`, `-sse`, `-serialization`, `-websocket-serialization` 3.3.3 | Apache-2.0 | Transitive of JavaSteam: its connection to Steam's servers (TCP and WebSocket) |
+| `org.jetbrains.kotlinx:kotlinx-io-core`, `-bytestring` 0.8.0 | Apache-2.0 | Transitive of Ktor |
+| `org.apache.commons:commons-lang3` 3.20.0 | Apache-2.0 (license header of its POM) | Transitive of JavaSteam |
+| `org.slf4j:slf4j-api` 2.0.17 | MIT (`META-INF/LICENSE.txt` in the jar; its POMs carry no license) | Transitive of JavaSteam and Ktor (logging API) |
+| OkHttp 5.3.2 / Okio 3.16.4, kotlinx-coroutines 1.10.2, kotlinx-serialization 1.9.0, Kotlin stdlib | Apache-2.0 | Transitive of JavaSteam; Gradle resolves them to the versions this project already uses |
+
+Costs: the debug APK grew from 43.0 MB to 66.1 MB (+23 MB), mostly JavaSteam's generated protobuf classes. Release
+builds are not minified (`isMinifyEnabled = false`), so the release APK grows by about the same; whether to enable R8
+with keep rules is a separate decision (ADR 0007).
+
 ## Build-time only (not shipped)
 
 | Dependency | License | Used for |
@@ -67,7 +87,9 @@ first gets JUnit 5 tests.
 | **JUnit 4** (`junit:junit`, transitive of AndroidX Test) | **EPL-1.0** | Required by AndroidX Test's runner. Approved by the maintainer for instrumented tests only; all JVM unit tests use JUnit 5 |
 | `kotlinx-coroutines-test` | Apache-2.0 | Coroutine test helpers |
 
+(JavaSteam and protobuf-java above are `implementation` dependencies of `:backend:steam` again since the adapter in
+task 3.5; the app gets them through that module.)
+
 ## Not yet added (later phases, per SPEC)
 
-OkHttp, WorkManager, DataStore, kotlinx.serialization/coroutines in modules, JavaSteam, Chicory, rcheevos —
-each gets a row here when added.
+Chicory and rcheevos: each gets a row here when added.

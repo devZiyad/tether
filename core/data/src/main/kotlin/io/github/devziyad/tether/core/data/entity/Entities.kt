@@ -41,6 +41,13 @@ public data class GameEntity(
     val name: String,
     val origin: GameOrigin,
     val createdAt: Long,
+    /**
+     * Kept out of the library list. Set by "Hide from library" (a registry game, which a rescan would bring back
+     * otherwise) and by removing a manual game whose snapshots are kept. A rescan never clears it.
+     */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    /** Neither the server nor Steam syncs this game while this is set; its files and snapshots are untouched. */
+    @ColumnInfo(defaultValue = "0") val syncPaused: Boolean = false,
 )
 
 @Entity(

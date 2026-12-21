@@ -6,10 +6,11 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
+import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
+import io.github.devziyad.tether.sync.PlayRequests
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +55,8 @@ class LaunchViewModel
     @Inject
     constructor(
         private val planner: LaunchPlanner,
-        private val coordinator: SyncCoordinator,
+        private val coordinator: Syncer,
+        private val playRequests: PlayRequests,
     ) : ViewModel() {
         private val _ui = MutableStateFlow<LaunchUi>(LaunchUi.Planning)
         val ui: StateFlow<LaunchUi> = _ui.asStateFlow()
@@ -85,7 +87,13 @@ class LaunchViewModel
 
         /** The user chose to start the game without a clean sync. */
         fun launchAnyway() {
-            plan?.let { _ui.value = LaunchUi.Go(it.intent) }
+            plan?.let { _ui.value = go(it) }
+        }
+
+        // Remember which game this Play press is for: presence reports that game (and no other) once the runner opens.
+        private fun go(plan: LaunchPlan): LaunchUi.Go {
+            plan.gameId?.let { playRequests.record(plan.runnerId, it) }
+            return LaunchUi.Go(plan.intent)
         }
 
         private suspend fun runSync(plan: LaunchPlan) {
@@ -98,7 +106,7 @@ class LaunchViewModel
                         coordinator.syncRunner(plan.runnerId, SyncTrigger.BEFORE_LAUNCH)
                     }
                 }
-            _ui.value = problemOf(plan, results)?.let { it } ?: LaunchUi.Go(plan.intent)
+            _ui.value = problemOf(plan, results) ?: go(plan)
         }
 
         private fun problemOf(

@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.devziyad.tether.backend.steam
+
+import java.util.Base64
+
+/**
+ * The non-secret timing and audience claims of a Steam token (a JWT), for debug notes only: when it was issued, when it
+ * expires and who it is for. Never the account id (`sub`) and never the token text.
+ */
+internal object TokenClaims {
+    fun describe(
+        token: String,
+        nowSeconds: Long = System.currentTimeMillis() / MILLIS,
+    ): String {
+        val json = payload(token) ?: return "not a JWT"
+        val issued = number(json, "iat")
+        val expires = number(json, "exp")
+        val audience =
+            Regex("\"aud\"\\s*:\\s*\\[([^\\]]*)]")
+                .find(json)
+                ?.groupValues
+                ?.get(1)
+                ?.replace("\"", "")
+        val age = issued?.let { "${nowSeconds - it}s ago" } ?: "unknown"
+        val left = expires?.let { "${it - nowSeconds}s left" } ?: "no expiry claim"
+        return "issued $age, $left, audience [${audience ?: "none"}]"
+    }
+
+    /** True if the token's audience includes `renew`: Steam may then issue a fresh refresh token for it. */
+    fun allowsRenewal(token: String): Boolean {
+        val audience = payload(token)?.let { Regex("\"aud\"\\s*:\\s*\\[([^\\]]*)]").find(it)?.groupValues?.get(1) }
+        return audience?.split(',')?.any { it.trim().trim('"') == "renew" } ?: false
+    }
+
+    private fun number(
+        json: String,
+        name: String,
+    ): Long? =
+        Regex("\"$name\"\\s*:\\s*(\\d+)")
+            .find(json)
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull()
+
+    private fun payload(token: String): String? {
+        val part = token.split('.').getOrNull(1) ?: return null
+        return runCatching {
+            String(Base64.getUrlDecoder().decode(part.padEnd((part.length + BLOCK - 1) / BLOCK * BLOCK, '=')))
+        }.getOrNull()
+    }
+
+    private const val MILLIS = 1000L
+    private const val BLOCK = 4
+}

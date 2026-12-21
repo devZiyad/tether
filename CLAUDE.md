@@ -11,7 +11,8 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 
 - Work **one phase at a time**, in order (see SPEC section 5). Within a phase, break work into small tasks and finish each before starting the next. Track tasks in `docs/PROGRESS.md`.
 - **Before running any command that installs software, touches files outside these two repos, uses the network beyond Gradle/dependency resolution, or deletes anything: say what it will do and wait for my approval.** Routine `./gradlew` builds, tests and lint inside the repo are fine without asking.
-- **Never edit files with python, sed or other scripts. Use the Edit/Write tools only. No exceptions for docs.**
+- **Never edit files with python, sed, shell heredocs (`cat <<EOF >> file`, `echo >>`) or other scripts. Use the Edit/Write tools only. No exceptions for docs.**
+- **Never pipe a build or test command through `tail`, `grep`, `head` or similar before `&&` or before reading its exit code: the pipe's exit status hides the build's.** Run `./gradlew ...` on its own, or redirect its output to a file and check `$?`.
 - **Instrumented tests on my phone uninstall Tether and wipe its data. Warn me and wait for my OK before running them on the phone; prefer the emulator.**
 - Don't add features beyond the current phase. If the spec is unclear or something seems missing, ask instead of guessing.
 - Fix bugs you find even if the spec doesn't mention them.
@@ -24,6 +25,7 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 - Merge to `main` only when the phase's acceptance criteria (SPEC section 5) pass, then tag `v0.N.0`.
 - **Conventional Commits**: `feat(sync): add base-hash conflict detection`, `fix(storage): …`, `test(…)`, `docs(…)`, `chore(build): …`, `refactor(…)`.
 - Every commit uses DCO sign-off: `git commit -s`.
+- Merges to `main` use `git merge --no-ff --signoff` (a merge commit with a DCO sign-off), never `-S` (that is GPG signing, a different thing).
 - Small, atomic commits: each one builds and passes tests. No "WIP" / "misc fixes" commits on `main`.
 - Never commit secrets, keystores, `local.properties`, credentials or real saves.
 - Don't push, force-push, rewrite published history or create releases without asking me first.

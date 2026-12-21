@@ -102,4 +102,59 @@ class RegistryCatalogTest {
         assertEquals("m@1.0.0", g.transforms.single().module)
         assertEquals(123, g.steamCloud?.appId)
     }
+
+    private fun cloudGame(
+        id: String,
+        name: String,
+        appId: Long,
+    ) = """{"gameId":"$id","name":"$name","identities":{"steamAppId":$appId},
+        "locations":[{"runner":"r","format":"f","files":["*"]}],
+        "steamCloud":{"appId":$appId,"format":"steam-pc","root":"%Root%$name/","files":["user?.dat"]}}"""
+
+    private val searchable =
+        """{"schemaVersion":1,"version":"v","games":[
+            ${cloudGame("a", "Example Quest", 1)},
+            ${cloudGame("b", "The Other Example", 2)},
+            ${cloudGame("c", "Unrelated", 3)},
+            {"gameId":"d","name":"Example Without Mapping","locations":[{"runner":"r","format":"f","files":["*"]}]}]}"""
+
+    @Test
+    fun searchFindsMappedGamesByNameIgnoringCaseAndPutsPrefixMatchesFirst() {
+        val found = parse(searchable).catalog.searchSteam("  EXAMPLE ")
+        assertEquals(listOf("Example Quest", "The Other Example"), found.map { it.name })
+        assertEquals("%Root%Example Quest/", found.first().cloud.root)
+        assertEquals(emptyList(), parse(searchable).catalog.searchSteam("   "))
+        assertEquals(emptyList(), parse(searchable).catalog.searchSteam("nothing like it"))
+    }
+
+    @Test
+    fun aSteamMappingTiedToAConsoleFormatIsIgnored() {
+        val text = """{"schemaVersion":1,"version":"v","games":[{"gameId":"g","name":"G",
+            "locations":[{"runner":"r","format":"console-fmt","files":["*"]}],
+            "steamCloud":{"appId":5,"format":"console-fmt","root":"%Root%G/","files":["user?.dat"]}}]}"""
+        val parsed = parse(text)
+        assertNull(parsed.catalog.byGameId("g")?.steamCloud)
+        assertEquals(emptyList(), parsed.catalog.searchSteam("G"))
+        assertTrue(parsed.warnings.single().contains("not a PC format"))
+    }
+
+    @Test
+    fun theExistingRequestsSearchUsesTheAppIdOrElseTheName() {
+        val byId = GameRequestLink.existingRequests("Hollow Knight", 367520)
+        assertTrue(byId.startsWith("https://github.com/devZiyad/tether-registry/issues?q="), byId)
+        assertTrue("367520" in byId && "Hollow" !in byId, byId)
+        assertTrue("label%3Agame-request" in byId, byId)
+        assertTrue("Hollow+%26+Knight" in GameRequestLink.existingRequests("Hollow & Knight", null))
+    }
+
+    @Test
+    fun theRequestLinkIsPrefilledAndEncoded() {
+        val url = GameRequestLink.newRequest("Hollow Knight & Co", 367520)
+        assertTrue(url.startsWith("https://github.com/devZiyad/tether-registry/issues/new?template=game-request.yml"))
+        assertTrue("game_name=Hollow+Knight+%26+Co" in url, url)
+        assertTrue("title=%5BRequest%5D+Hollow+Knight+%26+Co+%28367520%29" in url, url)
+        assertTrue("title=%5BRequest%5D+No+id&" in GameRequestLink.newRequest("No id", null), "no empty parentheses")
+        assertTrue("steam_app_id=367520" in url, url)
+        assertTrue("steam_app_id" !in GameRequestLink.newRequest("No id", null))
+    }
 }
