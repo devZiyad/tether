@@ -64,7 +64,7 @@ class UnfilteredFileNamesTest {
     private var folderId = 0L
 
     @Before
-    fun setUp() =
+    fun setUp() {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             db = Room.inMemoryDatabaseBuilder(context, TetherDatabase::class.java).allowMainThreadQueries().build()
@@ -85,6 +85,7 @@ class UnfilteredFileNamesTest {
                 ),
             )
         }
+    }
 
     @After
     fun tearDown() {
