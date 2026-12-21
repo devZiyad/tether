@@ -75,18 +75,7 @@ class AppSyncPorts(
      * null if no such folder can be read. Only for telling the user about files sync ignores (near-matches); nothing
      * here is ever read, written or synced.
      */
-    suspend fun allFileNames(game: GameKey): List<String>? =
-        db
-            .locationDao()
-            .locationsOf(listOf(game.gameId))
-            .filter { it.format == game.format }
-            .firstNotNullOfOrNull { location ->
-                db
-                    .folderDao()
-                    .get(location.folderId)
-                    ?.takeIf { access.isAccessible(it) }
-                    ?.let { access.tree(it, location.rootPath).list().map { file -> file.path } }
-            }
+    suspend fun allFileNames(game: GameKey): List<String>? = UnfilteredFileNames(db, access).of(game)
 
     private suspend fun unitsOf(locations: List<SaveLocationEntity>): List<SyncUnit> {
         val names = HashMap<String, String>()
