@@ -127,7 +127,7 @@ object SyncModule {
     fun syncer(
         ports: AppSyncPorts,
         steam: SteamSyncPorts,
-    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), LaunchCooldown(SyncCoordinator(steam))))
+    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), LaunchCooldown(SyncCoordinator(steam), steam::units)))
 
     // A Hilt provider: each parameter is one injected dependency, there is nothing to group.
     @Suppress("LongParameterList")

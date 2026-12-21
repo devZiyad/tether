@@ -3,12 +3,14 @@
 package io.github.devziyad.tether.core.sync
 
 import io.github.devziyad.tether.core.storage.InMemorySaveTree
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -65,7 +67,56 @@ class LaunchCooldownTest {
         override fun forgetPending(gameId: String) = Unit
     }
 
-    private fun TestScope.cooldown(remote: Remote) = LaunchCooldown(remote) { currentTime }
+    private fun TestScope.cooldown(remote: Remote) =
+        LaunchCooldown(remote, { listOf(unit) }, StandardTestDispatcher(testScheduler)) { currentTime }
+
+    private fun play(progress: String) = unit.tree.openWrite("example.sav").use { it.write(progress.toByteArray()) }
+
+    @Test
+    fun `the sync after a game closes always runs, however short the session was`() =
+        runTest {
+            val remote = Remote { upToDate }
+            val syncer = cooldown(remote)
+            syncer.syncRunner("runner", SyncTrigger.BEFORE_LAUNCH)
+            advanceTimeBy(1_000)
+            syncer.syncRunner("runner", SyncTrigger.SESSION_END)
+            syncer.syncRunner("runner", SyncTrigger.SESSION_END)
+            assertEquals(3, remote.syncs)
+        }
+
+    @Test
+    fun `a save that changed on this device is always checked again`() =
+        runTest {
+            val remote = Remote { upToDate }
+            val syncer = cooldown(remote)
+            play("one")
+            syncer.launchGame()
+            play("two") // the same size, and no session was seen (no usage access)
+            syncer.launchGame()
+            assertEquals(2, remote.syncs)
+            syncer.launchGame()
+            assertEquals(2, remote.syncs)
+        }
+
+    @Test
+    fun `a launch sync that ends after the after-play sync is not used again`() =
+        runTest {
+            val slow = CompletableDeferred<Unit>()
+            val remote =
+                Remote {
+                    slow.await()
+                    upToDate
+                }
+            val syncer = cooldown(remote)
+            val launch = launch { syncer.launchGame() }
+            runCurrent()
+            remote.answer = { upToDate }
+            syncer.syncRunner("runner", SyncTrigger.SESSION_END)
+            slow.complete(Unit)
+            launch.join()
+            syncer.launchGame()
+            assertEquals(3, remote.syncs)
+        }
 
     private suspend fun Syncer.launchGame(id: String = "game-a") = syncGameId(id, SyncTrigger.BEFORE_LAUNCH)
 
