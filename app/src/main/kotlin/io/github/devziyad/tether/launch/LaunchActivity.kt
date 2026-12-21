@@ -2,7 +2,6 @@
 
 package io.github.devziyad.tether.launch
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,7 +33,7 @@ import io.github.devziyad.tether.ui.theme.TetherTheme
  */
 @AndroidEntryPoint
 class LaunchActivity : ComponentActivity() {
-    private val viewModel: LaunchViewModel by viewModels()
+    internal val viewModel: LaunchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,14 +57,16 @@ class LaunchActivity : ComponentActivity() {
         }
     }
 
+    /** A second request while this screen is open (`singleTop`): it takes the place of the first. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.replace(intent)
+    }
+
     private fun startAndFinish(target: Intent) {
-        try {
-            startActivity(target)
-        } catch (e: ActivityNotFoundException) {
-            // The runner was uninstalled in the meantime; nothing to start.
-            e.message
-        }
-        finish()
+        val problem = startGame(this, target)
+        if (problem == null) finish() else viewModel.startFailed(problem)
     }
 }
 

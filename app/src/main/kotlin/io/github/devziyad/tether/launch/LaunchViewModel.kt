@@ -12,6 +12,8 @@ import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import io.github.devziyad.tether.sync.PlayRequests
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,19 +66,42 @@ class LaunchViewModel
         private var plan: LaunchPlan? = null
         private var job: Job? = null
 
-        /** Called once with the request intent (and again by "Try again"). */
+        private var arriving: Job? = null
+
+        /** Called with the request the screen was opened with. Ignored if there is one already (rotation). */
         fun start(request: Intent) {
-            if (job?.isActive == true || plan != null) return
-            job =
+            if (arriving != null) return
+            replace(request)
+        }
+
+        /**
+         * The latest request wins. If it is for what is already being synced (a double tap, or another file for the
+         * same runner), that sync goes on and only what is started afterwards changes.
+         */
+        fun replace(request: Intent) {
+            arriving?.cancel()
+            arriving =
                 viewModelScope.launch {
-                    when (val result = planner.plan(request)) {
-                        is PlanResult.Refused -> _ui.value = LaunchUi.Refused(result.reason)
-                        is PlanResult.Ready -> {
-                            plan = result.plan
-                            runSync(result.plan)
-                        }
-                    }
+                    val result = planner.plan(request)
+                    val next = (result as? PlanResult.Ready)?.plan
+                    val current = plan
+                    val sameSync =
+                        job?.isActive == true &&
+                            current != null &&
+                            next != null &&
+                            current.runnerId == next.runnerId &&
+                            current.gameId == next.gameId
+                    plan = next
+                    if (sameSync) return@launch
+                    job?.cancel()
+                    if (result is PlanResult.Refused) _ui.value = LaunchUi.Refused(result.reason)
+                    if (next != null) job = viewModelScope.launch { runSync(next) }
                 }
+        }
+
+        /** Android did not start the game: say why instead of closing without a word. */
+        fun startFailed(reason: String) {
+            _ui.value = LaunchUi.Refused(reason)
         }
 
         fun retry() {
@@ -106,7 +131,8 @@ class LaunchViewModel
                         coordinator.syncRunner(plan.runnerId, SyncTrigger.BEFORE_LAUNCH)
                     }
                 }
-            _ui.value = problemOf(plan, results) ?: go(plan)
+            currentCoroutineContext().ensureActive() // replaced in the meantime: the newer request owns the screen
+            _ui.value = problemOf(plan, results) ?: go(this.plan ?: plan)
         }
 
         private fun problemOf(
