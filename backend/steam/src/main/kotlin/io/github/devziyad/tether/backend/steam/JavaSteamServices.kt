@@ -17,8 +17,11 @@ import kotlinx.coroutines.sync.withLock
 public class JavaSteamServices(
     private val vault: SteamTokenVault,
     private val now: () -> Long = System::currentTimeMillis,
-    private val readLicenses: suspend (SteamSession) -> SteamOwnership = { JavaSteamLibrary.read(it) },
+    private val readLicenses: (suspend (SteamSession) -> SteamOwnership)? = null,
 ) : SteamServices {
+    /** Renews a saved sign-in that Steam refuses (once, never in a loop) and saves the new token (ADR 0007, V6). */
+    private val renewer = SessionRenewer(vault, now)
+
     override val auth: SteamAuthPort = JavaSteamAuth()
 
     private class Cached(
@@ -30,7 +33,7 @@ public class JavaSteamServices(
     private val ownershipLock = Mutex()
     private var cached: Cached? = null
 
-    override suspend fun cloud(): SteamCloudPort? = vault.load()?.let(::JavaSteamCloud)
+    override suspend fun cloud(): SteamCloudPort? = vault.load()?.let { JavaSteamCloud(it, renewer) }
 
     /**
      * What the licenses say. Reading them is a whole Steam logon, and screens ask often, so the answer is kept for
@@ -41,11 +44,12 @@ public class JavaSteamServices(
         return ownershipLock.withLock {
             val hit = cached?.takeIf { it.steamId == session.steamId && now() - it.at < OWNERSHIP_TTL_MS }
             hit?.ownership
-                ?: readLicenses(session).also { cached = Cached(session.steamId, now(), it) }
+                ?: (readLicenses?.invoke(session) ?: JavaSteamLibrary.read(session, renewer))
+                    .also { cached = Cached(session.steamId, now(), it) }
         }
     }
 
-    override suspend fun presence(): SteamPresencePort? = vault.load()?.let(::JavaSteamPresence)
+    override suspend fun presence(): SteamPresencePort? = vault.load()?.let { JavaSteamPresence(it, renewer) }
 
     private companion object {
         const val OWNERSHIP_TTL_MS = 10 * 60_000L

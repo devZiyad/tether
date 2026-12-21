@@ -13,13 +13,16 @@ import kotlinx.coroutines.withTimeout
  * session of ADR 0007 (V8).
  */
 internal object JavaSteamLibrary {
-    suspend fun read(session: SteamSession): SteamOwnership {
+    suspend fun read(
+        saved: SteamSession,
+        renewer: SessionRenewer? = null,
+    ): SteamOwnership {
         val link = SteamLink()
         try {
             val licenses = CompletableDeferred<LicenseListCallback>()
             link.listen<LicenseListCallback> { licenses.complete(it) }
             link.connect()
-            link.logOn(session)
+            val session = link.logOn(saved, renewer)
             val list = withTimeout(LICENSE_TIMEOUT_MS) { licenses.await() }.licenseList
             val appsByPackage = appsOf(link, list.map { it.packageID })
             return SteamOwnership(

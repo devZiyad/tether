@@ -105,8 +105,33 @@ internal class SteamLink : Closeable {
      */
     private suspend fun connectOffMainThread() = withContext(Dispatchers.IO) { client.connect() }
 
-    /** Logs on with a refresh token. Maps Steam's refusals to the exceptions the sync layer understands. */
-    suspend fun logOn(session: SteamSession) {
+    /**
+     * Logs on with a refresh token. Maps Steam's refusals to the exceptions the sync layer understands. If Steam
+     * refuses the saved sign-in and [renewer] is given, the token is renewed once and the logon tried once more; if
+     * that fails too the first refusal is thrown (and the user signs in again).
+     */
+    suspend fun logOn(
+        session: SteamSession,
+        renewer: SessionRenewer? = null,
+    ): SteamSession {
+        try {
+            attemptLogOn(session)
+            return session
+        } catch (refused: SteamLogonRefusedException) {
+            val fresh = renewer?.renew(session) { renewedToken(it) } ?: throw refused
+            SteamDiagnostics.note("logon refused; trying once more with a renewed token")
+            if (dropped) reconnect()
+            try {
+                attemptLogOn(fresh)
+                return fresh
+            } catch (again: SteamLogonRefusedException) {
+                again.addSuppressed(refused)
+                throw again
+            }
+        }
+    }
+
+    private suspend fun attemptLogOn(session: SteamSession) {
         val result = CompletableDeferred<LoggedOnCallback>()
         val sub = manager.subscribe(LoggedOnCallback::class.java) { result.complete(it) }
         SteamDiagnostics.note("logon with a token: ${TokenClaims.describe(session.refreshToken)}")
@@ -206,6 +231,8 @@ internal class SteamLink : Closeable {
             EResult.RateLimitExceeded, EResult.AccountLoginDeniedThrottle ->
                 SteamThrottledException("Steam asked Tether to slow down ($result)")
             EResult.LoggedInElsewhere -> SteamSessionTakenException("The account is logged on elsewhere")
+            EResult.AccessDenied, EResult.Expired, EResult.InvalidPassword ->
+                SteamLogonRefusedException("Steam refused the saved sign-in ($result)")
             else -> SteamUnavailableException("Steam refused the logon ($result)")
         }
 }

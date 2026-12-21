@@ -27,6 +27,12 @@ internal object TokenClaims {
         return "issued $age, $left, audience [${audience ?: "none"}]"
     }
 
+    /** True if the token's audience includes `renew`: Steam may then issue a fresh refresh token for it. */
+    fun allowsRenewal(token: String): Boolean {
+        val audience = payload(token)?.let { Regex("\"aud\"\\s*:\\s*\\[([^\\]]*)]").find(it)?.groupValues?.get(1) }
+        return audience?.split(',')?.any { it.trim().trim('"') == "renew" } ?: false
+    }
+
     private fun number(
         json: String,
         name: String,

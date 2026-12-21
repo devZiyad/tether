@@ -63,6 +63,14 @@ public open class SteamUnavailableException(
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
+/**
+ * Steam refused the saved sign-in (`AccessDenied`, `Expired`, `InvalidPassword`) although the token has not expired by
+ * its own dates. The token may be renewed; if that does not help, the user has to sign in again.
+ */
+public class SteamLogonRefusedException(
+    message: String,
+) : SteamUnavailableException(message)
+
 /** Steam is throttling this account or address (`RateLimitExceeded`, `AccountLoginDeniedThrottle`). Back off. */
 public class SteamThrottledException(
     message: String,

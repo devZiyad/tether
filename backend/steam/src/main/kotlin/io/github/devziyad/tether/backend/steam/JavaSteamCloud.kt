@@ -28,8 +28,12 @@ import java.util.Date
  * - **hasPendingRemoteOperations** answers "no": the call that would tell is not part of the verified set.
  */
 internal class JavaSteamCloud(
-    private val session: SteamSession,
+    session: SteamSession,
+    private val renewer: SessionRenewer? = null,
 ) : SteamCloudPort {
+    /** The session in use: replaced when a logon needed a renewed token, so later calls use the new one. */
+    @Volatile private var session: SteamSession = session
+
     override suspend fun list(appId: Long): CloudListing =
         withSteam { link ->
             val change = link.cloud.getAppFileListChange(appId.toInt(), 0).awaitFuture()
@@ -245,7 +249,7 @@ internal class JavaSteamCloud(
         val link = SteamLink()
         try {
             link.connect()
-            link.logOn(session)
+            session = link.logOn(session, renewer)
             return block(link)
         } finally {
             link.finish()

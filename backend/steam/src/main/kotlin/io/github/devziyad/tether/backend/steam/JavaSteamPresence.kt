@@ -20,8 +20,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the account owns (see `SteamOwnership.presenceAllowed`) and never while Steam says playing is blocked.
  */
 internal class JavaSteamPresence(
-    private val session: SteamSession,
+    session: SteamSession,
+    private val renewer: SessionRenewer? = null,
 ) : SteamPresencePort {
+    @Volatile private var session: SteamSession = session
     private var link: SteamLink? = null
     private val blocked = MutableSharedFlow<Boolean>(extraBufferCapacity = BUFFER)
     private val firstState = CompletableDeferred<Boolean>()
@@ -37,7 +39,7 @@ internal class JavaSteamPresence(
             blocked.tryEmit(it.isPlayingBlocked)
         }
         fresh.connect()
-        fresh.logOn(session)
+        session = fresh.logOn(session, renewer)
         return fresh
     }
 
