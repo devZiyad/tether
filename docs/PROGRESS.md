@@ -534,9 +534,11 @@ license away (ADR 0007, unverified). (c) The Steam screen's wording (the notice 
 read by the maintainer). (d) `SteamSession` now carries the auth `clientId` (V4). (e) The registry `steamCloud.format`
 must start with `steam-`. (f) Renewal is tried at most once per ten minutes.
 
-**Known flake.** `SessionSyncListenerTest.sessionIsCreditedToTheOneGameWhoseSaveChanged` failed once in three emulator
-runs and passed twice with no change in between (a timing assumption, not caused by recent work). Look at it if it
-recurs.
+**Flake fixed (2026-12-21).** `SessionSyncListenerTest.sessionIsCreditedToTheOneGameWhoseSaveChanged` failed once in
+three emulator runs. Cause: `onStarted` also launches a server preview, and that preview asked the test's fake for a
+backend, which ended the test's wait before the queued attribution had written its row. The listener now has
+`awaitIdle()` (a marker job on its own sequential queue) and the test waits on that. Eight runs of the class in a row
+passed on the emulator.
 
 **R8 result.** Release APK with R8 and resource shrinking, signed with the debug key (`releaseCheck`): **19.9 MB**,
 against 54.1 MB unminified release and 72.5 MB debug (the 66.1 MB figure was an older unminified size). It installs,
