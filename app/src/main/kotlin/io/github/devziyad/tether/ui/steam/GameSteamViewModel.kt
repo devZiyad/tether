@@ -12,6 +12,7 @@ import io.github.devziyad.tether.backend.steam.SteamServices
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.GameOrigin
 import io.github.devziyad.tether.core.data.entity.SteamGameEntity
+import io.github.devziyad.tether.core.data.repo.GameAdmin
 import io.github.devziyad.tether.core.registry.SteamCloud
 import io.github.devziyad.tether.core.registry.SteamMatch
 import io.github.devziyad.tether.data.RegistryManager
@@ -66,6 +67,7 @@ class GameSteamViewModel
     constructor(
         savedState: SavedStateHandle,
         private val db: TetherDatabase,
+        private val admin: GameAdmin,
         private val registry: RegistryManager,
         private val ports: SteamSyncPorts,
         private val services: SteamServices,
@@ -214,19 +216,8 @@ class GameSteamViewModel
             val shown = _preview.value ?: return
             if (!shown.check.canSave) return
             viewModelScope.launch {
-                val dao = db.steamDao()
-                // A different remote means the old base no longer describes it.
-                dao.clearSyncState(gameId)
-                dao.putGame(
-                    SteamGameEntity(
-                        gameId,
-                        shown.appId,
-                        cloudSync = false,
-                        presence = false,
-                        cloudRoot = shown.root,
-                        cloudFiles = shown.patterns.joinToString("\n"),
-                    ),
-                )
+                // A different remote: the old base is forgotten and both switches go back to off.
+                admin.relinkSteam(gameId, shown.appId, shown.root, shown.patterns)
                 access.value = shown.access
                 _preview.value = null
                 _message.value = "Linked to Steam app ${shown.appId}. Sync with Steam Cloud is still off."

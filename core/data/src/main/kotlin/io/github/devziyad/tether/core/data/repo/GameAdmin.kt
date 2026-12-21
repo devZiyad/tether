@@ -9,6 +9,7 @@ import io.github.devziyad.tether.core.data.entity.GameEntity
 import io.github.devziyad.tether.core.data.entity.GameOrigin
 import io.github.devziyad.tether.core.data.entity.LocationOrigin
 import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
+import io.github.devziyad.tether.core.data.entity.SteamGameEntity
 import io.github.devziyad.tether.core.registry.scan.LocationStats
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,34 @@ public class GameAdmin(
 ) {
     private val games = db.gameDao()
     private val locations = db.locationDao()
+
+    /**
+     * Saves a new Steam link for a manual game (the caller has just previewed exactly these values). A different link
+     * is a different remote, so what this device last agreed on with Steam no longer applies and is forgotten, and the
+     * Steam Cloud switch (and presence) go back to off: the user turns sync on again, on purpose. Nothing is read from
+     * or written to Steam or to any file here.
+     */
+    public suspend fun relinkSteam(
+        gameId: String,
+        appId: Long,
+        root: String,
+        patterns: List<String>,
+    ) {
+        db.withTransaction {
+            val steam = db.steamDao()
+            steam.clearSyncState(gameId)
+            steam.putGame(
+                SteamGameEntity(
+                    gameId,
+                    appId,
+                    cloudSync = false,
+                    presence = false,
+                    cloudRoot = root,
+                    cloudFiles = patterns.joinToString("\n"),
+                ),
+            )
+        }
+    }
 
     /** The games the user hid or paused, including removed games whose snapshots were kept. */
     public fun observeManaged(): Flow<List<ManagedRow>> = games.observeManaged()

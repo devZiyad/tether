@@ -262,6 +262,31 @@ class GameAdminTest {
         }
 
     @Test
+    fun savingADifferentSteamLinkForgetsTheBaseAndSwitchesSyncAndPresenceOff() =
+        runBlocking<Unit> {
+            val id = manualGame()
+            linkToSteam(id) // sync on, a base saved
+            db.steamDao().putGame(SteamGameEntity(id, 367520, cloudSync = true, presence = true, "root/", "user?.dat"))
+            val other = manualGame("Other game", "k2")
+            linkToSteam(other)
+            val before = savesListing()
+
+            admin.relinkSteam(id, 12345L, "new/root/", listOf("slot?.sav", "extra.dat"))
+
+            val steam = assertNotNull(db.steamDao().game(id))
+            assertEquals(12345L, steam.appId)
+            assertEquals("new/root/", steam.cloudRoot)
+            assertEquals("slot?.sav\nextra.dat", steam.cloudFiles)
+            assertFalse(steam.cloudSync, "the user turns sync on again, on purpose")
+            assertFalse(steam.presence)
+            assertNull(db.steamDao().syncState(id), "the old base no longer describes the new remote")
+            // Another game's link and base are untouched, and so are the files on the device.
+            assertTrue(db.steamDao().game(other)?.cloudSync == true)
+            assertNotNull(db.steamDao().syncState(other))
+            assertEquals(before, savesListing())
+        }
+
+    @Test
     fun anEditThatMatchesNothingOrIsIncompleteChangesNothing() =
         runBlocking<Unit> {
             val id = manualGame()
