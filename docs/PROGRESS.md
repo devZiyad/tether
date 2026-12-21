@@ -519,7 +519,7 @@ change and Steam logon needs the maintainer's approval first.
         stays as it is until the fresh install of task 10.
 - [ ] 5. Release signing by hand, with a key kept outside the repos. The maintainer runs `keytool`; the password is
       never asked for, stored or logged here.
-- [x] 6. (Done 2026-12-22, the maintainer still has to review the wording.) SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
+- [x] 6. (Done 2026-12-22, wording approved by the maintainer.) SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
       as an allowed exported component, with its limits; two deferred presence items (visible to a friend, testable with
       an owned game; V9, family sharing); the cloud-delete wording; ADR 0005's `Backend` listing; ADR 0007 V1's
       pattern (`user?.dat`, not `*.dat`; V2 stays, it records Steam's own definition).
