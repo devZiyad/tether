@@ -31,8 +31,9 @@ internal interface TokenRegistry {
  * forgets the token locally whatever happens here and tells the user to remove the device in Steam's security
  * settings.
  *
- * **Unverified against Steam:** that the token's `jti` claim is a plain number equal to Steam's token id. If it is not,
- * this never revokes anything, and the sign-out screen says so.
+ * **The matching rule does not work (real test, 2026-12-21):** the token's `jti` is not a plain number (it has three
+ * `_`-separated parts), so [TokenClaims.tokenId] gives null and **nothing is ever revoked**. How that `jti` relates to
+ * Steam's numeric token id is unknown. A new rule must be proven on a test account before it replaces this one.
  */
 internal object TokenRevoker {
     suspend fun revoke(

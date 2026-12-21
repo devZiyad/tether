@@ -12,7 +12,8 @@ import `in`.dragonbra.javasteam.rpc.service.Authentication
  * The raw Steam messages behind [TokenRevoker]: `Authentication.EnumerateTokens` and
  * `Authentication.RevokeRefreshToken` (JavaSteam's generated service, protobuf requests built here).
  *
- * **Never sent to Steam yet** (V7): written from JavaSteam's API. The revoke action (`Logout`) and the empty
+ * **Never sent to Steam** (V7): [TokenRevoker] cannot match the token, so it never gets this far. Written from
+ * JavaSteam's API. The revoke action (`Logout`) and the empty
  * `signature` are guesses until the first real test on the alt account; Steam may refuse them, and then sign-out says
  * the device must be removed by hand.
  */

@@ -106,6 +106,14 @@ class TokenRevokerTest {
     }
 
     @Test
+    fun `a token whose jti is in the real three-part form is refused before any connection`() {
+        // The form seen on a real token (2026-12-21), with made-up characters. If this tried to connect it would
+        // reach Steam; it must throw at once instead.
+        val real = SteamSession("example-account", 7656119_0000000001, jwt("""{"jti":"1A2B_3C4D5E6F_7A8B9"}"""))
+        assertFailsWith<SteamUnavailableException> { runBlocking { JavaSteamAuth().revoke(real) } }
+    }
+
+    @Test
     fun `the jti shape for the log never contains the value`() {
         val decimal = TokenClaims.jtiShape(jwt("""{"jti":"4242"}"""))
         assertEquals("decimal, 4 digits", decimal)

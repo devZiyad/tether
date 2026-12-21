@@ -78,7 +78,10 @@ public interface SteamAuthPort {
         guard: suspend (GuardRequest) -> String?,
     ): SteamSession
 
-    /** Revokes the session's refresh token on Steam's side, so the device disappears from the account's device list. */
+    /**
+     * Tries to revoke the session's refresh token on Steam's side, so the device disappears from the account's device
+     * list. Throws if it cannot (it cannot today, V7); the caller then tells the user to remove the device by hand.
+     */
     public suspend fun revoke(session: SteamSession)
 }
 

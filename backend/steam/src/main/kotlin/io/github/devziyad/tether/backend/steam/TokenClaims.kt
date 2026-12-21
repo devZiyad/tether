@@ -34,9 +34,10 @@ internal object TokenClaims {
     }
 
     /**
-     * The token's own id, if its `jti` claim is a plain decimal number. Anything else (a missing claim, hex, parts
-     * joined by `_`) gives null: the form of Steam's `jti` is not verified, and a wrong guess could name another
-     * sign-in (see [TokenRevoker]).
+     * The token's own id, if its `jti` claim is a plain decimal number. Anything else gives null, and the one real
+     * Steam token checked (2026-12-21) was such a case: its `jti` has three `_`-separated parts. So this is null in
+     * practice and nothing is revoked (see [TokenRevoker]). A guess at how that form maps to Steam's token id could
+     * name another sign-in, so none is made.
      */
     fun tokenId(token: String): Long? =
         payload(token)?.let {

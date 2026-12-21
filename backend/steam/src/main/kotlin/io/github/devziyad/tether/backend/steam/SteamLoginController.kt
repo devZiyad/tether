@@ -43,8 +43,8 @@ public sealed interface LoginState {
 
 /**
  * The login flow as a state machine (task 3.6). It starts a QR or password login, relays Steam Guard prompts, keeps
- * the session in the [vault] and signs out with a revoke. The password goes straight to the port and is never held
- * in a state.
+ * the session in the [vault] and signs out (with a revoke attempt that does not work yet, V7). The password goes
+ * straight to the port and is never held in a state.
  */
 public class SteamLoginController(
     private val auth: SteamAuthPort,
@@ -86,7 +86,10 @@ public class SteamLoginController(
         if (mutable.value !is LoginState.SignedIn) mutable.value = LoginState.Idle
     }
 
-    /** Revokes the token on Steam, then forgets it here. The local copy is removed even if the revoke fails. */
+    /**
+     * Tries to revoke the token on Steam, then forgets it here. The local copy is removed whether or not the revoke
+     * works, and today it does not (V7): the sign-in stays valid on Steam until the user removes the device there.
+     */
     public fun signOut() {
         cancel()
         job =

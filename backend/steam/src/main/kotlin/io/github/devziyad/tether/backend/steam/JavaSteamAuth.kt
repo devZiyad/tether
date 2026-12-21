@@ -69,13 +69,20 @@ internal class JavaSteamAuth : SteamAuthPort {
         }
 
     /**
-     * Cancels this device's sign-in on Steam's side (V7): logs on with the saved token, lists the account's sign-ins
-     * and revokes the one the token names ([TokenRevoker]). Any failure throws, and the controller still forgets the
-     * token locally and tells the user to remove the device in Steam. **Never sent to Steam yet.**
+     * Would cancel this device's sign-in on Steam's side (V7): log on with the saved token, list the account's
+     * sign-ins and revoke the one the token names ([TokenRevoker]). **It does not work today:** the real test on
+     * 2026-12-21 showed that the token's `jti` is not a plain number, so the token cannot be matched to a listed
+     * sign-in and **nothing is ever revoked**. It therefore checks the `jti` first and gives up **before connecting**,
+     * so a sign-out costs no pointless Steam logon. Any failure throws, and the controller still forgets the token
+     * locally and tells the user to remove the device in Steam by hand.
      */
     @Suppress("TooGenericExceptionCaught") // any failure is noted in the debug log and rethrown unchanged
     override suspend fun revoke(session: SteamSession) {
-        SteamDiagnostics.note("revoke: starting")
+        SteamDiagnostics.note("revoke: starting, token jti is ${TokenClaims.jtiShape(session.refreshToken)}")
+        if (TokenClaims.tokenId(session.refreshToken) == null) {
+            SteamDiagnostics.note("revoke: skipped, the token cannot be matched to a sign-in on Steam")
+            throw SteamUnavailableException("This sign-in carries no id that Tether can match on Steam")
+        }
         try {
             withLink { link ->
                 link.logOn(session)

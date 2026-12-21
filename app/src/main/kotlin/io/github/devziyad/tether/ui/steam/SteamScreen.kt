@@ -58,9 +58,9 @@ internal const val DISCLOSURE =
         "community, trade or market restrictions, and in the worst case Valve restricting the account. Games are not " +
         "run, so VAC is not involved. Use an account you can afford to risk, and read Steam's Subscriber Agreement. " +
         "Tether never stores your password: it keeps only a sign-in token on this device, encrypted with a key in " +
-        "the Android Keystore. Sign out deletes it here but cannot yet tell Steam to cancel it, so to be sure, " +
-        "remove this device in Steam's account security settings afterwards. Everything is off until you switch it " +
-        "on for a game."
+        "the Android Keystore. Sign out deletes it here but does not cancel it on Steam's side: the sign-in stays " +
+        "valid there until you remove this device in Steam's account security settings, so do that afterwards. " +
+        "Everything is off until you switch it on for a game."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,8 +152,8 @@ private fun SignedOut(
     if (state is LoginState.SignedOut && state.revokeFailed) {
         Card(Modifier.fillMaxWidth()) {
             Text(
-                "Signed out here, but the sign-in was not cancelled on Steam's side. Remove this device in " +
-                    "Steam's account security settings to be sure.",
+                "Signed out here only. The sign-in is still valid on Steam's side: remove this device in " +
+                    "Steam's account security settings.",
                 Modifier.padding(16.dp),
             )
         }
