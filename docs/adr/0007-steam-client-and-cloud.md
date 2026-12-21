@@ -174,7 +174,7 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   | Default session (`persistentSession` false) | the first minutes | about 15 to 25 min, every time (Wi-Fi and mobile data alike) |
   | `persistentSession = true` | 29 min | 2 h 18 min |
   | `persistentSession = true`, app reinstalled between | not applicable | 288 s after the reinstall |
-  | plus `shouldRememberPassword = true` (commit `fc3b99b`) | 28+ min, across a Wi-Fi drop | overnight test pending (see below) |
+  | plus `shouldRememberPassword = true` (commit `fc3b99b`) | **about 14 h** (2026-12-21 morning, same process, no QR in between) | not refused so far |
 
   Two logons close together were also refused until each logon waited for the previous log-off (commit `42b8d3e`).
   The cause of the lapse is not established: a session flag, a process restart and elapsed time all correlated.
@@ -182,8 +182,25 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   audience permits). `SessionRenewer` does it once when a logon is refused (`AccessDenied`, `Expired`,
   `InvalidPassword`), saves the new token and logs on again; at most one attempt per ten minutes, never a loop; a
   reply with no new token counts as "not renewed" and the user signs in again. The policy is tested against fakes. **The
-  call to Steam is not verified against a real account.** The overnight result of the `shouldRememberPassword` build
-  decides whether renewal is needed on top of it; either way it is tested once on the alt before release.
+  call to Steam is not verified against a real account.**
+
+  **Overnight result (2026-12-21, real phone, alt account, build with `persistentSession` and
+  `shouldRememberPassword`, no renewal code):** a saved sign-in survived the night. The `TetherSteam` log (kept on the
+  phone, process unchanged) shows real logons, each a fresh connection to a Steam server followed by
+  `handleLogOnResponse ... OK`, not a cached answer:
+
+  | Phone time | Token age at the logon | Result |
+  |---|---|---|
+  | 14:56:41 and 14:56:54 | 50,598 s and 50,611 s (14.1 h) | OK both (the first "Sync now", reported as already in sync) |
+  | 15:00:59, 15:01:01 and 15:01:05 | 50,856 s to 50,862 s (14.1 h) | OK all three; the second one read `user1.dat` (a zipped 46,056-byte download for 64,454 bytes, SHA-1 checked) |
+
+  The token had about 210 days left and the audience `client, web, renew, derive`. The maintainer's sync after playing
+  on the PC pulled the new `user1.dat` and the port loaded it. No `AccessDenied`, no renewal attempt (the renewal build
+  was not installed). **Conclusion:** `persistentSession` plus `shouldRememberPassword` removed the lapse for at least
+  14 hours. The earlier lapses (15 to 25 min, 2 h 18 min, 288 s after a reinstall) are not explained by anything else we
+  changed, and the log before 14:56 was not kept, so the hours in between are not shown. Renewal stays in as a safety
+  net (one attempt, never a loop); it is not needed for the normal case, and its Steam call is still untested. It was
+  not exercised, so there is no timing for it.
 - **V8 resolved.** The alt has 433 licenses, 223 of them with `Borrowed`. Hollow Knight is granted by exactly one
   package, whose flags are `Borrowed` and whose owner is not the alt: it is a borrowed copy, and `Borrowed` plus the
   owner's account id are enough to show "borrowed". The alt's cloud for it has its own files (change number 2), so a

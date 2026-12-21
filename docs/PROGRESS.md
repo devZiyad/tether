@@ -504,7 +504,7 @@ V1 file names, prefixes and platform flags of PC-written files · V2 root overri
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
 and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
-(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 partly (session lapse under test); open: V5, V7, V9, and removing
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); open: V5, V7, V9, and removing
 files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)
