@@ -15,6 +15,7 @@ import io.github.devziyad.tether.core.data.repo.SnapshotService
 import io.github.devziyad.tether.core.session.SessionListener
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import io.github.devziyad.tether.core.sync.CompositeSyncer
+import io.github.devziyad.tether.core.sync.LaunchCooldown
 import io.github.devziyad.tether.core.sync.SecretCipher
 import io.github.devziyad.tether.core.sync.SyncCoordinator
 import io.github.devziyad.tether.core.sync.Syncer
@@ -117,13 +118,16 @@ object SyncModule {
         services: SteamServices,
     ) = SteamSyncPorts(app, db, store, registry, services)
 
-    /** One coordinator per remote: the WebDAV server first, then Steam Cloud for the games switched on for it. */
+    /**
+     * One coordinator per remote: the WebDAV server first, then Steam Cloud for the games switched on for it. Only
+     * Steam has the launch cool-down: there every sync is a logon, and other apps can ask for "before launch" syncs.
+     */
     @Provides
     @Singleton
     fun syncer(
         ports: AppSyncPorts,
         steam: SteamSyncPorts,
-    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), SyncCoordinator(steam)))
+    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), LaunchCooldown(SyncCoordinator(steam))))
 
     // A Hilt provider: each parameter is one injected dependency, there is nothing to group.
     @Suppress("LongParameterList")
