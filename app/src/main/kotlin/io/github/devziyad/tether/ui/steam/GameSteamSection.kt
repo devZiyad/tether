@@ -93,7 +93,7 @@ fun GameSteamSection(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             PresenceRows(steam, viewModel::setPresence)
-            OutlinedButton(viewModel::loadCloudFiles, enabled = !busy) { Text("Remove files from Steam Cloud…") }
+            CloudRemovalButton(viewModel::loadCloudFiles)
         }
     }
     if (unlinking) {
@@ -123,6 +123,19 @@ fun GameSteamSection(
             dismissButton = { TextButton({ confirming = null }) { Text("Cancel") } },
         )
     }
+}
+
+/**
+ * Starts the removal of files from Steam Cloud. Disabled: removing was never tried against Steam and the Steam adapter
+ * refuses it, so without this the user would only find out after choosing files and confirming.
+ */
+@Composable
+fun CloudRemovalButton(onClick: () -> Unit) {
+    OutlinedButton(onClick, enabled = false) { Text("Remove files from Steam Cloud…") }
+    Text(
+        "Not available yet: removing files from Steam Cloud has not been tested with Steam.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /** The presence switch: only selectable for a game the account owns (borrowed ones wait for V9, ADR 0007). */

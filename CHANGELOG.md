@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Repeated launch requests no longer cause a Steam logon each: a clean Steam answer is used again for one minute while the
   save on this device is unchanged, and after a failure the next Steam sync waits until 10 seconds have passed. The sync
   after a game closes always runs.
+- "Remove files from Steam Cloud…" is disabled and says why. It was always refused, but only after you had chosen files
+  and confirmed.
 - The app reports its real version. Every build so far said 0.1.0 with version code 1. The version now comes from
   `version.txt`, the version code is made from it (0.4.2 is 402), and a release tag that does not match is refused.
 

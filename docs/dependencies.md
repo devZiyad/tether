@@ -86,6 +86,7 @@ first gets JUnit 5 tests.
 | AndroidX Test (`androidx.test:runner`, `core-ktx`, `androidx.test.ext:junit`) | Apache-2.0 | Instrumentation runner and helpers |
 | **JUnit 4** (`junit:junit`, transitive of AndroidX Test) | **EPL-1.0** | Required by AndroidX Test's runner. Approved by the maintainer for instrumented tests only; all JVM unit tests use JUnit 5 |
 | `kotlinx-coroutines-test` | Apache-2.0 | Coroutine test helpers |
+| Compose UI test (`androidx.compose.ui:ui-test-junit4`, version from the Compose BOM) | Apache-2.0 | Checks what a screen shows and whether a button is enabled |
 
 (JavaSteam and protobuf-java above are `implementation` dependencies of `:backend:steam` again since the adapter in
 task 3.5; the app gets them through that module.)
