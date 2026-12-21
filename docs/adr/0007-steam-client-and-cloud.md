@@ -245,8 +245,9 @@ clean logoff. Nothing was written, no presence was sent, nothing secret was prin
   device by hand on the account's authorized devices page.
 - **Decision.** Do not guess how the three-part `jti` maps to `token_id`: a wrong guess could cancel the PC client's or
   the phone app's sign-in. Sign-out checks the `jti` form first and gives up before connecting. The in-app text says
-  that sign-out only deletes the token here and that the device must be removed in Steam's settings. A v0.4.2
-  investigation (`docs/PROGRESS.md`) decides between a verified mapping and removing the revoke code for good.
+  that sign-out only deletes the token here and that the device must be removed in Steam's settings. The
+  token revocation investigation (`docs/PROGRESS.md`) decides between a verified mapping and removing the revoke code
+  for good. Its outcome is open.
 
 ## 5. Family sharing (the acceptance setup)
 

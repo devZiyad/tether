@@ -398,7 +398,8 @@ natively); presence is visible to a friend account during a session.
       documented limits:** the presence check against a friend account and the borrowed-game presence test (V9);
       presence is written but was never sent to Steam. The text below is the plan as written.
       Original scope: manual, alt account, with approval, including the borrowed-game presence test (V9).
-      **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private and the port only has
+      **Game: Hollow Knight, PC port installed through DroidDeck.** Its saves are app-private (corrected 2026-12-22: they
+      are in `Android/data`, see v0.4.2 task 7) and the port only has
       per-slot import/export (slots 1 to 4), so the test uses manual export/import through
       `/sdcard/Tether-test/HollowKnight/`. Slot 1 exports as `user1.dat` (64,454 B), which matches the cloud name
       (V1). The cloud also holds `shared.dat` and `user1_1.5.12620.dat`, which the export does not include and Tether
@@ -418,7 +419,7 @@ natively); presence is visible to a friend account during a session.
 - [~] **Revoke the token on Steam's side at sign-out (V7).** v0.4.0 shipped without it. v0.4.1 has the code, written
       against fakes, and the real test on the alt (2026-12-21) showed it **does not work**: the token's `jti` is not a
       plain number, so nothing can be matched and nothing is revoked. Shipped as a documented limit ("remove the device
-      by hand"); the investigation is planned as v0.4.2, below.
+      by hand"); see the token revocation investigation below.
 - [x] **Warn in the app when a near-match like `user1 (1).dat` is found** in a linked folder (it does not match
       `user?.dat`, so it is ignored silently today). Documented in `docs/steam.md`. Done in v0.4.1 step 1 to 3 below.
 
@@ -496,26 +497,29 @@ change and Steam logon needs the maintainer's approval first.
       already on the phone). Show the maintainer the design and the exact logged fields first. One logon, list only, no
       sign-out and no revoke; debug builds only; log whether a part of the `jti` matches a listed id, which part, and
       whether as decimal or hex, never the values.
-- [ ] 4. Debug builds get the application id suffix `.debug` and their own name.
+      - Design approved 2026-12-22. The code lives only on a local throwaway branch (`throwaway/token-listing`), which is
+        **never merged or pushed; this branch must never contain it**.
+      - Nothing else may log on to Steam during the run. That build has Steam switched off everywhere else, and the
+        diagnostic refuses to start, saying why, while a sync is running or due.
+      - A run that fails before it reaches Steam does not use up the single run. Any other repeat needs the maintainer's
+        approval.
+      - Waiting for the maintainer's approval of the phone steps.
+- [ ] 4. Debug builds get the application id suffix `.debug` and their own name. Not before the token run (3b).
 - [ ] 5. Release signing by hand, with a key kept outside the repos. The maintainer runs `keytool`; the password is
       never asked for, stored or logged here.
-- [ ] 6. SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
+- [x] 6. (Done 2026-12-22, the maintainer still has to review the wording.) SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
       as an allowed exported component, with its limits; two deferred presence items (visible to a friend, testable with
       an owned game; V9, family sharing); the cloud-delete wording; ADR 0005's `Backend` listing; ADR 0007 V1's
       pattern (`user?.dat`, not `*.dat`; V2 stays, it records Steam's own definition).
-- [ ] 7. Other docs (nothing here is approved to build):
+- [x] 7. Other docs (done 2026-12-22; nothing here is approved to build):
       - README, `docs/steam.md` and stale entries in this file; "token revocation investigation" without a version;
       - HK: Dual Souls keeps its saves in `Android/data` (listed, and one file copied, through adb only; an ordinary
         app's access and any writing are untested); other ports stay unknown;
-      - [x] the Hollow Knight save format findings, as Phase 4 input: recorded under "Phase 4 plan input" below, with the
-        **passed load test Switch to PC format** (Dual Souls 1.0.3 on the S23, 2026-12-22). Two load tests are still open
-        (PC to Switch in Peanuts, a converted save in the real PC game), and all three must pass before the transform ships;
-      - Peanuts cleanup: the live `user1.dat` ends with 29 bytes of our Phase 2 test text. Later: snapshot first, then
-        remove it with the maintainer's approval;
-      - a privileged-access follow-up (Cocoon/Amber unconfirmed, RommDroid Saves, the proposed order, the Odin 3 probe
-        from a normal app; needs an ADR and a SPEC change);
-      - RomM as two roadmap items (a save backend after Phase 4, investigation and ADR first; a source of the user's
-        own game files with the Files service).
+      - the Hollow Knight save format findings, as Phase 4 input: recorded under "Phase 4 plan input" below, with the
+        **passed load test Switch to PC format** (Dual Souls 1.0.3 on the S23, 2026-12-22) and the three tests that are
+        still required before the transform ships;
+      - Peanuts cleanup and privileged access: recorded under "Follow-ups found during v0.4.2" below;
+      - RomM as two items in `docs/integration/roadmap.md`, section 9.
 - [ ] 8. Verify: CHANGELOG, full build, emulator tests, a signed APK installed on the emulator.
 - [ ] 9. Release, with approval at each step: merge, tag, push, draft GitHub release, publish.
 - [ ] 10. Move the phone to the release build by a fresh install. **Before starting, remind the maintainer to decide on
@@ -523,9 +527,32 @@ change and Steam logon needs the maintainer's approval first.
       everything, copy Tether's data off the phone, and check for each snapshot whether its manifest and all its files
       are on the server. The uninstall is approved separately. There is no import feature.
 - [ ] 11. Merge `main` into `phase-4-transforms`, then fix the file-acquisition paragraph (SPEC) and "All four"
-      (roadmap) there.
+      (roadmap) there. That branch has one more roadmap section, so renumber the RomM section and the links to it.
 
-#### v0.4.2 investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
+#### Follow-ups found during v0.4.2 (nothing here is approved to build)
+
+- [ ] **Peanuts cleanup.** The live Hollow Knight `user1.dat` in Peanuts' folder ends with 29 bytes of our own Phase 2 test
+      text, after the JSON. Later: snapshot first, then remove the text, with the maintainer's approval. Until then a
+      transform would refuse that file, as it should.
+- [ ] **Privileged access to `Android/data`.** Needs an ADR and a change to SPEC principle 5 ("no root, no broad storage
+      permission") before any code. The sources were given by the maintainer and are not reviewed.
+      - How Cocoon and Amber do it is **unconfirmed**. Likely all-files access on firmware that does not isolate
+        `Android/data`. Source for the AYN Thor: <https://github.com/sargunv/handheld-launcher/pull/42>
+      - RommDroid Saves uses Shizuku, and root only for `/data/data`: <https://github.com/abduznik/rommdroid-saves>
+      - Proposed order: folder access, then all-files access **if a real read probe succeeds**, then Shizuku, then root.
+      - On the Odin 3, probe `Android/data` from a normal app with all-files access, not from adb.
+- [ ] **"Remove files from Steam Cloud…" can be pressed although removal is switched off.** The user picks files and
+      confirms, and only then is it refused. `docs/steam.md` said the button was disabled; the text is corrected, the app
+      is unchanged. Disable the button or say so before the dialog.
+- [ ] **An unfinished upload by another machine is not detected.** SPEC section 2 says a sync waits for it. The engine
+      does, but `JavaSteamCloud.hasPendingRemoteOperations` always answers "no", because that call was never verified
+      against Steam.
+
+#### Token revocation investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
+
+**Status (2026-12-22): open.** The listing diagnostic of task 3b is written and tested against fakes. It has not been
+installed on the phone and has not contacted Steam. The first step is now listing only, with the saved sign-in: no new
+sign-in and no sign-out. The text below is the original plan.
 
 **Verify the jti to Steam token-id mapping.** One more sign-in and sign-out cycle on the alt, **with the maintainer's
 approval each time**, that logs the account's sign-in list (count, connected flags and, for the sign-in just made, the
@@ -608,7 +635,8 @@ Wi-Fi). The token's own claims (logged at each logon: issued, expiry, audience, 
 days and audience `client, web, renew, derive`. **Likely cause, fixed in code, not yet verified:** the adapter never set
 `AuthSessionDetails.persistentSession`, whose JavaSteam default is `false` (a temporary session). Every sign-in now asks
 for a persistent one (`JavaSteamAuth.newDetails`, with a test). To verify: sign in again, then log on again 25 minutes
-later. Stage 2 stays blocked until a saved sign-in has survived that wait.
+later. Stage 2 stays blocked until a saved sign-in has survived that wait. **(Resolved 2026-12-21: with
+`shouldRememberPassword` as well, a saved sign-in lasted at least 14 hours; Stage 2 was done, see below and ADR 0007, V6.)**
 
 **Stage 2 and 3 results (alt, 2026-12-21, real phone and PC).** All passed.
 - *Download:* a small file (`shared.dat`, 88 bytes) arrives as is; a larger one (`user1.dat`, 64,454 bytes) arrives as a
@@ -623,14 +651,14 @@ later. Stage 2 stays blocked until a saved sign-in has survived that wait.
 - *Stage 3 (PC to Android):* after playing on the PC, the real sync path (Steam Cloud switch on, Sync now) asked which
   copy to keep on the first run (no common starting point yet), pulled the PC's version into the bridge folder after
   snapshotting the local file, touched only `user1.dat`, and the port loaded it.
-- *Session lapse (open):* with `persistentSession` a saved sign-in survived 29 minutes, then was refused after 2 h 18 min
+- *Session lapse (open at the time; answered for 14 hours since, ADR 0007, V6):* with `persistentSession` a saved sign-in survived 29 minutes, then was refused after 2 h 18 min
   and once after 288 s following an app reinstall. Logons now also set `shouldRememberPassword` (as the real client
   does); through 28+ minutes and a Wi-Fi drop they were accepted. Still to verify over hours. **If it still lapses,
   renewing the token (audience `renew`) is the next step: this would annoy users.**
 - The temporary upload gate and the debug trial card are deleted. `JavaSteamCloud.apply` uploads every file of a batch;
   removals are refused (never tried against Steam).
 - Display gaps found: the Sync card's status line reads only the WebDAV record ("Not synced yet on this device" after a
-  Steam sync) and the conflict prompt uses WebDAV wording ("your server"). Add a Steam status line and neutral wording.
+  Steam sync) and the conflict prompt uses WebDAV wording ("your server"). Add a Steam status line and neutral wording. (Done, `58f93ec`.)
 
 ### Phase 4 plan input (maintainer, 2026-12-21; not part of v0.4.0)
 
@@ -675,16 +703,16 @@ licences before using any.
 - <https://gist.github.com/jesux/d9b3c66e82a0086b6c16acede80faceb> (Python: header, length, key, padding, end byte)
 - <https://github.com/KayDeeTee/Hollow-Knight-SaveManager> (`SaveLoader.java`: cipher, mode, padding, key)
 
-**Load tests. All three must pass before the transform ships.**
+**Load tests. All four must pass before the transform ships.**
 
 - [x] 1. **Switch to PC format, loaded in Dual Souls: passed** (maintainer, 2026-12-22, Dual Souls 1.0.3 on the S23). A
       Peanuts save, wrapped by a throw-away script, was imported into slot 2. It showed the expected values; after some play
       and Save and Quit, the reloaded save had the new progress.
 - [ ] 2. PC to Switch layout, loaded in Peanuts. Its folder is synced, so this needs a snapshot and its own plan first.
 - [ ] 3. A converted save, loaded in the real PC game.
+- [ ] 4. A save with real progress (charms, map, bosses). The tested one was from the very start of the game.
 
-Also untested: a save with real progress (charms, map, bosses; the tested one was from the very start of the game), slots
-other than slot 2, and `shared.dat`.
+Also untested, not required for shipping: slots other than slot 2, and `shared.dat`.
 
 ### Phase 3 open verification items (ADR 0007 section 4)
 
@@ -692,7 +720,7 @@ V1 file names, prefixes and platform flags of PC-written files · V2 root overri
 flags for new files · V4 whether uploads need the original auth session's `clientId` · V5 does a Tether logon kick the
 PC client (token platform type) · V6 refresh-token logon and lifetime · V7 revoke on sign-out · V8 borrowed licenses
 and their cloud · V9 presence on a borrowed game and its effect on the lender. **Status after Stages 2 and 3
-(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); **V5 answered 2026-12-21: no sign-out of the PC client; V7: the revoke does not work, the token's `jti` cannot be matched (see ADR 0007 and the v0.4.2 investigation);** open: V9, and removing
+(2026-12-21): V1, V2, V3, V4, V8 resolved; V6 resolved for 14 h (a saved sign-in survived the night, real logons OK, see ADR 0007; renewal built as a safety net, its Steam call untested); engine push phone to PC checked 2026-12-21 (uploaded, no conflict on PC, save loaded); **V5 answered 2026-12-21: no sign-out of the PC client; V7: the revoke does not work, the token's `jti` cannot be matched (see ADR 0007 and the token revocation investigation);** open: V9 and presence seen by a friend account (both deferred, SPEC Phase 3), and removing
 files from Steam Cloud (never tried).**
 
 ### Handoff (Phase 3 so far, for a fresh session)

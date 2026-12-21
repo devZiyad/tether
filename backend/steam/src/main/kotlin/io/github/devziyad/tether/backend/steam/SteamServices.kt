@@ -3,8 +3,8 @@
 package io.github.devziyad.tether.backend.steam
 
 /**
- * Everything the app needs from a signed-in Steam connection. The JavaSteam adapter implements it; until it exists
- * [UnavailableSteamServices] says "not available" everywhere, so the rest of the app builds and behaves.
+ * Everything the app needs from a signed-in Steam connection. [JavaSteamServices] implements it;
+ * [UnavailableSteamServices] says "not available" everywhere, for tests and builds without a Steam connection.
  */
 public interface SteamServices {
     /** Login and sign-out. */

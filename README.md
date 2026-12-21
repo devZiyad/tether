@@ -4,11 +4,12 @@ Tether is an open-source Android app that handles **saves, playtime and achievem
 handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Game knowledge (save
 locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game, and runner-specific save layouts are data too (runner profiles).
 
-> **Status: Phase 3 (Steam) in progress; the latest release is v0.3.1.** The app can scan granted save folders,
-> list games, snapshot and restore their saves locally, and sync them between devices through a WebDAV server you
-> run (see [`docs/sync.md`](docs/sync.md)). Steam Cloud sync and presence are built and tested against fakes on the
-> `phase-3-steam` branch, but cannot sign in to Steam yet (see [`docs/steam.md`](docs/steam.md), including the notice
-> about using an unofficial client). Transforms and the SDK come in later phases.
+> **Status: Phases 0 to 3 are done; the latest tag is v0.4.1 (no APK is published yet).** The app can scan granted save
+> folders, list games, snapshot and restore their saves locally, and sync them between devices through a WebDAV server
+> you run (see [`docs/sync.md`](docs/sync.md)). It can also sign in to Steam and sync saves with Steam Cloud, switched
+> on per game. That was checked with one account and one game, so read [`docs/steam.md`](docs/steam.md) first: it has
+> the notice about using an unofficial client and the list of what is not verified. Showing on Steam what you play is
+> written but was never tried against Steam. Transforms and the SDK come in later phases.
 > The full specification is in [`docs/SPEC.md`](docs/SPEC.md); progress is tracked in
 > [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
@@ -46,7 +47,7 @@ Requirements:
 ## Modules
 
 See SPEC section 3 for the full layout. `:transform`, `:sdk` and `:sdk-sample` are still stubs; each is filled in by
-its own phase. `:backend:steam` holds the Steam logic (no Steam connection yet).
+its own phase. `:backend:steam` holds the Steam logic and its connection to Steam through JavaSteam.
 
 ## License
 

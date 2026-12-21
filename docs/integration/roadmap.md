@@ -69,9 +69,10 @@ All four are described as GPL-3.0 Android projects (to verify).
 - **PORTAL** (`github.com/montotech/PORTAL`): a native-port launcher.
 - **Frontends** (Cocoon, ES-DE, Daijishō and similar): `SYNC_THEN_LAUNCH`, as in `frontends.md`.
 
-**First SDK-adoption candidate: the Hollow Knight PC port** (installed through DroidDeck; reported by the maintainer,
-not reviewed in code here). Its saves are app-private and the port offers only per-slot import and export (slots 1 to
-4), so no folder grant can reach them and syncing needs a manual export and import. It is also the Phase 3 acceptance
+**First SDK-adoption candidate: HK: Dual Souls, the Hollow Knight PC port** (installed through DroidDeck; reported by the
+maintainer, not reviewed in code here). It keeps its saves in `Android/data` (seen through adb on the maintainer's S23,
+2026-12-21), which Android 11 and later do not let the user grant in the folder picker, and it offers only per-slot import
+and export (slots 1 to 4). So no folder grant can reach them and syncing needs a manual export and import. It is also the Phase 3 acceptance
 game (`docs/PROGRESS.md`, task 3.11), using `/sdcard/Tether-test/HollowKnight/` as the manual bridge. With the SDK
 the port would hand its slot files to Tether itself and the manual step disappears.
 
@@ -146,8 +147,9 @@ Phase 3 or Phase 5 scope**; save sync stays first. It would reuse Tether's Steam
 disclosure in ADR 0007 apply to it too, and it needs its own decision before any design work: downloading game
 content is a larger step than syncing saves, and it must never bypass ownership or DRM.
 
-**A second source for the same service: the user's own RomM server** (post-Phase 5), for console recomps and decomps
-that need a ROM the user already owns. The flow:
+**A second source for the same service: the user's own RomM server.** This is item 2 of
+[section 9](#9-romm-two-separate-items-neither-approved-to-build). It is for console recomps and decomps that need a ROM
+the user already owns. The flow:
 
 1. The port asks Tether for a ROM by the **hash(es) it requires** (for example one specific region and revision of a
    game), not by name.
@@ -160,10 +162,29 @@ that need a ROM the user already owns. The flow:
 This is cleaner than Steam depots: it is the user's own server and files, with no third-party download and no account
 risk of the kind ADR 0007 describes. Before any planning, **verify RomM's API** (how to authenticate, which endpoints
 list and download a ROM, whether files carry a hash that can be checked without downloading, and what a version change
-does to the API). The same API may also serve as a **save backend** (noted earlier), so that check covers both. Like the
-rest of this section it is not scheduled, and it needs its own decision before design work.
+does to the API). Like the rest of this section it is not scheduled, and it needs its own decision before design work.
 
 A `steam_api` compatibility shim for ports that already call Steamworks (for example through steamworks4j): the port
 would call Steamworks as usual and the shim would forward cloud, achievements and presence to Tether's own Steam
 session. It must **never bypass ownership or DRM**: a game the account does not own gets nothing. It would share all the
 account risks in ADR 0007, so it needs its own decision first.
+
+## 9. RomM: two separate items, neither approved to build
+
+[RomM](https://github.com/rommapp/romm) is a server that users run for their own game library. Nothing about its API has
+been checked here yet.
+
+**1. RomM as a save backend (planned after Phase 4; its order relative to Phase 5 is undecided).** An investigation and an
+ADR come first. They must answer:
+
+- What RomM's save, snapshot, branch and device API can do today, checked against its official docs **and a test
+  server**, with the minimum RomM version written down.
+- How its history maps to our per-device heads and parent graph (ADR 0005), and **which side decides conflicts**. This
+  also settles whether it fits the `Backend` interface or needs its own engine, as Steam did (ADR 0007).
+- Saves must stay in **the emulator's normal format**, so other RomM clients can read them.
+- How to represent ports that have no ROM file.
+- A clear rule so that **WebDAV and RomM never both sync the same game**.
+
+**2. RomM as a source of the user's own game files (planned with the Files service of Phase 5, not scheduled).** Every file
+is checked by hash, and a wrong hash is refused with a clear message, never "close enough". The flow and what to verify
+first are in section 8.

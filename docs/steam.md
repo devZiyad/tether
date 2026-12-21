@@ -2,11 +2,11 @@
 
 # Steam: Steam Cloud sync and presence
 
-> **Status (v0.4.0):** the sync, ownership, login and presence logic is tested against fakes, and the JavaSteam
+> **Status (2026-12-22):** the sync, ownership, login and presence logic is tested against fakes, and the JavaSteam
 > adapter was run against Steam with one account on a phone and a PC (Hollow Knight, family sharing; see
 > [ADR 0007](adr/0007-steam-client-and-cloud.md)). Anything marked **unverified** has not been tried. Two things are
-> deliberately not available: **removing files from Steam Cloud** (switched off) and **cancelling the token** on
-> sign-out (not built; planned for v0.4.1). A downloaded file (Steam sends larger ones zipped) is saved only if its
+> not available: **removing files from Steam Cloud** (switched off) and **cancelling the sign-in on Steam's side** when you
+> sign out (it does not work, see the table below). A downloaded file (Steam sends larger ones zipped) is saved only if its
 > checksum matches Steam's; otherwise nothing is saved.
 
 ## What it does
@@ -97,9 +97,11 @@ registry; the WebDAV sync still covers registry games only.
 ### Deleting never syncs
 
 A file you delete on this device is **never** deleted in Steam Cloud (or on your WebDAV server) by a sync: the next
-sync brings it back. The only way to remove a file from Steam Cloud is **Remove files from Steam Cloud…** on the game's
-page: pick the files, confirm, and Tether first keeps a copy of what Steam holds. This also affects your other
-devices, so the dialog says so.
+sync brings it back.
+
+**Removing files from Steam Cloud is switched off for now.** The game's page has **Remove files from Steam Cloud…**, and
+you can pick files and confirm, but it was never tried against Steam, so Tether refuses at the last step: a copy of what
+Steam holds is kept in History and **nothing is removed**.
 
 ## Presence
 
@@ -125,17 +127,19 @@ A second switch on the same page, **Show on Steam that I'm playing this game**, 
 | Staying signed in | A saved sign-in was once refused after hours (ADR 0007, V6). Tether now asks Steam to renew the token once and tries again; the renewal call is **not yet verified against Steam**. If it does not help you sign in again |
 | Downloading cloud files | **verified**: plain or one-entry zip, accepted only if the checksum matches |
 | Uploading cloud files | **verified** (V3, V4) on **one game and one file**: Hollow Knight's `user1.dat`, replacing an existing file. Checked in both directions (PC to phone, and a phone change that loaded on the PC with no conflict). New files keep the platform flags of the file they replace; a brand-new file gets `-1` and that case was never exercised. Other games and larger sets of files are untested |
-| Removing cloud files | **switched off**: never tried against Steam. The button stays disabled, and the adapter refuses any removal |
-| Token revocation on sign-out | **does not work (V7, tested 2026-12-21)**: the saved token's `jti` claim is not a plain number (three `_`-separated parts), so Tether cannot tell which of the account's sign-ins is its own and **revokes nothing**; it never guesses, because a wrong guess could cancel the PC client's or the phone app's sign-in. Sign-out first checks this and gives up before connecting. Sign-out always deletes the token here, and the screen tells you to **remove the device in Steam's account security settings**, which is the way to do it. Whether a verified mapping exists is a v0.4.2 investigation (`docs/PROGRESS.md`); until then do it by hand |
+| Removing cloud files | **switched off**: never tried against Steam. The button and its dialogs work, but the adapter refuses the removal itself |
+| An upload another machine has not finished | **not detected**: the sync would wait for it, but the call that asks Steam was never verified, so the adapter always answers "none" |
+| Token revocation on sign-out | **does not work (V7, tested 2026-12-21)**: the saved token's `jti` claim is not a plain number (three `_`-separated parts), so Tether cannot tell which of the account's sign-ins is its own and **revokes nothing**; it never guesses, because a wrong guess could cancel the PC client's or the phone app's sign-in. Sign-out first checks this and gives up before connecting. Sign-out always deletes the token here, and the screen tells you to **remove the device in Steam's account security settings**, which is the way to do it. Whether a verified mapping exists is open: see the token revocation investigation in `docs/PROGRESS.md`. Until then do it by hand |
 | Another Steam client running | **checked once (V5, 2026-12-21):** with the PC client online as the same account, a Tether logon and a full sync did **not** sign the PC client out or show "logged in elsewhere". One observation on one account; if Steam changes this, use a different account for Tether |
 | Presence | written, never sent to Steam. **Presence is disabled for games you have through family sharing** (V9: the effect on the owner of the library is unknown). It can only be switched on for a game your account owns |
 | Release build | minified with R8 (keep rules for JavaSteam and protobuf in `app/proguard-rules.pro`); see `docs/PROGRESS.md` for the size. **Verified** on a real phone: QR sign-in, saved-sign-in logon, cloud list and download work from the minified build. An upload was only tried on the debug build |
 
 ## For developers
 
-The code is in `:backend:steam` (pure Kotlin: decider, engine, ownership, login state machine, presence) and the
-app's `sync/Steam*.kt` and `ui/steam/`. The rest of the app sees Steam only through `SteamServices`; until the
-adapter exists `UnavailableSteamServices` is bound. Steam is not a `Backend`: it is one state, not per-device heads,
+The code is in `:backend:steam` (pure Kotlin: decider, engine, ownership, login state machine, presence, and the
+JavaSteam adapter in `JavaSteam*.kt` and `SteamLink.kt`) and the app's `sync/Steam*.kt` and `ui/steam/`. The rest of the
+app sees Steam only through `SteamServices`, which is bound to `JavaSteamServices` (`UnavailableSteamServices` is a
+stand-in for tests). Steam is not a `Backend`: it is one state, not per-device heads,
 so it has its own `SteamSyncEngine`, run by the same coordinator beside WebDAV (`CompositeSyncer`).
 
 ### Debugging a Steam failure

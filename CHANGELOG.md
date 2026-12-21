@@ -50,8 +50,8 @@ below).
   messages, but the real test showed that the saved token's `jti` claim is not a plain number, so Tether cannot tell
   which of the account's sign-ins is its own and **revokes nothing** (it never guesses, because a wrong guess could
   cancel the PC client's or the phone app's sign-in). Sign-out checks this first and gives up before connecting to
-  Steam. A verified way of matching is a follow-up (`docs/PROGRESS.md`, v0.4.2 investigation); until then, remove the
-  device by hand.
+  Steam. A verified way of matching is a follow-up (`docs/PROGRESS.md`, token revocation investigation); until then,
+  remove the device by hand.
 
 ## [0.4.0] - 2026-12-21
 
