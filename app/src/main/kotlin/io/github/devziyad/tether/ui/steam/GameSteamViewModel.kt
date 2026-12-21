@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.devziyad.tether.backend.steam.LinkCheck
+import io.github.devziyad.tether.backend.steam.NearMatch
 import io.github.devziyad.tether.backend.steam.SteamAccess
 import io.github.devziyad.tether.backend.steam.SteamServices
 import io.github.devziyad.tether.core.data.TetherDatabase
@@ -124,6 +125,16 @@ class GameSteamViewModel
 
         /** What the link being typed would do, or null until "Preview" ran for exactly these values. */
         val preview: StateFlow<LinkPreview?> = _preview.asStateFlow()
+
+        private val _nearMatches = MutableStateFlow<List<NearMatch>>(emptyList())
+
+        /** Local files that sync ignores because the file picker renamed them, such as `user1 (1).dat`. */
+        val nearMatches: StateFlow<List<NearMatch>> = _nearMatches.asStateFlow()
+
+        /** Looks at the game's folder again (the user may have just fixed a name). Reads the local folder only. */
+        fun refreshNearMatches() {
+            viewModelScope.launch { _nearMatches.value = ports.nearMatches(gameId) }
+        }
 
         init {
             viewModelScope.launch {

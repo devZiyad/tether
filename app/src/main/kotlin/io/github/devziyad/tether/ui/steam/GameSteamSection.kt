@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.backend.steam.LinkIssue
+import io.github.devziyad.tether.backend.steam.NearMatches
 import io.github.devziyad.tether.backend.steam.SteamAccess
 
 /** The "On Steam" label for how the signed-in account can use a game. Null means nothing to say. */
@@ -65,6 +66,8 @@ fun GameSteamSection(
             viewModel.dismissMessage()
         }
     }
+    val nearMatches by viewModel.nearMatches.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshNearMatches() }
     val steam = ui ?: return
     var editing by remember { mutableStateOf(false) }
     var unlinking by remember { mutableStateOf(false) }
@@ -86,6 +89,9 @@ fun GameSteamSection(
                     "never deletes it in Steam Cloud.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            NearMatches.warning(nearMatches)?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             PresenceRows(steam, viewModel::setPresence)
             OutlinedButton(viewModel::loadCloudFiles, enabled = !busy) { Text("Remove files from Steam Cloud…") }
         }

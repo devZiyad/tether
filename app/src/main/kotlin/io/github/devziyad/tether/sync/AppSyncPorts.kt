@@ -70,6 +70,24 @@ class AppSyncPorts(
     suspend fun unitsFor(gameIds: Collection<String>): List<SyncUnit> =
         if (gameIds.isEmpty()) emptyList() else unitsOf(db.locationDao().locationsOf(gameIds.toList()))
 
+    /**
+     * Every file name in the folder of [game]'s first granted location, **without** the location's file patterns, or
+     * null if no such folder can be read. Only for telling the user about files sync ignores (near-matches); nothing
+     * here is ever read, written or synced.
+     */
+    suspend fun allFileNames(game: GameKey): List<String>? =
+        db
+            .locationDao()
+            .locationsOf(listOf(game.gameId))
+            .filter { it.format == game.format }
+            .firstNotNullOfOrNull { location ->
+                db
+                    .folderDao()
+                    .get(location.folderId)
+                    ?.takeIf { access.isAccessible(it) }
+                    ?.let { access.tree(it, location.rootPath).list().map { file -> file.path } }
+            }
+
     private suspend fun unitsOf(locations: List<SaveLocationEntity>): List<SyncUnit> {
         val names = HashMap<String, String>()
         val out = LinkedHashMap<GameKey, SyncUnit>()
