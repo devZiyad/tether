@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Parcel
 import android.os.Parcelable
 import android.provider.MediaStore
@@ -123,6 +124,79 @@ class LaunchPlannerTest {
             }
         }
 
+    private suspend fun planFor(configure: Intent.() -> Unit): PlanResult {
+        val original = Intent("example.action.VIEW").setPackage(peanuts).apply(configure)
+        val request = request { putExtra(SyncThenLaunch.EXTRA_LAUNCH_INTENT, original) }
+        return planner.plan(asReceivedFromAnotherApp(request, javaClass.classLoader))
+    }
+
+    @Test
+    fun anIntentHiddenInTheExtrasIsRefusedWhereverItIs() =
+        runBlocking<Unit> {
+            val file = Uri.parse("content://example.invalid/save")
+            val hidden =
+                Intent("example.action.OTHER", file)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            val places =
+                mapOf<String, Intent.() -> Unit>(
+                    "an extra" to { putExtra("example", hidden) },
+                    "a bundle" to { putExtra("example", Bundle().apply { putParcelable("inner", hidden) }) },
+                    "a list" to { putParcelableArrayListExtra("example", arrayListOf(hidden)) },
+                    "an array" to { putExtra("example", arrayOf<Parcelable>(hidden)) },
+                    "clip data" to { putExtra("example", ClipData.newIntent("example", hidden)) },
+                )
+            for ((name, place) in places) assertIs<PlanResult.Refused>(planFor(place), name)
+        }
+
+    @Test
+    fun extrasThatCannotBeCheckedAreRefused() =
+        runBlocking<Unit> {
+            val original = Intent("example.action.VIEW").setPackage(peanuts).putExtra("example", OnlyInTheOtherApp())
+            val request = request { putExtra(SyncThenLaunch.EXTRA_LAUNCH_INTENT, original) }
+            refused(planner.plan(asReceivedFromAnotherApp(request)))
+        }
+
+    @Test
+    fun plainExtrasArePassedOnUnchanged() =
+        runBlocking<Unit> {
+            val result =
+                planFor {
+                    putExtra("text", "example.rom")
+                    putExtra("texts", arrayOf("a", "b"))
+                    putExtra("flag", true)
+                    putExtra("numbers", intArrayOf(1, 2))
+                    putExtra("address", Uri.parse("content://example.invalid/rom"))
+                    putExtra("bundle", Bundle().apply { putLong("inner", 7L) })
+                    putStringArrayListExtra("list", arrayListOf("c"))
+                }
+            val out = assertIs<PlanResult.Ready>(result).plan.intent
+            assertEquals("example.rom", out.getStringExtra("text"))
+            assertEquals(listOf("a", "b"), out.getStringArrayExtra("texts")?.toList())
+            assertEquals(listOf(1, 2), out.getIntArrayExtra("numbers")?.toList())
+            assertEquals(7L, out.getBundleExtra("bundle")?.getLong("inner"))
+            assertEquals(7, out.extras?.size())
+        }
+
+    @Test
+    fun everyFilePermissionFlagAndTheClipDataAreRemovedFromEveryForwardedIntent() =
+        runBlocking<Unit> {
+            val all =
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            for (action in listOf(null, Intent.ACTION_VIEW, Intent.ACTION_MAIN, "example.action.PLAY")) {
+                val result =
+                    planFor {
+                        this.action = action
+                        data = Uri.parse("content://example.invalid/rom")
+                        addFlags(all)
+                        clipData = ClipData.newRawUri("rom", data)
+                    }
+                val out = assertIs<PlanResult.Ready>(result).plan.intent
+                assertEquals(0, out.flags and all, "$action")
+                assertNull(out.clipData, "$action")
+            }
+        }
+
     /** What another app can send: an extra of a class that only exists in that app. */
     private class OnlyInTheOtherApp : Parcelable {
         override fun describeContents() = 0
@@ -133,14 +207,17 @@ class LaunchPlannerTest {
         ) = dest.writeInt(1)
     }
 
-    private fun asReceivedFromAnotherApp(sent: Intent): Intent {
+    private fun asReceivedFromAnotherApp(
+        sent: Intent,
+        known: ClassLoader? = ClassLoader.getSystemClassLoader(),
+    ): Intent {
         val parcel = Parcel.obtain()
         try {
             sent.writeToParcel(parcel, 0)
             parcel.setDataPosition(0)
             return Intent.CREATOR
                 .createFromParcel(parcel)
-                .apply { setExtrasClassLoader(ClassLoader.getSystemClassLoader()) }
+                .apply { setExtrasClassLoader(known) }
         } finally {
             parcel.recycle()
         }

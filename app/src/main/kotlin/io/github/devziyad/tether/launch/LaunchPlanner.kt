@@ -98,6 +98,8 @@ class LaunchPlanner(
                 PlanResult.Refused("Tether only starts game runners that are listed in the registry.")
             forwarded.action in FILE_PASSING_ACTIONS ->
                 PlanResult.Refused("Tether does not pass on requests that share a file or ask for a photo or video.")
+            !PlainExtras.only(forwarded) ->
+                PlanResult.Refused("Tether does not pass on requests with another request, or unknown data, inside.")
             else -> PlanResult.Ready(LaunchPlan(runner, null, label(pkg), sanitize(forwarded, pkg)))
         }
     }
