@@ -186,7 +186,7 @@ tags without asking; each release was approved explicitly.
   `webdav.test.url/user/password`; never print or commit them). It ignores `If-Match`, hence ADR 0005. After a cut
   connection it may answer HTTP 423 until restarted (follow-up below). Automated tests never use it: they use the
   in-memory backend and the in-process JDK WebDAV server (`TwoDeviceAcceptanceTest`).
-- Phone serial `R5CW91Y0P0N` (S23). Real saves: only touch them with the user's approval, after Tether snapshots.
+- Test phone: the S23. Real saves: only touch them with the user's approval, after Tether snapshots.
 
 **Known quirks.** `lintAnalyzeDebugAndroidTest` occasionally fails once and passes on a re-run (seen twice; follow-up
 below). After an app update the session service stays stopped until Tether is opened once (an update-restart receiver

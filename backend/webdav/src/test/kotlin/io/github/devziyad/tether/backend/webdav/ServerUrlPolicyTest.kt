@@ -26,7 +26,7 @@ class ServerUrlPolicyTest {
             "172.16.0.1",
             "172.31.255.1",
             "192.168.0.10",
-            "192.168.100.21",
+            "192.168.50.10",
         )) {
             assertTrue(allowed("http://$ok:8090"), ok)
         }
@@ -102,7 +102,7 @@ class ServerUrlPolicyTest {
 
     @Test
     fun theAcceptedUrlIsNormalised() {
-        val ok = assertIs<ServerUrlCheck.Ok>(ServerUrlPolicy.check(" http://192.168.100.21:8090 "))
-        assertEquals("http://192.168.100.21:8090/", ok.url.toString())
+        val ok = assertIs<ServerUrlCheck.Ok>(ServerUrlPolicy.check(" http://192.168.50.10:8090 "))
+        assertEquals("http://192.168.50.10:8090/", ok.url.toString())
     }
 }

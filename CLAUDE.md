@@ -18,6 +18,7 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 - Fix bugs you find even if the spec doesn't mention them.
 - Don't invent game save formats, hashes or registry data. Mark examples clearly as examples.
 - Never use real user saves, credentials or Steam/RA accounts in tests; fixtures must be synthetic.
+- **No device serials, real server addresses, account names or personal paths in docs, tests or commit messages.** Use placeholders ("the S23", `192.168.50.10`, `example-account`, `~/…`).
 
 ## Git
 
