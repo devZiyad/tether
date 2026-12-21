@@ -1,6 +1,6 @@
 {
   "schemaVersion" : 1,
-  "version" : "bundled-6afcd92e6d40",
+  "version" : "bundled-9f98e561aae0",
   "runners" : [ {
     "runnerId" : "peanuts-native",
     "name" : "Peanuts Native",
@@ -66,7 +66,13 @@
       "format" : "peanuts-native",
       "files" : [ "user1.dat", "shared.dat" ]
     } ],
-    "notes" : "Title ID and save file names verified by the maintainer on a device running Peanuts Native. `files` is diagnostic only; what is synced is decided by the runner profile."
+    "steamCloud" : {
+      "appId" : 367520,
+      "format" : "steam-pc",
+      "root" : "%WinAppDataLocalLow%Team Cherry/Hollow Knight/",
+      "files" : [ "user?.dat" ]
+    },
+    "notes" : "Title ID and save file names verified by the maintainer on a device running Peanuts Native. `files` is diagnostic only; what is synced is decided by the runner profile. The Steam Cloud mapping (app 367520, folder and file pattern) was read from the cloud listing of a real account in a read-only session and then verified by a round trip (PC to cloud to phone and back); it applies to PC saves only (format steam-pc) and is never linked to the peanuts-native (Switch) location."
   }, {
     "gameId" : "mario-kart-8-deluxe",
     "name" : "Mario Kart 8 Deluxe",
