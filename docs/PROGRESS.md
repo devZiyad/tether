@@ -465,6 +465,49 @@ unmerged until the maintainer decides.
 - [x] **V5:** does a Tether logon sign out a running PC Steam client. **Answered 2026-12-21: no** (one observation).
 - [ ] V9 (presence on a family-shared game) and removing cloud files stay switched off and documented.
 
+#### v0.4.2 plan (branch `fix/v0.4.2`, from `main` at v0.4.1; approved by the maintainer 2026-12-22)
+
+Bug fixes, correct docs and the first signed release. Local commits only: every push, merge, tag, release, phone
+change and Steam logon needs the maintainer's approval first.
+
+- [x] 1. Branch `fix/v0.4.2` from `main`; this plan.
+- [ ] 2. `LaunchActivity` fixes, each with a test that fails before the fix: refuse forwarded intents that would pass on
+      file access; survive a start that Android refuses; back off from Steam (throttling, and repeated launch
+      requests); handle a second request while a prompt is open.
+- [ ] 3. Version: one source for `versionName`, derived `versionCode = major * 10000 + minor * 100 + patch` (0.4.2 is
+      402), and a check that the tag matches in CI and in the pre-push hook.
+- [ ] 3b. Token revocation investigation, listing step only (after 3 and **before 4**, because it must update the app
+      already on the phone). Show the maintainer the design and the exact logged fields first. One logon, list only, no
+      sign-out and no revoke; debug builds only; log whether a part of the `jti` matches a listed id, which part, and
+      whether as decimal or hex, never the values.
+- [ ] 4. Debug builds get the application id suffix `.debug` and their own name.
+- [ ] 5. Release signing by hand, with a key kept outside the repos. The maintainer runs `keytool`; the password is
+      never asked for, stored or logged here.
+- [ ] 6. SPEC and ADRs: session start is a read-only preview with a 20 s grace period (as ADR 0006); `LaunchActivity`
+      as an allowed exported component, with its limits; two deferred presence items (visible to a friend, testable with
+      an owned game; V9, family sharing); the cloud-delete wording; ADR 0005's `Backend` listing; ADR 0007 V1's
+      pattern (`user?.dat`, not `*.dat`; V2 stays, it records Steam's own definition).
+- [ ] 7. Other docs (nothing here is approved to build):
+      - README, `docs/steam.md` and stale entries in this file; "token revocation investigation" without a version;
+      - HK: Dual Souls keeps its saves in `Android/data` (listed, and one file copied, through adb only; an ordinary
+        app's access and any writing are untested); other ports stay unknown;
+      - the Hollow Knight save format findings, as Phase 4 input: a transform refuses unexpected extra data with a clear
+        message, never drops it silently, and keeps the JSON bytes as they are;
+      - Peanuts cleanup: the live `user1.dat` ends with 29 bytes of our Phase 2 test text. Later: snapshot first, then
+        remove it with the maintainer's approval;
+      - a privileged-access follow-up (Cocoon/Amber unconfirmed, RommDroid Saves, the proposed order, the Odin 3 probe
+        from a normal app; needs an ADR and a SPEC change);
+      - RomM as two roadmap items (a save backend after Phase 4, investigation and ADR first; a source of the user's
+        own game files with the Files service).
+- [ ] 8. Verify: CHANGELOG, full build, emulator tests, a signed APK installed on the emulator.
+- [ ] 9. Release, with approval at each step: merge, tag, push, draft GitHub release, publish.
+- [ ] 10. Move the phone to the release build by a fresh install. **Before starting, remind the maintainer to decide on
+      the token investigation (3b):** the fresh install forces a new sign-in, so one cycle may cover both. Then sync
+      everything, copy Tether's data off the phone, and check for each snapshot whether its manifest and all its files
+      are on the server. The uninstall is approved separately. There is no import feature.
+- [ ] 11. Merge `main` into `phase-4-transforms`, then fix the file-acquisition paragraph (SPEC) and "All four"
+      (roadmap) there.
+
 #### v0.4.2 investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
 
 **Verify the jti to Steam token-id mapping.** One more sign-in and sign-out cycle on the alt, **with the maintainer's
