@@ -146,6 +146,23 @@ Phase 3 or Phase 5 scope**; save sync stays first. It would reuse Tether's Steam
 disclosure in ADR 0007 apply to it too, and it needs its own decision before any design work: downloading game
 content is a larger step than syncing saves, and it must never bypass ownership or DRM.
 
+**A second source for the same service: the user's own RomM server** (post-Phase 5), for console recomps and decomps
+that need a ROM the user already owns. The flow:
+
+1. The port asks Tether for a ROM by the **hash(es) it requires** (for example one specific region and revision of a
+   game), not by name.
+2. Tether looks for it on the user's RomM server, using **the user's own API credentials**, kept encrypted on the
+   device like the Steam token.
+3. Tether **verifies the hash** of what it found and hands the port the file's location.
+4. A ROM with the wrong hash (another region or revision) gets a **clear message** naming what is required and what
+   was found. Never a silent mismatch, never a "close enough" file.
+
+This is cleaner than Steam depots: it is the user's own server and files, with no third-party download and no account
+risk of the kind ADR 0007 describes. Before any planning, **verify RomM's API** (how to authenticate, which endpoints
+list and download a ROM, whether files carry a hash that can be checked without downloading, and what a version change
+does to the API). The same API may also serve as a **save backend** (noted earlier), so that check covers both. Like the
+rest of this section it is not scheduled, and it needs its own decision before design work.
+
 A `steam_api` compatibility shim for ports that already call Steamworks (for example through steamworks4j): the port
 would call Steamworks as usual and the shim would forward cloud, achievements and presence to Tether's own Steam
 session. It must **never bypass ownership or DRM**: a game the account does not own gets nothing. It would share all the
