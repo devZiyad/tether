@@ -561,6 +561,19 @@ change and Steam logon needs the maintainer's approval first.
 - [ ] **Welcome screen**, planned together with privileged access (maintainer, 2026-12-22). Steps: save folder, usage
       access, notifications, server or Steam. Every step can be skipped, and the screen can be opened again from the
       settings. It does not ask for Shizuku: that comes up per game, as above.
+- [ ] **Snapshot storage**, after v0.4.3 and together with the welcome screen (maintainer, 2026-12-22; plan only, not
+      approved to build). **It starts with an ADR.**
+      - An automatic limit by count **and** total size, with a setting per game. The registry may suggest a value, the
+        app enforces a safe minimum, and the user's choice wins.
+      - An optional name and note on a snapshot.
+      - Storage inside the app, or in a folder the user picks. Moving between them copies, verifies, then deletes. Logins
+        and sync state always stay inside the app.
+      - A reinstalled Tether can find and import the snapshots in that folder.
+      - Hashes are checked before every restore (already so today: `RestoreEngine` verifies every file of the snapshot
+        before it touches the save). A missing or unreadable folder never counts as "snapshots deleted". A folder inside
+        a save folder is refused.
+      - For the ADR: names, notes and pins are not in the snapshot files today (pins are only in the database), so an
+        import would lose them unless the folder holds them too. Snapshots in a shared folder can be read by other apps.
 - [x] **"Remove files from Steam Cloud…" could be pressed although removal is switched off** (it was refused only after
       choosing files and confirming). Done 2026-12-22: the button is disabled and says why (`CloudRemovalButtonTest`).
 - [ ] **An unfinished upload by another machine is not detected, and sync does not wait for it.** The engine can wait, but
@@ -620,6 +633,14 @@ Planned for v0.4.3:
         has (only counts, no content), and choose the limit from that.
       - *Not caught:* a damaged file that keeps its size, unless a check of step 3 knows the format.
 - [ ] 13 S. Two folders with the same game and format.
+- [ ] **Snapshots made by hand are never deleted automatically**, and the app shows how much space they use (maintainer,
+      2026-12-22; plan only, not approved to build). Today "Snapshot now" is treated like any other snapshot: it is
+      deleted once 20 newer ones of that game exist, unless it is pinned.
+      - *Open:* there is no button to delete a single snapshot, so without one this space could never be freed.
+      - *Open:* whether they still use up places among the 20. Proposal: no.
+      - *Found while checking:* SPEC section 3 says that the snapshot used as the sync base is never deleted, but only
+        pinned ones are protected. Sync does not need it (the base's id and hash are in the database), but issue 12
+        compares with it, so it has to be protected there.
 - [ ] 17. Play is shown for games that no installed app can open.
 - [ ] 18. Rotating the screen clears half-filled forms.
 - [ ] 20. The floating button covers the last card; "1 files".
