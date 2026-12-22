@@ -563,8 +563,9 @@ change and Steam logon needs the maintainer's approval first.
       settings. It does not ask for Shizuku: that comes up per game, as above.
 - [ ] **Snapshot storage**, after v0.4.3 and together with the welcome screen (maintainer, 2026-12-22; plan only, not
       approved to build). **It starts with an ADR.**
-      - An automatic limit by count **and** total size, with a setting per game. The registry may suggest a value, the
-        app enforces a safe minimum, and the user's choice wins.
+      - An automatic limit by count **and** total size, with a setting per game. The default count stays 20, and a total
+        size limit is added. The registry may suggest a value, the app enforces a safe minimum, and the user's choice
+        wins.
       - An optional name and note on a snapshot.
       - Storage inside the app, or in a folder the user picks. Moving between them copies, verifies, then deletes. Logins
         and sync state always stay inside the app.
@@ -572,8 +573,9 @@ change and Steam logon needs the maintainer's approval first.
       - Hashes are checked before every restore (already so today: `RestoreEngine` verifies every file of the snapshot
         before it touches the save). A missing or unreadable folder never counts as "snapshots deleted". A folder inside
         a save folder is refused.
-      - For the ADR: names, notes and pins are not in the snapshot files today (pins are only in the database), so an
-        import would lose them unless the folder holds them too. Snapshots in a shared folder can be read by other apps.
+      - Pins, names and notes are saved in the snapshot folder too, so an import keeps them (decided 2026-12-22; today
+        pins are only in the database).
+      - For the ADR: snapshots in a shared folder can be read by other apps.
 - [x] **"Remove files from Steam Cloud…" could be pressed although removal is switched off** (it was refused only after
       choosing files and confirming). Done 2026-12-22: the button is disabled and says why (`CloudRemovalButtonTest`).
 - [ ] **An unfinished upload by another machine is not detected, and sync does not wait for it.** The engine can wait, but
@@ -636,11 +638,20 @@ Planned for v0.4.3:
 - [ ] **Snapshots made by hand are never deleted automatically**, and the app shows how much space they use (maintainer,
       2026-12-22; plan only, not approved to build). Today "Snapshot now" is treated like any other snapshot: it is
       deleted once 20 newer ones of that game exist, unless it is pinned.
-      - *Open:* there is no button to delete a single snapshot, so without one this space could never be freed.
-      - *Open:* whether they still use up places among the 20. Proposal: no.
-      - *Found while checking:* SPEC section 3 says that the snapshot used as the sync base is never deleted, but only
-        pinned ones are protected. Sync does not need it (the base's id and hash are in the database), but issue 12
-        compares with it, so it has to be protected there.
+      Decided by the maintainer 2026-12-22, for v0.4.3:
+      - **A delete button with a confirmation** (today a single snapshot cannot be deleted):
+        - it says how much space will really be freed, because snapshots share files;
+        - a pinned snapshot must be unpinned first;
+        - it refuses the sync base and any snapshot that an unfinished restore needs;
+        - it warns if this is the game's last snapshot;
+        - it deletes only this phone's copy, and says so if the server has one too. (Tether does not record today which
+          snapshots are on the server, so this needs a check there, and a wording for "could not check".)
+      - **Snapshots made by hand and pinned ones do not count towards the 20.** Today both do: the newest 20 of any kind
+        are kept, and pinned ones only survive in addition once they are older than that.
+      - **The sync base is protected from clean-up**, as SPEC section 3 already promises. Today only pinned snapshots and
+        those of an unfinished restore are. Sync does not need it (the base's id and hash are in the database), but issue
+        12 compares with it. For Steam the stored base is a change number, not a snapshot id, so the matching snapshot
+        has to be recorded as well.
 - [ ] 17. Play is shown for games that no installed app can open.
 - [ ] 18. Rotating the screen clears half-filled forms.
 - [ ] 20. The floating button covers the last card; "1 files".
