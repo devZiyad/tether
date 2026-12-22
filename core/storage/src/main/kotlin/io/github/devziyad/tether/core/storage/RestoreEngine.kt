@@ -2,8 +2,12 @@
 
 package io.github.devziyad.tether.core.storage
 
+import io.github.devziyad.tether.core.model.PendingFile
+import io.github.devziyad.tether.core.model.PendingRestore
+import io.github.devziyad.tether.core.model.SavePlace
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import io.github.devziyad.tether.core.model.SnapshotReason
+import java.io.IOException
 
 /** Outcome of a successful [RestoreEngine.restore]. */
 public data class RestoreResult(
@@ -13,7 +17,7 @@ public data class RestoreResult(
     val restoredSetHash: String,
 )
 
-/** Why a restore did not complete. The tree is left as it was unless [rolledBack] is false. */
+/** Why a restore did not complete. The tree is left as it was unless [Failed.rolledBack] is false. */
 public sealed class RestoreException(
     message: String,
     cause: Throwable? = null,
@@ -28,11 +32,15 @@ public sealed class RestoreException(
         public val badPaths: List<String>,
     ) : RestoreException("Snapshot data is missing or corrupt for: ${badPaths.joinToString()}")
 
+    /** The save files changed while the restore was being prepared (a game wrote them). Nothing was touched. */
+    public class SaveChanged : RestoreException("The save changed while it was about to be replaced; nothing was done")
+
     /**
-     * Writing or verifying failed after the tree may have been modified.
+     * Writing or verifying failed.
      *
-     * @property rolledBack true if the pre-restore state was put back and verified. If false, the previous state
-     * is still safe in snapshot [preRestoreSnapshotId] and can be restored manually.
+     * @property rolledBack true if the save is what it was before (nothing was touched, or it was put back and
+     * verified). If false, the restore counts as interrupted ([SnapshotStore.pendingRestores]): the save must not be
+     * uploaded until [RestoreEngine.recover] repaired it, and the previous state is safe in [preRestoreSnapshotId].
      */
     public class Failed(
         public val preRestoreSnapshotId: String,
@@ -42,38 +50,196 @@ public sealed class RestoreException(
     ) : RestoreException(message, cause)
 }
 
+/** What [RestoreEngine.recover] did with an interrupted restore. */
+public enum class Recovery {
+    /** The save had not been touched yet; only temporary files were removed. */
+    UNTOUCHED,
+
+    /** Every file was already replaced: the restore is complete. */
+    FINISHED,
+
+    /** The save is again what it was before the restore. */
+    UNDONE,
+
+    /** Something wrote to the save after the interruption. Nothing was changed; the user has to ask for the repair. */
+    NEEDS_USER,
+}
+
 /**
- * Restores a snapshot into a [SaveTree] without ever losing the current state (SPEC principle 2):
+ * Restores a snapshot into a [SaveTree] without ever losing the current state (SPEC principle 2) and without ever
+ * leaving a save that is half old and half new, or cut short (ADR 0008):
  *
  * 1. verify all blobs of the snapshot (nothing is touched if any is bad),
  * 2. snapshot the current state as [SnapshotReason.PRE_RESTORE],
- * 3. write the snapshot's files and delete files that are not part of it,
- * 4. re-hash the tree and compare with the snapshot's set hash,
- * 5. on any failure, put the pre-restore state back (and verify that too).
+ * 3. write every file that differs **next to** the save under a temporary name and read it back. A full disk shows up
+ *    here, where the save is still untouched,
+ * 4. ask the caller one last time and check that the save is still the one of step 2,
+ * 5. swap the files by renaming, which needs no space, and compare the result with the snapshot's set hash,
+ * 6. on any failure, rename the previous files back (and verify that too).
  *
- * The [tree] should already be limited to the location's file patterns (see [FilteredSaveTree]), so unrelated
+ * From step 3 on a [PendingRestore] note is on disk. If the app dies in between, the note is still there at the next
+ * start: [recover] then finishes or undoes the restore. Until that happened the save must not be uploaded.
+ *
+ * The [SaveTree] should already be limited to the location's file patterns (see [FilteredSaveTree]), so unrelated
  * files in the same folder are never deleted. Modification times are not restored (SAF cannot set them).
  */
 public class RestoreEngine(
     private val store: SnapshotStore,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** Restores [snapshotId] without asking anyone in between: only where no game can have the save open. */
     @Throws(RestoreException::class)
-    // Any failure at all (I/O, verification, unexpected provider errors) must trigger the rollback.
-    @Suppress("TooGenericExceptionCaught")
     public fun restore(
         snapshotId: String,
         tree: SaveTree,
         runner: String? = null,
-    ): RestoreResult {
-        val target = loadVerified(snapshotId)
-        val pre = store.create(tree, target.gameId, target.format, SnapshotReason.PRE_RESTORE, runner)
+    ): RestoreResult = prepare(snapshotId, tree, runner).commit()
+
+    /**
+     * Restores [snapshotId], or returns null (with the save untouched) if [mayWrite] says no. [mayWrite] gets the
+     * snapshot of the current state and is called right before the first file of the save is replaced. It is inlined,
+     * so it may suspend where the caller may.
+     */
+    @Throws(RestoreException::class)
+    public inline fun restoreIf(
+        snapshotId: String,
+        tree: SaveTree,
+        runner: String? = null,
+        place: SavePlace? = null,
+        mayWrite: (SnapshotManifest) -> Boolean,
+    ): RestoreResult? {
+        val prepared = prepare(snapshotId, tree, runner, place)
+        var go = false
         try {
-            applyAndVerify(target, tree)
-        } catch (e: Exception) {
-            val rolledBack = runCatching { applyAndVerify(pre, tree) }.isSuccess
-            throw failure(pre, rolledBack, e)
+            go = mayWrite(prepared.previous)
+        } finally {
+            if (!go) prepared.discard()
         }
-        return RestoreResult(pre, target.setHash)
+        return if (go) prepared.commit() else null
+    }
+
+    /** Steps 1 to 3. The caller must end with [Prepared.commit] or [Prepared.discard]. */
+    @Suppress("TooGenericExceptionCaught") // providers fail in many ways; each means "could not prepare"
+    public fun prepare(
+        snapshotId: String,
+        tree: SaveTree,
+        runner: String? = null,
+        place: SavePlace? = null,
+    ): Prepared {
+        val target = loadVerified(snapshotId)
+        val previous = store.create(tree, target.gameId, target.format, SnapshotReason.PRE_RESTORE, runner)
+        val note =
+            PendingRestore(
+                previousId = previous.snapshotId,
+                targetId = target.snapshotId,
+                gameId = target.gameId,
+                format = target.format,
+                place = place,
+                files = changes(previous, target),
+                since = clock(),
+                swapping = false,
+            )
+        val prepared = Prepared(tree, previous, target, note)
+        try {
+            store.putPending(note)
+            note.files.forEach { file -> file.after?.let { stage(tree, file.path, it) } }
+        } catch (e: Exception) {
+            prepared.discard()
+            throw failure(previous, rolledBack = true, e)
+        }
+        return prepared
+    }
+
+    /** A restore whose new files are ready next to the save; the save itself is still untouched. */
+    public inner class Prepared internal constructor(
+        private val tree: SaveTree,
+        /** The snapshot of the state that is about to be replaced. */
+        public val previous: SnapshotManifest,
+        private val target: SnapshotManifest,
+        private val note: PendingRestore,
+    ) {
+        /** Gives up: removes the prepared files. If even that fails, the note stays and [recover] does it later. */
+        public fun discard() {
+            runCatching { clean(tree, note) }
+        }
+
+        /** Steps 4 to 6. */
+        @Suppress("TooGenericExceptionCaught") // any failure at all must trigger the rollback
+        public fun commit(): RestoreResult {
+            val unchanged = runCatching { SaveSetHasher.hash(tree).setHash == previous.setHash }.getOrDefault(false)
+            if (!unchanged) {
+                discard()
+                throw RestoreException.SaveChanged()
+            }
+            val running = note.copy(swapping = true)
+            try {
+                store.putPending(running)
+                note.files.forEach { swap(tree, it) }
+                check(SaveSetHasher.hash(tree).setHash == target.setHash) { "The save does not match the snapshot" }
+            } catch (e: Exception) {
+                val rolledBack = runCatching { undo(running, tree, previous) }.isSuccess
+                throw failure(previous, rolledBack, e)
+            }
+            runCatching { clean(tree, running) } // the save is complete; recover() removes any leftovers
+            return RestoreResult(previous, target.setHash)
+        }
+    }
+
+    /**
+     * Repairs the save after an interrupted restore, using the note [pending] ([SnapshotStore.pendingRestores]). Call
+     * it only while no restore is running. If something wrote to the save since, nothing is done unless [force]: then
+     * the current files are kept as a snapshot first. Throws if the repair itself fails; the note then stays.
+     */
+    public fun recover(
+        pending: PendingRestore,
+        tree: SaveTree,
+        force: Boolean = false,
+    ): Recovery {
+        if (!pending.swapping) {
+            clean(tree, pending)
+            return Recovery.UNTOUCHED
+        }
+        val now = SaveSetHasher.hash(tree)
+        val finished = store.get(pending.targetId)?.setHash == now.setHash
+        val foreign = !finished && writtenSince(pending, now.files.associate { it.path to it.sha256 })
+        return when {
+            finished -> Recovery.FINISHED.also { clean(tree, pending) }
+            foreign && !force -> Recovery.NEEDS_USER
+            else -> {
+                val previous =
+                    store.get(pending.previousId) ?: throw RestoreException.SnapshotNotFound(pending.previousId)
+                if (foreign) {
+                    val reason = SnapshotReason.CONFLICT_COPY
+                    store.create(tree, pending.gameId, pending.format, reason, pending.place?.runner)
+                    val wanted = previous.files.map { it.path }.toSet()
+                    now.files.filter { it.path !in wanted }.forEach { tree.delete(it.path) }
+                    val changed = pending.files.map { it.path }.toSet()
+                    previous.files.filter { it.path !in changed }.forEach { putBack(tree, it.path, it.sha256) }
+                }
+                undo(pending, tree, previous)
+                Recovery.UNDONE
+            }
+        }
+    }
+
+    /** True if the save holds anything that neither the previous state nor the restored one explains. */
+    private fun writtenSince(
+        pending: PendingRestore,
+        now: Map<String, String>,
+    ): Boolean {
+        val changed = pending.files.associateBy { it.path }
+        val same =
+            store
+                .get(pending.previousId)
+                ?.files
+                .orEmpty()
+                .filter { it.path !in changed }
+                .associate { it.path to it.sha256 }
+        val unexpected =
+            now.any { (path, sha) ->
+                changed[path]?.let { sha != it.before && sha != it.after } ?: (same[path] != sha)
+            }
+        return unexpected || same.keys.any { it !in now }
     }
 
     private fun loadVerified(snapshotId: String): SnapshotManifest {
@@ -83,34 +249,104 @@ public class RestoreEngine(
         return manifest
     }
 
+    private fun changes(
+        previous: SnapshotManifest,
+        target: SnapshotManifest,
+    ): List<PendingFile> {
+        val before = previous.files.associate { it.path to it.sha256 }
+        val after = target.files.associate { it.path to it.sha256 }
+        return (before.keys + after.keys)
+            .sorted()
+            .filter { before[it] != after[it] }
+            .map { PendingFile(it, before[it], after[it]) }
+    }
+
+    /** Writes the whole new content next to [path] and reads it back. */
+    private fun stage(
+        tree: SaveTree,
+        path: String,
+        sha256: String,
+    ) {
+        val staged = StagedNames.new(path)
+        store.openBlob(sha256).use { input -> tree.openWrite(staged).use { out -> input.copyTo(out) } }
+        if (shaOf(tree, staged) != sha256) throw IOException("The new file for $path was not written correctly")
+    }
+
+    private fun shaOf(
+        tree: SaveTree,
+        path: String,
+    ): String? = if (tree.exists(path)) tree.openRead(path).use(CanonicalHash::sha256) else null
+
+    private fun swap(
+        tree: SaveTree,
+        file: PendingFile,
+    ) {
+        if (file.before != null) tree.rename(file.path, StagedNames.old(file.path))
+        if (file.after != null) tree.rename(StagedNames.new(file.path), file.path)
+    }
+
+    /** Puts [previous] back, whatever part of the swap had happened, verifies it and removes the note. */
+    private fun undo(
+        note: PendingRestore,
+        tree: SaveTree,
+        previous: SnapshotManifest,
+    ) {
+        for (file in note.files) {
+            val old = StagedNames.old(file.path)
+            if (file.before == null) {
+                tree.delete(file.path)
+            } else if (tree.exists(old)) {
+                tree.delete(file.path)
+                tree.rename(old, file.path)
+            } else {
+                putBack(tree, file.path, file.before!!)
+            }
+        }
+        check(SaveSetHasher.hash(tree).setHash == previous.setHash) { "The previous save could not be put back" }
+        clean(tree, note)
+    }
+
+    /** Makes [path] hold the stored content [sha256] again, if it does not. */
+    private fun putBack(
+        tree: SaveTree,
+        path: String,
+        sha256: String,
+    ) {
+        if (shaOf(tree, path) == sha256) return
+        stage(tree, path, sha256)
+        tree.delete(path)
+        tree.rename(StagedNames.new(path), path)
+    }
+
+    /**
+     * Removes the temporary files and then the note. The save is settled when this runs, so the note says so first:
+     * if the app dies in here, only the temporary files are left to remove and the save is not touched again.
+     */
+    private fun clean(
+        tree: SaveTree,
+        note: PendingRestore,
+    ) {
+        if (note.swapping) store.putPending(note.copy(swapping = false))
+        for (file in note.files) {
+            tree.delete(StagedNames.new(file.path))
+            tree.delete(StagedNames.old(file.path))
+        }
+        store.removePending(note)
+    }
+
     private fun failure(
-        pre: SnapshotManifest,
+        previous: SnapshotManifest,
         rolledBack: Boolean,
         cause: Throwable,
     ) = RestoreException.Failed(
-        preRestoreSnapshotId = pre.snapshotId,
+        preRestoreSnapshotId = previous.snapshotId,
         rolledBack = rolledBack,
         message =
             if (rolledBack) {
-                "Restore failed; the previous state was put back."
+                "The save could not be replaced (${cause.message ?: "storage error"}); it is unchanged."
             } else {
-                "Restore failed and could not be rolled back; recover from snapshot ${pre.snapshotId}."
+                "The save could not be replaced or put back; Tether will repair it from a snapshot."
             },
         cause = cause,
     )
-
-    /** Makes [tree] contain exactly the files of [manifest] and checks the result byte for byte via the hash. */
-    private fun applyAndVerify(
-        manifest: SnapshotManifest,
-        tree: SaveTree,
-    ) {
-        for (f in manifest.files) {
-            store.openBlob(f.sha256).use { input -> tree.openWrite(f.path).use { out -> input.copyTo(out) } }
-        }
-        val wanted = manifest.files.map { it.path }.toSet()
-        tree.list().filter { it.path !in wanted }.forEach { tree.delete(it.path) }
-
-        val actual = SaveSetHasher.hash(tree)
-        check(actual.setHash == manifest.setHash) { "Verification failed: tree does not match the snapshot" }
-    }
 }

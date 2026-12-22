@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.SaveTree
+import io.github.devziyad.tether.core.storage.StagedNames
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -35,7 +36,7 @@ public class SafSaveTree(
         val rootId = resolveDir(emptyList(), create = false) ?: return emptyList()
         val out = ArrayList<SaveFile>()
         walk(rootId, "", out, depth = 0)
-        return out
+        return out.filterNot { StagedNames.isStaged(it.path) }
     }
 
     override fun openRead(path: String): InputStream {
@@ -53,6 +54,34 @@ public class SafSaveTree(
         val id = lookupFile(path) ?: return
         if (!DocumentsContract.deleteDocument(resolver, docUri(id))) throw IOException("Could not delete $path")
         idCache.remove(path)
+    }
+
+    // Asks the provider, not the cache: a file that another app deleted must not count as existing.
+    override fun exists(path: String): Boolean = walkToFile(path) != null
+
+    override fun rename(
+        from: String,
+        to: String,
+    ) {
+        require(from.substringBeforeLast('/', "") == to.substringBeforeLast('/', "")) { "Not the same folder" }
+        val id = walkToFile(from) ?: throw FileNotFoundException(from)
+        if (exists(to)) throw IOException("$to already exists")
+        val name = to.substringAfterLast('/')
+        val renamed =
+            try {
+                DocumentsContract.renameDocument(resolver, docUri(id), name)
+            } catch (e: UnsupportedOperationException) {
+                throw IOException(CANNOT_RENAME, e)
+            } catch (e: IllegalStateException) {
+                throw IOException("Could not rename $from", e)
+            } ?: throw IOException(CANNOT_RENAME)
+        idCache.remove(from)
+        idCache.remove(to)
+        if (!exists(to)) {
+            // Some providers silently pick another name; take that back.
+            DocumentsContract.renameDocument(resolver, renamed, from.substringAfterLast('/'))
+            throw IOException("The storage provider did not rename '$from' to '$to'")
+        }
     }
 
     private fun docUri(documentId: String): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
@@ -167,6 +196,7 @@ public class SafSaveTree(
     private companion object {
         const val MIME_BINARY = "application/octet-stream"
         const val MAX_DEPTH = 16
+        const val CANNOT_RENAME = "This folder's storage app cannot rename files, so saves cannot be replaced safely"
 
         // Column positions in the projection used by children().
         const val COL_ID = 0

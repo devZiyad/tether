@@ -16,7 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // All data here is synthetic (seeded random bytes); no real saves are used.
@@ -204,7 +204,9 @@ class RestoreEngineTest {
         val original = randomContent(5)
         val inner = InMemorySaveTree(original)
         val snap = store.create(inner, "g", "fmt", SnapshotReason.MANUAL)
-        inner.openWrite("slot1.bin").use { it.write("modified".toByteArray()) }
+        listOf("slot1.bin", "slot2.bin", "a", "b").forEach { path ->
+            inner.openWrite(path).use { it.write("modified".toByteArray()) }
+        }
         val modified = inner.snapshot()
 
         val tree = FailingTree(inner, failOnWriteNumber = 3, partial = true)
@@ -212,6 +214,44 @@ class RestoreEngineTest {
 
         assertTrue(e.rolledBack)
         assertSameContent(modified, inner) // the state before the restore attempt is back, byte for byte
+    }
+
+    /** A volume with [free] bytes left: a write that does not fit leaves the file cut short, as a real one does. */
+    private class FullVolume(
+        private val inner: InMemorySaveTree,
+        private var free: Int,
+    ) : SaveTree by inner {
+        override fun openWrite(path: String): OutputStream {
+            val out = inner.openWrite(path) // truncates
+            return object : OutputStream() {
+                override fun write(b: Int) {
+                    if (free-- <= 0) throw IOException("No space left on device")
+                    out.write(b)
+                }
+
+                override fun close() = out.close()
+            }
+        }
+    }
+
+    @Test
+    fun aFullDiskNeverLeavesAnEmptyOrPartialSave() {
+        val old = mapOf("a" to ByteArray(500) { 1 }, "b" to ByteArray(500) { 2 })
+        for (free in listOf(0, 1, 499, 500, 700, 999)) {
+            val inner = InMemorySaveTree(old)
+            val snap = store.create(inner, "g", "fmt", SnapshotReason.MANUAL)
+            val current = mapOf("a" to ByteArray(300) { 3 }, "b" to ByteArray(300) { 4 }, "c" to ByteArray(9) { 5 })
+            old.keys.forEach { inner.delete(it) }
+            current.forEach { (path, bytes) -> inner.openWrite(path).use { it.write(bytes) } }
+
+            val e =
+                assertFailsWith<RestoreException.Failed>("free=$free") {
+                    engine.restore(snap.snapshotId, FullVolume(inner, free))
+                }
+
+            assertTrue(e.rolledBack, "free=$free")
+            assertSameContent(current, inner)
+        }
     }
 
     @Test
@@ -243,23 +283,156 @@ class RestoreEngineTest {
         assertSameContent(modified, inner)
     }
 
-    @Test
-    fun whenRollbackAlsoFailsThePreRestoreSnapshotRemainsRecoverable() {
-        val inner = InMemorySaveTree(mapOf("a" to "good".toByteArray()))
-        val snap = store.create(inner, "g", "fmt", SnapshotReason.MANUAL)
-        inner.openWrite("a").use { it.write("current".toByteArray()) }
+    /** Lets [steps] changes through and then fails every one with [failure]: the storage is gone, or the app is. */
+    private class DiesAfter(
+        private val inner: InMemorySaveTree,
+        private var steps: Int,
+        private val failure: () -> Throwable,
+    ) : SaveTree by inner {
+        var died = false
+            private set
 
-        val alwaysFailing =
-            object : SaveTree by inner {
-                override fun openWrite(path: String): OutputStream = throw IOException("device gone")
+        private fun step() {
+            if (steps-- <= 0) {
+                died = true
+                throw failure()
             }
-        val e = assertFailsWith<RestoreException.Failed> { engine.restore(snap.snapshotId, alwaysFailing) }
+        }
 
-        assertFalse(e.rolledBack)
-        val pre = store.get(e.preRestoreSnapshotId)!!
-        assertEquals(emptyList(), store.verify(pre))
-        // Once the device is back, the previous state is recoverable from the pre-restore snapshot.
-        engine.restore(pre.snapshotId, inner)
-        assertContentEquals("current".toByteArray(), inner.snapshot()["a"])
+        override fun openWrite(path: String): OutputStream {
+            inner.openWrite(path).close() // cut short first, like a real one
+            step()
+            return inner.openWrite(path)
+        }
+
+        override fun delete(path: String) {
+            step()
+            inner.delete(path)
+        }
+
+        override fun rename(
+            from: String,
+            to: String,
+        ) {
+            step()
+            inner.rename(from, to)
+        }
+    }
+
+    private val before = mapOf("a" to "current-a", "b" to "current-b", "only-before" to "x", "same" to "same")
+    private val after = mapOf("a" to "restored-a", "b" to "restored-b", "only-after" to "y", "same" to "same")
+
+    private fun bytes(files: Map<String, String>) = files.mapValues { it.value.toByteArray() }
+
+    /** Runs [check] for a restore that dies after 0, 1, 2, ... changes, until one gets through. */
+    private fun atEveryStep(
+        failure: () -> Throwable,
+        check: (InMemorySaveTree) -> Unit,
+    ) {
+        var steps = 0
+        do {
+            val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
+            val inner = InMemorySaveTree(bytes(before))
+            val tree = DiesAfter(inner, steps, failure)
+            runCatching { engine.restore(snap.snapshotId, tree) }
+            if (tree.died) check(inner)
+            steps++
+        } while (tree.died)
+        assertTrue(steps > 10, "only $steps steps")
+    }
+
+    private fun assertBeforeOrAfter(tree: InMemorySaveTree) {
+        val now = tree.snapshot().mapValues { String(it.value) }
+        assertTrue(now == before || now == after, "a mix, or leftovers: $now")
+    }
+
+    @Test
+    fun whateverStepTheAppDiesInTheNextStartFindsAndRepairsIt() =
+        atEveryStep({ Error("killed") }) { tree ->
+            val reopened = SnapshotStore(dir, "dev", newId = { "s${counter++}" })
+            val left = reopened.pendingRestores()
+            if (left.isEmpty()) assertBeforeOrAfter(tree)
+            left.forEach { assertTrue(RestoreEngine(reopened).recover(it, tree) != Recovery.NEEDS_USER) }
+            assertBeforeOrAfter(tree)
+            assertEquals(emptyList(), reopened.pendingRestores())
+        }
+
+    @Test
+    fun aRepairThatDiesTooIsRepairedAgain() =
+        atEveryStep({ Error("killed") }) { tree ->
+            var steps = 0
+            while (store.pendingRestores().isNotEmpty()) {
+                val dying = DiesAfter(tree, steps++) { Error("killed again") }
+                runCatching { engine.recover(store.pendingRestores().single(), dying) }
+            }
+            assertBeforeOrAfter(tree)
+        }
+
+    @Test
+    fun storageThatDisappearsHalfwayEitherChangesNothingOrIsKnownToBeUnfinished() =
+        atEveryStep({ IOException("device gone") }) { tree ->
+            val left = store.pendingRestores()
+            if (left.none { it.swapping }) {
+                assertBeforeOrAfter(InMemorySaveTree(tree.list().associate { it.path to tree.snapshot()[it.path]!! }))
+            }
+            left.forEach { engine.recover(it, tree) }
+            assertBeforeOrAfter(tree)
+        }
+
+    private fun interruptedAfterTheFirstFile(): InMemorySaveTree {
+        val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
+        val inner = InMemorySaveTree(bytes(before))
+        val steps = 3 + 2 // three new files prepared, then one file swapped
+        runCatching { engine.restore(snap.snapshotId, DiesAfter(inner, steps) { Error("killed") }) }
+        assertTrue(store.pendingRestores().single().swapping)
+        return inner
+    }
+
+    @Test
+    fun progressWrittenAfterTheInterruptionIsNotThrownAwayByTheRepair() {
+        val tree = interruptedAfterTheFirstFile()
+        tree.openWrite("same").use { it.write("played on".toByteArray()) }
+        val pending = store.pendingRestores().single()
+
+        assertEquals(Recovery.NEEDS_USER, engine.recover(pending, tree))
+        assertEquals("played on", String(tree.snapshot()["same"]!!))
+
+        assertEquals(Recovery.UNDONE, engine.recover(pending, tree, force = true))
+        assertSameContent(bytes(before), tree)
+        val copy = store.list("g").first { it.reason == SnapshotReason.CONFLICT_COPY }
+        val kept = copy.files.single { it.path == "same" }
+        assertEquals("played on", String(store.openBlob(kept.sha256).use { it.readBytes() }))
+    }
+
+    @Test
+    fun theSnapshotsAnUnfinishedRestoreNeedsAreNotDeleted() {
+        interruptedAfterTheFirstFile()
+        val pending = store.pendingRestores().single()
+        store.retain("g", keepLast = 0, protectedIds = emptySet())
+        assertEquals(setOf(pending.previousId, pending.targetId), store.list("g").map { it.snapshotId }.toSet())
+    }
+
+    @Test
+    fun aNoRightBeforeWritingLeavesTheSaveAndNoLeftovers() {
+        val tree = InMemorySaveTree(bytes(after))
+        val snap = store.create(tree, "g", "fmt", SnapshotReason.MANUAL)
+        val current = InMemorySaveTree(bytes(before))
+        assertNull(engine.restoreIf(snap.snapshotId, current) { false })
+        assertSameContent(bytes(before), current)
+        assertEquals(emptyList(), store.pendingRestores())
+    }
+
+    @Test
+    fun aSaveThatChangesWhileTheRestoreIsPreparedIsLeftAlone() {
+        val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
+        val tree = InMemorySaveTree(bytes(before))
+        assertFailsWith<RestoreException.SaveChanged> {
+            engine.restoreIf(snap.snapshotId, tree) {
+                tree.openWrite("a").use { it.write("the game saved".toByteArray()) }
+                true
+            }
+        }
+        assertSameContent(bytes(before + ("a" to "the game saved")), tree)
+        assertEquals(emptyList(), store.pendingRestores())
     }
 }

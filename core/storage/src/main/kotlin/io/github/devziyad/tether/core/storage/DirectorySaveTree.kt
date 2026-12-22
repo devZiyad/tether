@@ -28,7 +28,8 @@ public class DirectorySaveTree(
                         size = Files.size(p),
                         mtime = Files.getLastModifiedTime(p).toMillis(),
                     )
-                }.toList()
+                }.filterNot { StagedNames.isStaged(it.path) }
+                .toList()
         }
     }
 
@@ -47,6 +48,15 @@ public class DirectorySaveTree(
 
     override fun delete(path: String) {
         Files.deleteIfExists(resolve(path))
+    }
+
+    override fun exists(path: String): Boolean = Files.isRegularFile(resolve(path))
+
+    override fun rename(
+        from: String,
+        to: String,
+    ) {
+        Files.move(resolve(from), resolve(to)) // never over an existing file
     }
 
     private fun resolve(path: String): Path {

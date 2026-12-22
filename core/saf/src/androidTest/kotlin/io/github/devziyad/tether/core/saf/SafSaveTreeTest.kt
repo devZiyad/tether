@@ -10,8 +10,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.RestoreEngine
+import io.github.devziyad.tether.core.storage.RestoreException
 import io.github.devziyad.tether.core.storage.SaveSetHasher
 import io.github.devziyad.tether.core.storage.SnapshotStore
+import io.github.devziyad.tether.core.storage.StagedNames
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -180,6 +182,44 @@ class SafSaveTreeTest {
         assertEquals(snap.setHash, SaveSetHasher.hash(FilteredSaveTree(after, patterns)).setHash)
         assertEquals(snap.setHash, result.restoredSetHash)
         assertEquals(SnapshotReason.PRE_RESTORE, result.preRestore.reason)
+    }
+
+    @Test
+    fun renameMovesContentAndNeverReplacesAFile() {
+        val t = tree()
+        write(t, "dir/a.sav", byteArrayOf(1))
+        write(t, "dir/b.sav", byteArrayOf(2))
+        assertFailsWith<IOException> { t.rename("dir/a.sav", "dir/b.sav") }
+        assertContentEquals(byteArrayOf(2), read(tree(), "dir/b.sav"))
+        t.rename("dir/a.sav", "dir/c.sav")
+        assertFalse(t.exists("dir/a.sav"))
+        assertContentEquals(byteArrayOf(1), read(t, "dir/c.sav"))
+    }
+
+    @Test
+    fun temporaryFilesAreNotListedButCanBeFound() {
+        val t = tree()
+        write(t, StagedNames.new("a.sav"), byteArrayOf(1))
+        assertEquals(emptyList(), tree().list())
+        assertTrue(t.exists(StagedNames.new("a.sav")))
+    }
+
+    @Test
+    fun aStorageAppThatCannotRenameLeavesTheSaveAlone() {
+        val t = tree()
+        write(t, "a.sav", byteArrayOf(1))
+        val store = SnapshotStore(storeDir.toPath(), "test-device")
+        val snap = store.create(t, "game", "fmt", SnapshotReason.MANUAL)
+        write(t, "a.sav", byteArrayOf(2))
+        TestDocumentsProvider.canRename = false
+        try {
+            val e = assertFailsWith<RestoreException.Failed> { RestoreEngine(store).restore(snap.snapshotId, tree()) }
+            assertTrue(e.rolledBack)
+        } finally {
+            TestDocumentsProvider.canRename = true
+        }
+        assertEquals(listOf("a.sav"), root.list()?.toList())
+        assertContentEquals(byteArrayOf(2), read(tree(), "a.sav"))
     }
 
     @Test

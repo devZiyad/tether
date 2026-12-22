@@ -184,6 +184,13 @@ public class SyncEngine(
         override fun openWrite(path: String): OutputStream = throw UnsupportedOperationException("read-only view")
 
         override fun delete(path: String): Unit = throw UnsupportedOperationException("read-only view")
+
+        override fun exists(path: String): Boolean = path in extra || local.exists(path)
+
+        override fun rename(
+            from: String,
+            to: String,
+        ): Unit = throw UnsupportedOperationException("read-only view")
     }
 
     /**

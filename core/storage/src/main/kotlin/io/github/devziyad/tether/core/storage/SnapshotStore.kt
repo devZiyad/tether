@@ -3,6 +3,7 @@
 package io.github.devziyad.tether.core.storage
 
 import io.github.devziyad.tether.core.model.ManifestFile
+import io.github.devziyad.tether.core.model.PendingRestore
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import io.github.devziyad.tether.core.model.SnapshotReason
 import kotlinx.serialization.SerializationException
@@ -26,6 +27,7 @@ import kotlin.concurrent.withLock
  * <root>/objects/<sha256>          raw file blobs, deduplicated across snapshots
  * <root>/sets/<snapshotId>.json    immutable manifests
  * <root>/order                     snapshot ids in the order they were stored, one per line
+ * <root>/restores/<id>.json        notes of restores that are running or were interrupted
  * <root>/tmp/                      in-flight writes
  * ```
  *
@@ -49,10 +51,12 @@ public class SnapshotStore(
     private val objects = root.resolve("objects")
     private val sets = root.resolve("sets")
     private val order = root.resolve("order")
+    private val restores = root.resolve("restores")
     private val tmp = root.resolve("tmp")
     private val lock = ReentrantLock()
 
     init {
+        Files.createDirectories(restores)
         Files.createDirectories(objects)
         Files.createDirectories(sets)
         Files.createDirectories(tmp)
@@ -212,9 +216,31 @@ public class SnapshotStore(
             if (!Files.exists(sets.resolve("${manifest.snapshotId}.json"))) writeManifest(manifest)
         }
 
-    /** Deletes one snapshot's manifest (blobs are only removed by [gc]). Returns true if it existed. */
+    /**
+     * Restores that began and did not end. While no restore is running these are the interrupted ones: see
+     * [RestoreEngine.recover].
+     */
+    public fun pendingRestores(): List<PendingRestore> =
+        Files.newDirectoryStream(restores, "*.json").use { dir ->
+            dir.map { PendingRestore.fromJson(String(Files.readAllBytes(it), Charsets.UTF_8)) }
+        }
+
+    internal fun putPending(note: PendingRestore): Unit =
+        writeAtomically(restores.resolve("${note.previousId}.json"), note.toJson().toByteArray())
+
+    internal fun removePending(note: PendingRestore) {
+        Files.deleteIfExists(restores.resolve("${note.previousId}.json"))
+    }
+
+    /**
+     * Deletes one snapshot's manifest (blobs are only removed by [gc]). Returns true if it was deleted. A snapshot that
+     * an unfinished restore needs stays.
+     */
     public fun delete(snapshotId: String): Boolean =
-        lock.withLock { Files.deleteIfExists(sets.resolve("$snapshotId.json")) }
+        lock.withLock {
+            val needed = pendingRestores().any { snapshotId == it.previousId || snapshotId == it.targetId }
+            !needed && Files.deleteIfExists(sets.resolve("$snapshotId.json"))
+        }
 
     /**
      * Applies the retention policy to [gameId]: keeps the newest [keepLast] snapshots plus every snapshot in
@@ -229,8 +255,11 @@ public class SnapshotStore(
         lock.withLock {
             require(keepLast >= 0) { "keepLast must be >= 0" }
             val doomed =
-                list(gameId).drop(keepLast).filter { it.snapshotId !in protectedIds }.map { it.snapshotId }
-            doomed.forEach(::delete)
+                list(gameId)
+                    .drop(keepLast)
+                    .filter { it.snapshotId !in protectedIds }
+                    .map { it.snapshotId }
+                    .filter(::delete)
             if (doomed.isNotEmpty()) {
                 val left = storedOrder().filter { Files.exists(sets.resolve("$it.json")) }
                 writeAtomically(order, left.joinToString("\n").toByteArray())

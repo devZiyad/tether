@@ -170,12 +170,9 @@ class GameViewModel
             when (e) {
                 is RestoreException.SnapshotNotFound -> "That snapshot no longer exists."
                 is RestoreException.CorruptSnapshot -> "The snapshot's data is damaged; nothing was changed."
-                is RestoreException.Failed ->
-                    if (e.rolledBack) {
-                        "Restore failed and the previous files were put back: ${e.message}"
-                    } else {
-                        "Restore failed. Your previous state is saved as snapshot ${e.preRestoreSnapshotId}."
-                    }
+                is RestoreException.SaveChanged ->
+                    "Not restored: the save changed just now, so the game may be open. Close it and try again."
+                is RestoreException.Failed -> "Not restored. ${e.message}"
             }
 
         fun setPinned(

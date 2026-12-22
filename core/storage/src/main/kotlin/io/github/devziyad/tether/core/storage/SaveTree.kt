@@ -15,7 +15,10 @@ import java.io.OutputStream
  * a save set is a set of files.
  */
 public interface SaveTree {
-    /** Lists every regular file below the root, recursively. Order is unspecified. */
+    /**
+     * Lists every regular file below the root, recursively. Order is unspecified. Tether's own temporary files
+     * ([StagedNames]) are never listed: they are not part of any save.
+     */
     public fun list(): List<SaveFile>
 
     /** Opens [path] for reading. Throws [java.io.IOException] if it does not exist. */
@@ -29,6 +32,36 @@ public interface SaveTree {
 
     /** Deletes the file at [path]. Deleting a file that does not exist is not an error. */
     public fun delete(path: String)
+
+    /** True if there is a file at [path], also for a temporary one that [list] leaves out. */
+    public fun exists(path: String): Boolean
+
+    /**
+     * Gives the file [from] the name [to] in the same folder, without copying it, so it needs no free space. Throws
+     * [java.io.IOException] if [from] does not exist, [to] already does, or the storage cannot rename; then nothing
+     * was changed.
+     */
+    public fun rename(
+        from: String,
+        to: String,
+    )
+}
+
+/** The names of the files Tether puts next to a save file for the moment in which it replaces it. */
+public object StagedNames {
+    private const val NEW = ".tether-new"
+    private const val OLD = ".tether-old"
+
+    /** The complete new content, before it takes the place of [path]. */
+    public fun new(path: String): String = path + NEW
+
+    /** The previous file, until the whole save set has been replaced. */
+    public fun old(path: String): String = path + OLD
+
+    public fun isStaged(path: String): Boolean = path.endsWith(NEW) || path.endsWith(OLD)
+
+    /** The save file that [path] belongs to: itself, unless it is a temporary name. */
+    public fun saveFileOf(path: String): String = path.removeSuffix(NEW).removeSuffix(OLD)
 }
 
 /**
@@ -49,8 +82,16 @@ public class FilteredSaveTree(
 
     override fun delete(path: String): Unit = delegate.delete(requireMatch(path))
 
+    override fun exists(path: String): Boolean = delegate.exists(requireMatch(path))
+
+    override fun rename(
+        from: String,
+        to: String,
+    ): Unit = delegate.rename(requireMatch(from), requireMatch(to))
+
     private fun requireMatch(path: String): String {
-        require(Glob.matchesAny(globs, path)) { "Path is outside this location's file patterns: $path" }
+        val file = StagedNames.saveFileOf(path)
+        require(Glob.matchesAny(globs, file)) { "Path is outside this location's file patterns: $path" }
         return path
     }
 }

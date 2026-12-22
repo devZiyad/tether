@@ -72,6 +72,17 @@ class TestDocumentsProvider : DocumentsProvider() {
         return idOf(file)
     }
 
+    override fun renameDocument(
+        documentId: String,
+        displayName: String,
+    ): String {
+        if (!canRename) throw UnsupportedOperationException("Rename not supported")
+        val target = File(fileOf(documentId).parentFile, displayName)
+        check(!target.exists()) { "Already exists $target" }
+        check(fileOf(documentId).renameTo(target))
+        return idOf(target)
+    }
+
     override fun deleteDocument(documentId: String) {
         val file = fileOf(documentId)
         if (!file.deleteRecursively()) throw FileNotFoundException(documentId)
@@ -115,6 +126,9 @@ class TestDocumentsProvider : DocumentsProvider() {
 
         /** Set by each test before use. */
         lateinit var rootDir: File
+
+        /** Some storage apps cannot rename; set back by each test that changes it. */
+        var canRename = true
 
         private val ROOT_COLUMNS =
             arrayOf(Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_FLAGS)
