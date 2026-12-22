@@ -111,6 +111,53 @@ class SnapshotStoreTest {
     }
 
     @Test
+    fun aClockSetBackDoesNotMakeTheNewestSnapshotTheFirstToGo() {
+        now = 1_800_000_000_000L
+        repeat(3) { snap(tree("a" to "v$it")) }
+        now = 1_000L // the device started with its clock reset
+        val undo = snap(tree("a" to "unsaved progress"))
+
+        store.retain("g", keepLast = 3, protectedIds = emptySet())
+
+        assertNotNull(store.get(undo.snapshotId), "the snapshot that was just taken is the newest one")
+        assertNull(store.get("snap-0"), "the one taken first goes")
+        val reopened = SnapshotStore(dir, "device-a", clock = { now++ }, newId = { "snap-${counter++}" })
+        reopened.retain("g", keepLast = 1, protectedIds = emptySet())
+        assertEquals(listOf(undo.snapshotId), reopened.list("g").map { it.snapshotId }, "also after a restart")
+    }
+
+    @Test
+    fun snapshotsFromBeforeTheOrderWasKeptCountAsOlder() {
+        repeat(2) { snap(tree("a" to "v$it")) }
+        Files.deleteIfExists(dir.resolve("order")) // as written by v0.4.1
+        now = 10L
+        val newest = snap(tree("a" to "new"))
+        store.retain("g", keepLast = 2, protectedIds = emptySet())
+        assertEquals(setOf("snap-1", newest.snapshotId), store.list("g").map { it.snapshotId }.toSet())
+    }
+
+    @Test
+    fun cleanUpDeletesNoDataWhileASnapshotCannotBeRead() {
+        val m = snap(tree("a" to "only copy"))
+        val file = dir.resolve("sets/${m.snapshotId}.json")
+        val text = Files.readAllBytes(file)
+        Files.write(file, ByteArray(0)) // unreadable for now
+
+        assertEquals(0, store.gc())
+
+        Files.write(file, text)
+        assertEquals(emptyList(), store.verify(m), "the data is still there once the snapshot reads again")
+    }
+
+    @Test
+    fun aDamagedObjectIsReplacedWhenTheSameContentIsStoredAgain() {
+        val m = snap(tree("a" to "content"))
+        Files.write(dir.resolve("objects").resolve(m.files.single().sha256), "damaged".toByteArray())
+        val again = snap(tree("a" to "content"))
+        assertEquals(emptyList(), store.verify(again))
+    }
+
+    @Test
     fun retentionOnlyTouchesTheGivenGame() {
         repeat(3) { snap(tree("a" to "v$it"), "g1") }
         snap(tree("a" to "other"), "g2")

@@ -8,9 +8,12 @@ import io.github.devziyad.tether.core.model.SnapshotReason
 import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
@@ -22,12 +25,16 @@ import kotlin.concurrent.withLock
  * ```
  * <root>/objects/<sha256>          raw file blobs, deduplicated across snapshots
  * <root>/sets/<snapshotId>.json    immutable manifests
+ * <root>/order                     snapshot ids in the order they were stored, one per line
  * <root>/tmp/                      in-flight writes
  * ```
  *
- * Writes are crash-safe: blobs and manifests are written to `tmp/` and atomically moved into place, and a
- * snapshot only exists once its manifest does. A crash can leave unreferenced blobs, which [gc] removes.
+ * Writes are crash-safe: blobs and manifests are written to `tmp/`, flushed to the disk and atomically moved into
+ * place, and a snapshot only exists once its manifest does. A crash can leave unreferenced blobs, which [gc] removes.
  * All mutating operations are serialised by one lock.
+ *
+ * "Newest" means stored last, never "with the latest [SnapshotManifest.createdAt]": a device's clock can be set back,
+ * and the snapshot that undoes a restore must not become the oldest one because of that.
  *
  * Mutable per-snapshot state such as "pinned" is **not** stored here (manifests are immutable); callers pass
  * the protected snapshot IDs to [retain].
@@ -41,6 +48,7 @@ public class SnapshotStore(
 ) {
     private val objects = root.resolve("objects")
     private val sets = root.resolve("sets")
+    private val order = root.resolve("order")
     private val tmp = root.resolve("tmp")
     private val lock = ReentrantLock()
 
@@ -77,7 +85,7 @@ public class SnapshotStore(
                     files = files,
                     parents = parents,
                 )
-            writeAtomically(sets.resolve("${manifest.snapshotId}.json"), manifest.toJson().toByteArray())
+            writeManifest(manifest)
             manifest
         }
 
@@ -86,14 +94,41 @@ public class SnapshotStore(
         return if (Files.exists(file)) readManifest(file) else null
     }
 
-    /** All snapshots, newest first. If [gameId] is given only that game's snapshots are returned. */
-    public fun list(gameId: String? = null): List<SnapshotManifest> =
-        Files
-            .newDirectoryStream(sets, "*.json")
-            .use { dir ->
-                dir.mapNotNull(::readManifestOrNull)
-            }.filter { gameId == null || it.gameId == gameId }
-            .sortedWith(compareByDescending<SnapshotManifest> { it.createdAt }.thenByDescending { it.snapshotId })
+    /** All snapshots, last stored first. If [gameId] is given only that game's snapshots are returned. */
+    public fun list(gameId: String? = null): List<SnapshotManifest> {
+        val place = storedOrder().withIndex().associate { (index, id) -> id to index }
+        return manifests()
+            .filterNotNull()
+            .filter { gameId == null || it.gameId == gameId }
+            // Snapshots from before the order was kept have no place in it: they are the oldest, by their own time.
+            .sortedWith(
+                compareByDescending<SnapshotManifest> { place[it.snapshotId] ?: -1 }
+                    .thenByDescending { it.createdAt }
+                    .thenByDescending { it.snapshotId },
+            )
+    }
+
+    /** Every stored manifest; null for one that cannot be read. */
+    private fun manifests(): List<SnapshotManifest?> =
+        Files.newDirectoryStream(sets, "*.json").use { dir -> dir.map(::readManifestOrNull) }
+
+    private fun storedOrder(): List<String> =
+        if (Files.exists(order)) {
+            String(Files.readAllBytes(order), Charsets.UTF_8).lines().filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+
+    /** The order first: an id without a manifest does no harm, a manifest without a place would count as old. */
+    private fun writeManifest(manifest: SnapshotManifest) {
+        val line = "\n${manifest.snapshotId}".toByteArray()
+        FileChannel.open(order, StandardOpenOption.CREATE, StandardOpenOption.APPEND).use { channel ->
+            val buffer = ByteBuffer.wrap(line)
+            while (buffer.hasRemaining()) channel.write(buffer)
+            channel.force(true)
+        }
+        writeAtomically(sets.resolve("${manifest.snapshotId}.json"), manifest.toJson().toByteArray())
+    }
 
     // Files.readString is Java 11 and missing on Android 10 (API 29); read bytes and decode instead.
     private fun readManifest(file: Path): SnapshotManifest =
@@ -160,7 +195,7 @@ public class SnapshotStore(
                 if (count != size || digest.digest().toHex() != sha256) {
                     throw CorruptObjectException("Downloaded object does not match its hash or size")
                 }
-                if (!Files.exists(target)) Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+                moveIntoPlace(temp, target)
             } finally {
                 Files.deleteIfExists(temp)
             }
@@ -174,8 +209,7 @@ public class SnapshotStore(
         lock.withLock {
             val bad = verify(manifest)
             if (bad.isNotEmpty()) throw CorruptObjectException("Missing or corrupt objects for: ${bad.joinToString()}")
-            val target = sets.resolve("${manifest.snapshotId}.json")
-            if (!Files.exists(target)) writeAtomically(target, manifest.toJson().toByteArray())
+            if (!Files.exists(sets.resolve("${manifest.snapshotId}.json"))) writeManifest(manifest)
         }
 
     /** Deletes one snapshot's manifest (blobs are only removed by [gc]). Returns true if it existed. */
@@ -197,14 +231,23 @@ public class SnapshotStore(
             val doomed =
                 list(gameId).drop(keepLast).filter { it.snapshotId !in protectedIds }.map { it.snapshotId }
             doomed.forEach(::delete)
+            if (doomed.isNotEmpty()) {
+                val left = storedOrder().filter { Files.exists(sets.resolve("$it.json")) }
+                writeAtomically(order, left.joinToString("\n").toByteArray())
+            }
             gc()
             doomed
         }
 
-    /** Removes blobs and temp files that no manifest references. Returns the number of blobs removed. */
+    /**
+     * Removes blobs and temp files that no manifest references. Returns the number of blobs removed. While any
+     * manifest cannot be read, nobody knows which blobs it needs, so none is removed.
+     */
     public fun gc(): Int =
         lock.withLock {
-            val live = list().flatMap { m -> m.files.map(ManifestFile::sha256) }.toSet()
+            val known = manifests()
+            if (null in known) return 0
+            val live = known.filterNotNull().flatMap { m -> m.files.map(ManifestFile::sha256) }.toSet()
             var removed = 0
             Files.newDirectoryStream(objects).use { dir ->
                 for (p in dir) {
@@ -226,8 +269,7 @@ public class SnapshotStore(
         val temp = Files.createTempFile(tmp, "blob", ".part")
         try {
             val (sha, size) = copyHashing(tree, path, temp)
-            val target = blobPath(sha)
-            if (!Files.exists(target)) Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+            moveIntoPlace(temp, blobPath(sha)) // also over an existing one: that copy may be damaged
             return ManifestFile(path, sha, size, mtime)
         } finally {
             Files.deleteIfExists(temp)
@@ -269,10 +311,19 @@ public class SnapshotStore(
         val temp = Files.createTempFile(tmp, "set", ".part")
         try {
             Files.write(temp, bytes)
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
+            moveIntoPlace(temp, target)
         } finally {
             Files.deleteIfExists(temp)
         }
+    }
+
+    /** Flushed first, so that a power cut cannot leave an empty file under the final name. */
+    private fun moveIntoPlace(
+        temp: Path,
+        target: Path,
+    ) {
+        FileChannel.open(temp, StandardOpenOption.WRITE).use { it.force(true) }
+        Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private companion object {
