@@ -562,6 +562,39 @@ change and Steam logon needs the maintainer's approval first.
       v0.4.3**, with an approved test on the alt and the maintainer's PC. **Phase 4 waits for it.**
 - **Direction (maintainer, 2026-12-22):** no new features until what exists is verified.
 
+#### Audit of v0.4.1/v0.4.2 and its fixes (2026-12-22)
+
+A read-only audit found 21 issues. **Decisions of the maintainer (2026-12-22):** background sync never replaces a save on
+the device ([ADR 0008](adr/0008-replacing-a-save-on-the-device.md)); #11 moves into v0.4.2; **all save-risk issues must be
+fixed before Phase 4.** Issues marked S risk a save.
+
+Fixed on `fix/v0.4.2` (local, not on a phone yet):
+
+- [x] 1 S. A game left in the background counted as closed after 20 s, and a background sync could replace its save.
+- [x] 2 S. Tether cannot tell when some games are open (no `packages`, added by hand, no usage access).
+- [x] 3 S. A restore that was killed left a half-written save, which was uploaded.
+- [x] 5 S. "Keep this one, and also keep mine" did not pin the copy.
+- [x] 6 S. With the clock set back, the snapshot that undoes a restore was deleted at once.
+- [x] 7 S. "Is the game open?" was checked only before the download, and never for a manual restore.
+- [x] 8 S. A full disk, lost access or an outdated conflict choice stopped the batch, crashed, or left a file empty.
+- [x] 10 S. Play within 20 s of closing the game skipped the sync silently.
+- [x] 11 S. Clean-up deleted the data of a snapshot whose manifest it could not read.
+- [x] 14. Some errors after a game closed left no line in the Sync log.
+- [x] 9. "Snapshot now" crashed if the folder was gone.
+- [x] 15. "Nothing to sync. Is a server set up?" was said for paused, hand-added and inaccessible games too.
+- [x] 16. "Add folder" had no name for screen readers, and switches were not tied to their text.
+- [x] 19. "Show on Steam that I'm playing" did not say that it was never tested.
+
+Planned for v0.4.3:
+
+- [ ] 4 S. Unfinished Steam uploads from a PC are not detected (see above).
+- [ ] 12 S. A save can be captured while the game writes it.
+- [ ] 13 S. Two folders with the same game and format.
+- [ ] 17. Play is shown for games that no installed app can open.
+- [ ] 18. Rotating the screen clears half-filled forms.
+- [ ] 20. The floating button covers the last card; "1 files".
+- [ ] 21. The background job runs every 30 minutes even without a server or Steam.
+
 #### Token revocation investigation: can Tether revoke its own sign-in? (planned 2026-12-21; an investigation, not a promise)
 
 **Status (2026-12-22): open.** The listing diagnostic of task 3b is written and tested against fakes. Its first start on

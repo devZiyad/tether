@@ -19,10 +19,25 @@ webdav`, a NAS). Nothing goes to any other service. The protocol is in
 
 - **After you close a game** (needs *Detect play sessions*, below): the games of that runner are uploaded.
 - **Before you open a game**, if your frontend uses the sync-then-launch intent or you press **Play** on the Game
-  screen ([`integration/frontends.md`](integration/frontends.md)); otherwise in the background within about 30
-  minutes, and when the network returns.
+  screen ([`integration/frontends.md`](integration/frontends.md)).
 - **Sync now** on the Game screen, and **Sync all now** in the Sync log.
-- **Never while the game is running**: a runner that is open is skipped.
+- **In the background**, about every 30 minutes and when the network returns: **uploads only**.
+- **Never while the game is running**: a runner that Tether sees open is skipped.
+
+## When a newer save comes to this device
+
+Only when you ask for it: with **Play**, a frontend launch or **Sync now**. Background sync never replaces a save here. If
+another device has a newer one, Tether shows one notification for that game (if you allow notifications).
+
+**Close the game first.** Android tells Tether when an app was opened, but not whether it is closed or only paused, and a
+paused game can write its old progress over the new save. So if the app was opened since the device started, or Tether
+cannot tell (a game added by hand, an app the registry does not list, no usage access), it asks you to close the game
+before it replaces the save. It asks only when a save would really be replaced. The same goes for conflict choices and for
+restoring a snapshot. To close a game, use its own exit or swipe it away from the recent apps.
+
+If replacing a save is interrupted (Tether is killed, the battery dies), Tether repairs it at the next start and does not
+sync that game until then. If you opened the game in between, its page offers **Repair**. The reasons are in
+[ADR 0008](adr/0008-replacing-a-save-on-the-device.md).
 
 ## Play sessions
 

@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Background sync never replaces a save on this device any more**, for your server or Steam. It uploads, and shows one
+  notification per game when a newer save exists. Newer saves arrive with Play, a frontend launch or "Sync now" (ADR 0008).
+- **Tether asks you to close the game before it replaces its save** if the game may still be open or paused, or if Tether
+  cannot tell. This covers Play, frontend launches, "Sync now", conflict choices and restores. It asks only when a save
+  would really be replaced, and checks again right before writing.
+- The switch "Show on Steam that I'm playing this game" says that this was never tested with Steam.
+
 - The game page warns, next to the Steam Cloud switch, to let Steam on the PC finish uploading before you play here:
   Tether does not notice an unfinished upload.
 
@@ -17,6 +24,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A restore that is cut off (Tether killed, battery empty) no longer leaves a half-written save that is uploaded later. It
+  is found at the next start and finished or undone from the snapshot, and the game is not synced until then.
+- A full disk or a folder that disappears no longer leaves an empty or partial save. New files are written beside the save
+  and checked before they take its place.
+- "Keep this one, and also keep mine" now really pins your copy, so clean-up never removes it.
+- The snapshot that undoes a restore was deleted at once if the device's clock had been set back.
+- Clean-up no longer deletes save data that a snapshot it could not read may still need.
+- One game's error (no space, no access, an outdated conflict choice) no longer stops the sync of the others or closes the
+  app. Every failure is in the Sync log, also after a game closes.
+- Play right after closing a game no longer skips the sync without saying so.
+- "Snapshot now" says what is wrong instead of closing the app when the save folder is gone.
+- "Sync now" says why nothing was synced (paused, added by hand, no access to the folder, no server, not signed in)
+  instead of always asking about a server.
+- Screen readers read the "Add folder" button, and each switch together with its text.
 - "Sync, then launch" requests from other apps:
   - a forwarded intent that shares a file or asks for a photo or video is refused. Android would have turned its extras
     into file access given in Tether's name. So is one with another intent, or anything but plain values, in its extras;

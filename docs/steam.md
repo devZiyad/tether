@@ -63,7 +63,9 @@ On the game's page, **Steam Cloud**:
   agreed, nothing is overwritten and you choose which to keep. Before Steam's files are replaced, a snapshot of them
   is kept locally.
 - If an upload would exceed the game's cloud quota or file limit, nothing is uploaded and the game says so.
-- Sync runs when you sync (**Sync now**, after a session, before **Play**), not on a timer.
+- Sync runs with **Sync now**, before **Play** or a frontend launch, after a session, and in the background about every 30
+  minutes. **The last two only upload.** A newer save in Steam Cloud is announced and comes here only when you ask, after
+  the game is closed ([`sync.md`](sync.md), "When a newer save comes to this device").
 
 ### Exporting a save from a port into the bridge folder
 

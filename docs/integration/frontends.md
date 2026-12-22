@@ -2,9 +2,9 @@
 
 # Using Tether from a frontend: sync, then launch
 
-By default Tether notices when a game app is opened and closed (usage access, see ADR 0006) and syncs around it. That
-works with any frontend and needs nothing from it, but it notices a launch only after the app is already up, so a
-newer save from another device can arrive too late for that session.
+By default Tether notices when a game app is opened and closed (usage access, see ADR 0006) and uploads the save after it
+closes. That works with any frontend and needs nothing from it, but it does not bring a newer save from another device:
+in the background Tether only uploads and reports a newer save (ADR 0008).
 
 A frontend that wants the newest save **before** the game starts can send Tether one intent instead of starting the
 game itself. Tether pulls (with all the usual checks: nothing is overwritten without a snapshot, conflicts are never
@@ -34,6 +34,9 @@ as in the examples below, so Android does not have to ask which one is meant.)
 4. If the pull **failed, is not finished on the server, or conflicts**, the game is **not** started. The user
    chooses: *Start anyway* (plays the save on this device; nothing is overwritten), *Try again* / *Open Tether* (to
    resolve a conflict), or *Cancel*.
+
+If a newer save would replace the one on this device and the game may still be open or paused, or Tether cannot tell, it asks
+the user to close the game first (ADR 0008). It does not ask when nothing would be replaced.
 
 For a forwarded intent Tether removes what it never held and must not pass on: URI grant flags, clip data and a
 selector. Extras, data, the action and the explicit component are kept, and the intent is started in a new task.

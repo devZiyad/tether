@@ -37,6 +37,7 @@ Two properties of Steam Cloud break the Phase 2 design (ADR 0005):
    stored and never logged. Access tokens stay in memory.
 5. **Connection model: connect, log on, work, log off.** No permanent connection and no polling. The only exception
    is an active presence session. No periodic Steam sync by default.
+   *(Changed by ADR 0008: a game switched on for Steam Cloud is part of the background sync, which only uploads.)*
 6. **Presence attribution** (sessions are per runner, not per game, until the Phase 5 SDK): presence runs only when
    the session was started with Tether's Play button for that game, or the runner hosts exactly one
    presence-enabled game. Otherwise there is no presence.

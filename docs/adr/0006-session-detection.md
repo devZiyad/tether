@@ -51,13 +51,15 @@ only if **exactly one game's save changed** during it (`Attribution.gameFor`); o
 runner as "unattributed". Precise per-game attribution needs the runner to say what is being played, which is what the
 Phase 5 SDK is for.
 
-**When syncs run** (`SyncCoordinator`, one batch at a time). After a session ends (the runner's games), every 30
+**When syncs run** (`SyncCoordinator`, one batch at a time). *Changed by [ADR 0008](0008-replacing-a-save-on-the-device.md)
+in v0.4.2: the syncs that nobody asked for only upload, and nothing replaces a save while its game may be open or Tether
+cannot tell.* After a session ends (the runner's games), every 30
 minutes through WorkManager when the network is up, again when the network returns after a retryable failure, and on
 demand ("Sync now"). At the start of a session only a **read-only preview** runs: it logs that a newer save exists but
 writes nothing. **A runner that is open is never synced, whoever asked**: the coordinator asks the detection service
 and, because the service may be off, also asks UsageStats directly (`ForegroundProbe`, last 12 hours replayed through
-the same tracker, grace period counted as open). If usage access is missing, nothing can be known and syncs are not
-blocked; that is why the Sync screen explains that session detection should be on for the safest behaviour.
+the same tracker, grace period counted as open). If usage access is missing, nothing can be known: uploads are not
+blocked, and replacing a save needs the user's word that the game is closed (ADR 0008).
 
 ## Distribution and store policy
 
@@ -77,9 +79,9 @@ Until a Play release is planned, nothing needs to change.
 ## Consequences
 
 - Detection is best-effort and **late**: a runner is noticed within one poll after it comes to the foreground, so a
-  pull "before the game is used" cannot be guaranteed from detection alone. The coordinator therefore also pulls
-  periodically and when the network returns, and the "sync then launch" intent (task 2.12) gives frontends a way to
-  pull *before* launching. Detection stays the default path.
+  pull "before the game is used" cannot be guaranteed from detection alone. A newer save is reported, and comes to
+  the device through Play, "Sync now" or the "sync then launch" intent (task 2.12), which lets frontends pull *before*
+  launching (ADR 0008; until v0.4.2 the coordinator also pulled in the background).
 - A persistent low-importance notification is required by Android while the service runs. Without notification
   permission the service still runs.
 - If usage access is revoked, the monitor stops, the setting turns itself off, and the Sync screen asks for access

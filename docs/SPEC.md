@@ -16,7 +16,7 @@ Today every port author re-implements Steam login and cloud saves, and players g
 
 1. **The engine is ours; the game knowledge is the community's.** Game profiles, save locations and save transforms live in a separate Git registry that anyone can contribute to via PR. The app never hard-codes a game.
 2. **Never lose a save.** Every write is preceded by a versioned snapshot. Uncertain situations become a conflict prompt, never a silent overwrite.
-3. **Session-aware sync, not continuous file sync.** Pull before a game runs when the launch goes through Tether, push after it exits, never touch saves mid-session. A game opened some other way is noticed only once it is running, so nothing is written then (section 5, Phase 2).
+3. **Session-aware sync, not continuous file sync.** Pull before a game runs when the launch goes through Tether, push after it exits, never touch saves mid-session. A game opened some other way is noticed only once it is running, so nothing is written then (section 5, Phase 2). **Background sync never replaces a save on the device**, and anything that does first makes sure that the game is closed (section 2, ADR 0008).
 4. **Works without anyone's cooperation, better with it.** Shared folders + recipes work for any app today; the SDK upgrades the experience for ports that adopt it.
 5. **Least privilege.** Storage Access Framework (SAF) grants, no root, no broad storage permission. Credentials stay in the app and are never exposed to other apps or transforms.
 
@@ -24,7 +24,7 @@ Today every port author re-implements Steam login and cloud saves, and players g
 
 Tether is infrastructure that makes the experience better for everyone, not a launcher.
 
-- **Users:** saves sync silently in the background; there is nothing to manage.
+- **Users:** saves are uploaded silently in the background. A newer save from another device is announced, and arrives with Play, a frontend launch or "Sync now".
 - **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe.
 - **Port launchers** (apps that install and launch native ports, for example Recompa, PORTAL and DroidDeck's Recomps tab): integration tiers between "the port adopts the SDK" and "the user sets everything up by hand": launch through `SYNC_THEN_LAUNCH`, a **register port** API, and a status query, all delivered by one small SDK client library. Launchers never modify a port's APK. This is **design input for Phase 5, not scheduled work**, and changes nothing in Phases 3 and 4. See [`docs/integration/roadmap.md`](integration/roadmap.md).
 - **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (sessions, sync, achievements), so they never have to build Steam login or cloud saves themselves.
@@ -77,6 +77,20 @@ A conflict prompt shows device, time, size and session playtime for each side. *
 - **Keep both:** like keep remote, and the local content is also uploaded as a pinned snapshot that is a parent of the merge, so it stays visible on every device.
 
 In all cases the overwritten state is snapshotted first. Hashing is over the *canonical* save set (sorted relative paths + file SHA-256).
+
+### Replacing a save on the device (all remotes, ADR 0008)
+
+The rules above say what a sync *would* do. Before a **pull**, a conflict choice or a restore replaces a save on this
+device:
+
+- **Background sync never does it** (after a session, every 30 minutes, when the network returns), for WebDAV and Steam
+  alike. It may push. A newer save is reported with one notification per game.
+- A newer save arrives only through **Play, a frontend launch or "Sync now"**.
+- Whoever asked, including for conflict choices and manual restores: if the game **may still be open or paused, or Tether
+  cannot tell**, the user is asked to close it first. They are asked only when a save would really be replaced.
+- This is checked **again right before writing**, not only before the download.
+- An interrupted restore is detected at the next start, never uploaded, and finished or undone from the snapshot. A full
+  disk never leaves an empty or partial save.
 
 ### Single-state remotes (Steam Cloud, ADR 0007)
 
@@ -312,7 +326,7 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 - `Backend` interface (ADR 0005): `listGames`, `listHeads`, `putOwnHead`, `hasObject`, `putObject`, `getObject`, `putSet`, `getSet`, device/retire records, session logs. It needs **no atomic primitive** (no compare-and-set, no locks): every mutable remote file has a single writer, so any store that can put, get and list files can implement it, including a plain folder. The sync engine never depends on a specific backend.
 - WebDAV implementation (works with Nextcloud, `rclone serve webdav`, a home server). Credentials in Android Keystore-backed encrypted storage.
 - Session detection: `UsageStatsManager` (user grants usage access). Runner enters foreground → session start → **read-only preview**: a newer remote save is reported, nothing is written, because the game is already open. Runner leaves foreground (20 s grace period) → session end → snapshot → **push** (ADR 0006).
-- **Pull before the game starts** happens when the launch goes through Tether: the Play button or the `SYNC_THEN_LAUNCH` intent ([`docs/integration/frontends.md`](integration/frontends.md)). The periodic sync also pulls while no game is open.
+- **Pull before the game starts** happens when the launch goes through Tether: the Play button or the `SYNC_THEN_LAUNCH` intent ([`docs/integration/frontends.md`](integration/frontends.md)). The periodic sync only pushes; a newer save is reported (ADR 0008).
 - Manual "sync now" per game and global.
 - Conflict UI per section 2.
 - Playtime: per game per runner, shown in the library; synced via session log.
