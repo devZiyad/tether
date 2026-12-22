@@ -553,6 +553,14 @@ change and Steam logon needs the maintainer's approval first.
       - RommDroid Saves uses Shizuku, and root only for `/data/data`: <https://github.com/abduznik/rommdroid-saves>
       - Proposed order: folder access, then all-files access **if a real read probe succeeds**, then Shizuku, then root.
       - On the Odin 3, probe `Android/data` from a normal app with all-files access, not from adb.
+      - Decided by the maintainer 2026-12-22 (plan only, still nothing approved to build):
+        - **Shizuku through its standard API.** Tether does not build its own ADB service. The access method sits behind
+          an interface, so another one can replace it.
+        - **Access is decided per game, by a real read test**, never per device or model.
+        - **Shizuku is mentioned only when a game needs it**, and always with "keep exporting by hand" as a choice.
+- [ ] **Welcome screen**, planned together with privileged access (maintainer, 2026-12-22). Steps: save folder, usage
+      access, notifications, server or Steam. Every step can be skipped, and the screen can be opened again from the
+      settings. It does not ask for Shizuku: that comes up per game, as above.
 - [x] **"Remove files from Steam Cloud…" could be pressed although removal is switched off** (it was refused only after
       choosing files and confirming). Done 2026-12-22: the button is disabled and says why (`CloudRemovalButtonTest`).
 - [ ] **An unfinished upload by another machine is not detected, and sync does not wait for it.** The engine can wait, but
