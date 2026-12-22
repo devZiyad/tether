@@ -228,7 +228,7 @@ Four follow-ups from Phase 2 acceptance, fixed before Phase 3 (no features):
 Port launchers (Recompa, PORTAL, DroidDeck's Recomps tab, Decomp Buddy's catalog) are integration tiers between "the
 port adopts the SDK" and "manual setup": `SYNC_THEN_LAUNCH`, a **register port** API, a status query, and a small SDK
 client library that delivers them. The full design input, the integration targets, the catalog idea (read at runtime,
-never copy GPL data into the CC-BY-SA registry), the open questions and the parked `steam_api` shim are in
+never copy GPL data into the CC0 registry), the open questions and the parked `steam_api` shim are in
 [`docs/integration/roadmap.md`](integration/roadmap.md). Design it alongside the Phase 5 SDK; it changes nothing in
 Phases 3 and 4.
 
@@ -617,6 +617,12 @@ change and Steam logon needs the maintainer's approval first.
       v0.4.2 only warns next to the Steam Cloud switch (`UnfinishedUploadWarningTest`); the **real fix is planned for
       v0.4.3**, with an approved test on the alt and the maintainer's PC. **Phase 4 waits for it.**
 - **Direction (maintainer, 2026-12-22):** no new features until what exists is verified.
+- [ ] **Verify the RetroArch profile on the S23**, as an extra part of the v0.4.2 hand test (maintainer, 2026-12-23): a
+      freely licensed homebrew game, then save, snapshot, sync, restore. Until it passes, the profile is marked unverified
+      in its notes and the registry's README, but it is not switched off for existing users. Found while planning: only
+      games with a registry profile sync to a server, so the sync part needs a test profile for that game.
+- [ ] After the registry's CC0 change (2026-12-23, branch `docs/cc0-license`) is merged there, move `registry-pin.txt` to it.
+      The profiles are the same; until then the app's bundled copy comes from a commit under CC-BY-SA-4.0.
 - **New direction (maintainer, 2026-12-23; planned, not approved to build):** vision, stages, order, SDK, library service,
   game files, art and identification are in [`docs/integration/roadmap.md`](integration/roadmap.md), "Direction". The
   name "Tether" and the app id are settled.
@@ -730,7 +736,7 @@ Until then v0.4.1's behaviour stands: sign-out deletes the token here, never rev
       registry's values. Needs a distinct PC format next to `peanuts-native` for Hollow Knight (see 3.8b follow-up).
 - [ ] **Consider a public community registry as a source for those mappings** (a public place that already lists
       where each game keeps its Steam Cloud files), to seed or cross-check our own profiles. Evaluate before use:
-      licence compatibility with CC-BY-SA-4.0 (ask the maintainer first if unusual), accuracy, and update rate. Values
+      licence (only CC0 or public domain may be copied into the CC0 registry), accuracy, and update rate. Values
       from it are never trusted blindly: the read-only preview ("Will sync / Never touched") still checks them against
       what Steam lists for the signed-in account.
 - [x] **Find a game by name, not by app id** (done, with the decision of 2026-12-21: **no requests index and no CI

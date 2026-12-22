@@ -456,13 +456,14 @@ Builds, lints clean, tests added/passing, committed with a Conventional Commit m
 
 ## 9. Licensing (decided)
 
-Goal: the project is open source and stays open source. Anyone who distributes a modified version must publish their source under the same terms.
+Goal: the project is open source and stays open source. Anyone who distributes a modified version must publish their source under the same terms. The registry data is the exception: it is free for any use.
 
 | Part | License | Why |
 |---|---|---|
 | App + all `/core`, `/backend`, `/transform` modules | **GPL-3.0-or-later** | Strong copyleft: forks and redistributed builds must stay open. |
 | `/sdk` (the AAR ports embed) and `/sdk-sample` | **MPL-2.0** | File-level copyleft: changes to SDK files must stay open, but ports under MIT/GPL/etc. can embed it, so the SDK gets adopted. The sample app is MPL-2.0 too so port authors can copy from it freely. |
-| Registry game profiles (JSON data) | **CC-BY-SA-4.0** | Share-alike for data. |
+| Stage 2 libraries (save locations, game identification, launch settings; planned) | **MPL-2.0** | Same reasoning as the SDK. They cannot include GPL code, so the license of any reused reader is checked first. |
+| Registry profiles (JSON data) | **CC0-1.0** | Any app can bundle the data. Credit is appreciated but not required. Changed from CC-BY-SA-4.0 on 2026-12-23; copies published before stay under that license. |
 | Registry transform modules (source) | **MPL-2.0** | Same reasoning as the SDK. |
 
 Rules:

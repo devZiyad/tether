@@ -1,7 +1,7 @@
 # Tether
 
-Tether is an open-source Android app that handles **saves, playtime and achievements** for games on Android
-handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Game knowledge (save
+Tether is an open-source Android app that handles **saves and playtime** for games on Android
+handhelds: emulators, native/recompiled ports, and games that also exist on Steam. Achievements are planned for later. Game knowledge (save
 locations, formats, transforms) lives in a separate community registry; the app never hard-codes a game, and runner-specific save layouts are data too (runner profiles).
 
 > **Early development: there is no published release yet.** The version tags mark development milestones; there is no APK
@@ -65,7 +65,8 @@ its own phase. `:backend:steam` holds the Steam logic and its connection to Stea
 
 - App and all `/core`, `/backend`, `/transform` modules: **GPL-3.0-or-later** ([`LICENSE`](LICENSE))
 - `/sdk` and `/sdk-sample`: **MPL-2.0** ([`sdk/LICENSE`](sdk/LICENSE), [`sdk-sample/LICENSE`](sdk-sample/LICENSE))
-- Registry profiles: CC-BY-SA-4.0; registry transform modules: MPL-2.0 (in `tether-registry`)
+- Registry profiles: CC0-1.0 (copies published before 2026-12-23 stay under CC-BY-SA-4.0); registry transform modules:
+  MPL-2.0 (in `tether-registry`)
 
 Every source file starts with an SPDX header. Contributions are accepted under the
 [Developer Certificate of Origin](https://developercertificate.org/); there is no CLA.

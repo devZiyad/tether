@@ -1,6 +1,6 @@
 # CLAUDE.md — Tether
 
-Tether is an open-source Android app that handles saves, playtime and achievements for games on Android handhelds (emulators, native/recompiled ports, games also on Steam). Full specification: **`docs/SPEC.md`** — read it before starting any work, and treat it as the source of truth.
+Tether is an open-source Android app that handles saves and playtime for games on Android handhelds (emulators, native/recompiled ports, games also on Steam). Achievements are planned for later. Full specification: **`docs/SPEC.md`** — read it before starting any work, and treat it as the source of truth.
 
 ## Repositories
 
@@ -35,8 +35,8 @@ Tether is an open-source Android app that handles saves, playtime and achievemen
 ## Licensing (decided — see SPEC section 9)
 
 - App and all `/core`, `/backend`, `/transform` modules: **GPL-3.0-or-later**
-- `/sdk` and `/sdk-sample`: **MPL-2.0**
-- Registry profiles (JSON data): **CC-BY-SA-4.0**; registry transform modules: **MPL-2.0**
+- `/sdk` and `/sdk-sample`: **MPL-2.0**; so are the planned stage 2 libraries, which can't include GPL code
+- Registry profiles (JSON data): **CC0-1.0**, so only CC0 or public-domain data may be copied in; registry transform modules: **MPL-2.0**
 - Every source file starts with an SPDX header, e.g. `// SPDX-License-Identifier: GPL-3.0-or-later`.
 - Before adding any dependency, check its license is compatible (Apache-2.0, MIT, BSD, MPL-2.0 are fine) and record it in `docs/dependencies.md`. Ask me before adding anything with an unusual license.
 

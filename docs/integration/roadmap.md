@@ -39,8 +39,9 @@ if no developer ever adopts the SDK.
   without root if the port hands them over (1.1).
 - Emulator profiles are our own. No data is copied from Cocoon. A profile counts as verified only with evidence from a
   real device, which contributors can provide, and a maintainer's review. Unverified profiles are marked and stay off
-  unless the user turns them on. This needs a field in the registry schema. To settle: the RetroArch profile has only
-  synthetic tests, so it would count as unverified and be off, also for people who use it today.
+  unless the user turns them on. This needs a field in the registry schema. The RetroArch profile has only
+  synthetic tests, so it is marked unverified until it passes a test on the S23, but it is not switched off for people who
+  use it today (2026-12-23).
 - Frontends use intents and a small status query first, before any SDK.
 
 ### SDK
@@ -119,23 +120,13 @@ drivers.
 before anything is reused. That also counts for this repo's own GPL modules: code can only move into such a library if all
 of its authors agree.
 
-**Registry data: open.** The maintainer decides before outside contributions arrive.
+**Registry data: CC0-1.0** (decided 2026-12-23, before it was CC-BY-SA-4.0), so that any app can bundle it. Credit is
+appreciated but not required. Copies published before the change stay under CC-BY-SA-4.0.
 
-- *Contributors so far* (git history of `tether-registry`, 2026-12-23): only the maintainer, 16 commits, all with an AI
-  co-author line. Five of them touch profiles. So nobody else has to agree to a change. Copies that are already published
-  stay under CC-BY-SA-4.0 for whoever has them.
-
-| | CC-BY-SA-4.0 (now) | CC-BY-4.0 | CC0-1.0 |
-|---|---|---|---|
-| An app that bundles the data must credit it | Yes | Yes | No |
-| Changed data that is passed on | Must stay under the same (or a compatible) license | Any license, with credit | Any |
-| Hurdle for apps that bundle it | Highest: closed and permissive apps must keep the data apart and check what counts as a change | Low | None |
-| Improvements must be shared back | Yes, if they are passed on | No | No |
-| Can take in data from others | CC0, CC-BY and CC-BY-SA | CC0 and CC-BY | CC0 only, or with permission |
-
-  *Suggestion, not a decision and not legal advice:* CC0-1.0 if use by as many apps as possible matters most, CC-BY-4.0 if
-  credit matters. Bare facts such as paths and hashes may have little protection anyway, so share-alike may give less than
-  it seems to.
+- *Checked before the change:* the only contributor was the maintainer, there were no pull requests or forks, and by the
+  commit and profile notes no data came from another project.
+- *Consequence:* only CC0 or public-domain data may be copied in. CC-BY, CC-BY-SA and GPL data may not, except with the
+  author's permission.
 
 ### Still open
 
@@ -258,7 +249,7 @@ them **at runtime** to suggest a game profile (port package to Steam app id), or
 optional `tether` field that references a registry runner profile, so a catalog entry and a runner profile describe the
 same port once.
 
-**License rule:** do not copy GPL catalog data into the CC-BY-SA registry (SPEC section 9). Read it at runtime, or get
+**License rule:** do not copy GPL catalog data into the CC0 registry (SPEC section 9). Read it at runtime, or get
 the authors' permission first. A suggestion is never applied without the user confirming it, and Tether never invents
 save formats, hashes or app ids (CLAUDE.md).
 
