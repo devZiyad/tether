@@ -540,6 +540,14 @@ change and Steam logon needs the maintainer's approval first.
       are on the server. The uninstall is approved separately. There is no import feature.
 - [ ] 11. Merge `main` into `phase-4-transforms`, then fix the file-acquisition paragraph (SPEC) and "All four"
       (roadmap) there. That branch has one more roadmap section, so renumber the RomM section and the links to it.
+      **This branch's roadmap wins** (maintainer, 2026-12-23): keep what does not conflict, and show the maintainer what is
+      dropped before committing the merge. Expected, from reading the branch on 2026-12-23:
+      - *Dropped or rewritten:* "the first SDK audience is open-source frontends and launchers" with its priority list
+        (now Necesse, then Celeste; RetroAchievements for ports is out); the SPEC mission paragraph where it promises
+        achievements and file acquisition as a present service (the approved vision replaces it); using a vendor's root
+        service for privileged access (PServer is ruled out).
+      - *Kept:* the modular SDK where Tether holds all credentials; Steam achievements for PC ports, as "later"; the Amber
+        ideas for runner profiles and the shared save-location database (stage 2).
 
 #### Follow-ups found during v0.4.2 (nothing here is approved to build)
 
@@ -581,7 +589,7 @@ change and Steam logon needs the maintainer's approval first.
         - *What it does not give:* the Steam password, which is never stored, or Steam Guard codes.
         - *Signing out in Tether does not cancel a stolen token.* The user has to remove the device in Steam's settings.
         - To weigh in the ADR: a key that needs the screen lock would stop background sync and still not stop root while
-          Tether runs. Users are told in `docs/steam.md`; whether the app should say it too is open.
+          Tether runs. Users are told in `docs/steam.md`, and in the app from v0.4.3 on (see the v0.4.3 list).
 - [ ] **Welcome screen**, planned together with privileged access (maintainer, 2026-12-22). Steps: save folder, usage
       access, notifications, server or Steam. Every step can be skipped, and the screen can be opened again from the
       settings. It does not ask for Shizuku: that comes up per game, as above. Added 2026-12-23: an optional step for the
@@ -684,6 +692,8 @@ Planned for v0.4.3:
         those of an unfinished restore are. Sync does not need it (the base's id and hash are in the database), but issue
         12 compares with it. For Steam the stored base is a change number, not a snapshot id, so the matching snapshot
         has to be recorded as well.
+- [ ] **Root warning next to the Steam sign-in** (maintainer, 2026-12-23): short and plain. On a rooted device, or firmware
+      that gives apps root, other apps could use the sign-in. It includes how to remove the device in Steam.
 - [ ] 17. Play is shown for games that no installed app can open.
 - [ ] 18. Rotating the screen clears half-filled forms.
 - [ ] 20. The floating button covers the last card; "1 files".

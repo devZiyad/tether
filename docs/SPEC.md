@@ -1,10 +1,12 @@
 # Tether — Specification (v0.1)
 
-> Working title. Rename freely; update `applicationId`, package names and this file together.
+> The name "Tether" and the app id `io.github.devziyad.tether` are settled (maintainer, 2026-12-23).
 
 ## 1. What this is
 
-An Android app that becomes the **single place that handles saves, playtime and achievements** for games played on Android handhelds, whatever runs them:
+**Set something up once, and every Android gaming app can use it.** Users come first: Tether must be useful even if no developer adopts the SDK.
+
+An Android app that becomes the **single place that handles saves and playtime** (achievements later, through the SDK) for games played on Android handhelds, whatever runs them:
 
 - **Emulators** (RetroArch, standalone emulators)
 - **Native/recompiled ports** (e.g. Peanuts Native Switch ports, SM64 / N64 recomps, PC-game ports like FF7/FF9 recomps)
@@ -14,7 +16,7 @@ Today every port author re-implements Steam login and cloud saves, and players g
 
 ### Design principles
 
-1. **The engine is ours; the game knowledge is the community's.** Game profiles, save locations and save transforms live in a separate Git registry that anyone can contribute to via PR. The app never hard-codes a game.
+1. **The engine is ours; the game knowledge is the community's.** Game profiles, save locations and save transforms live in a separate Git registry that anyone can contribute to via PR. The app never hard-codes a game. A profile counts as verified only with evidence from a real device, which contributors can provide, and a maintainer's review. Unverified profiles are marked and stay off unless the user turns them on (planned, not built yet). No data is copied from other apps without a license that allows it.
 2. **Never lose a save.** Every write is preceded by a versioned snapshot. Uncertain situations become a conflict prompt, never a silent overwrite.
 3. **Session-aware sync, not continuous file sync.** Pull before a game runs when the launch goes through Tether, push after it exits, never touch saves mid-session. A game opened some other way is noticed only once it is running, so nothing is written then (section 5, Phase 2). **Background sync never replaces a save on the device**, and anything that does first makes sure that the game is closed (section 2, ADR 0008).
 4. **Works without anyone's cooperation, better with it.** Shared folders + recipes work for any app today; the SDK upgrades the experience for ports that adopt it.
@@ -25,17 +27,18 @@ Today every port author re-implements Steam login and cloud saves, and players g
 Tether is infrastructure that makes the experience better for everyone, not a launcher.
 
 - **Users:** saves are uploaded silently in the background. A newer save from another device is announced, and arrives with Play, a frontend launch or "Sync now".
-- **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe.
-- **Port launchers** (apps that install and launch native ports, for example Recompa, PORTAL and DroidDeck's Recomps tab): integration tiers between "the port adopts the SDK" and "the user sets everything up by hand": launch through `SYNC_THEN_LAUNCH`, a **register port** API, and a status query, all delivered by one small SDK client library. Launchers never modify a port's APK. This is **design input for Phase 5, not scheduled work**, and changes nothing in Phases 3 and 4. See [`docs/integration/roadmap.md`](integration/roadmap.md).
-- **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (sessions, sync, achievements), so they never have to build Steam login or cloud saves themselves.
+- **Frontends** (Cocoon, ES-DE, Daijishō, ...): one optional, documented "sync then launch" intent, so launching a game from any frontend is always safe. A small, read-only sync status query is planned next, before the SDK.
+- **Port launchers** (apps that install and launch native ports, for example Recompa, PORTAL and DroidDeck's Recomps tab): integration tiers between "the port adopts the SDK" and "the user sets everything up by hand": launch through `SYNC_THEN_LAUNCH`, the status query (planned before the SDK), and a **register port** API, later delivered by one small SDK client library. Launchers never modify a port's APK. This is **design input, not scheduled work**, and changes nothing in Phases 3 and 4. See [`docs/integration/roadmap.md`](integration/roadmap.md).
+- **Ports and emulators:** runner profiles in the registry today, and the SDK in Phase 5 (Steam sign-in state and game files first), so they never have to build Steam login or cloud saves themselves. Save sync doesn't need the SDK where Tether can reach the save folder.
 - **Community:** game profiles, runner profiles and transforms are data that anyone can contribute.
 
 Every design choice is checked against this list: no design may require a frontend, a port or a user to change what they already do.
 
 ### Explicit non-goals
 
-- No custom/save-file-derived achievements for ports that don't adopt the SDK. Those ports get saves + playtime only.
-- No RetroAchievements **hardcore** for ports (RA allows recomps/decomps/unofficial ports in **casual mode only**).
+- No RetroAchievements logic: rcheevos exists and must run inside the emulator. Only a shared sign-in is investigated, after asking RetroAchievements.
+- No installing or configuring of emulators, no per-game settings, no GPU drivers.
+- No providing of, or linking to, ROMs or BIOS files.
 - No reading other apps' memory, no root features.
 - No PC desktop client in this spec (PC side is covered by Steam Cloud or the remote backend; desktop client is future work).
 
@@ -135,7 +138,6 @@ adapter refuses a removal too.
 - **OkHttp** for networking
 - **JavaSteam** for Steam login / cloud / presence (Phase 3)
 - **Chicory** (pure-JVM WASM runtime) for transforms (Phase 4); verify Android compatibility in a spike first
-- **rcheevos** via JNI in the SDK (Phase 5)
 - Min SDK 29 (Android 10), target latest stable
 
 ### Module layout
@@ -152,7 +154,8 @@ adapter refuses a removal too.
 /backend/webdav      WebDAV backend
 /backend/steam       Steam Cloud + presence (Phase 3)
 /transform           WASM host, sandbox limits, round-trip verifier (Phase 4)
-/sdk                 Client library ports embed (AIDL client + rcheevos + overlay) (Phase 5)
+/sdk                 Client library apps embed (AIDL client) (Phase 5). Moves to its own repo once the Necesse port
+                     uses it and the API is stable
 /sdk-sample          Minimal sample "port" app using the SDK (Phase 5)
 /registry-schema     JSON Schema files + validator CLI (Kotlin/JVM). The single home of the schema; the registry
                      repo's CI runs it from a pinned tag of this repo (see ADR 0003)
@@ -300,6 +303,14 @@ Rules:
 
 Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance criteria before the next starts.
 
+### Stages and order (maintainer, 2026-12-23; planned, not approved to build)
+
+1. **Works alone:** save sync, direct save access, emulator profiles, a shared art folder, playtime.
+2. **Open data and small libraries that do not need Tether installed:** save locations, game identification, launch settings.
+3. **SDK:** accounts, game files, sync status, library service (Phase 5).
+
+Order now: v0.4.2, v0.4.3, direct save access with the welcome screen (it needs an ADR and a change to principle 5 first), emulator profiles, Phase 4, then the shared art folder and the rest. Details: [`docs/integration/roadmap.md`](integration/roadmap.md), "Direction".
+
 ### Phase 0 — Repository & foundations
 
 - Gradle multi-module skeleton as above, version catalog, Hilt, Compose, Room wired.
@@ -336,7 +347,7 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ### Phase 3 — Steam Cloud, presence, playtime
 
-- Steam login via JavaSteam with Steam Guard support: **QR login first** (the password never enters Tether), username and password plus Steam Guard as the fallback; store only the refresh token, account name and Steam Guard data, never the password.
+- Steam login via JavaSteam with Steam Guard support: **QR login first** (the password never enters Tether), username and password plus Steam Guard as the fallback; store only the refresh token, the account name and Steam's session ids, never the password.
 - Ownership check from account licenses; show "on Steam" badge for games whose registry `steamCloud.appId` the user owns.
 - Steam Cloud as a **single-state remote** (not a `Backend`; see section 2 and ADR 0007) for games with `steamCloud` profiles: map cloud root tokens/paths to the local save set; base-hash conflict logic; per-game opt-in, off by default; per-file platform flags preserved or set so the PC downloads the files.
 - Ownership includes **family-shared (borrowed) licenses**, shown as borrowed; presence on a borrowed game stays disabled until its effect on the lender is verified.
@@ -363,22 +374,20 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 **Acceptance:** reference transform syncs a save between two runners with different formats; a deliberately broken transform is rejected by the round-trip check with no files changed.
 
-### Phase 5 — Developer SDK + RetroAchievements
+### Phase 5 — Developer SDK
 
-- **AIDL bound service** exported by the app, guarded by a signature-agnostic custom permission + per-app user approval (allowlist UI: which app may sync which games).
-- SDK (`/sdk`, published as an AAR) API, all no-ops if Tether isn't installed:
-  - `sessionStart(gameRef)`, `sessionEnd()`
-  - `syncBeforeLaunch(gameRef, saveDirUri, timeoutMs)`, `syncAfterExit(...)`
-  - `gameRef` = registry `gameId` or an identity (Steam appId / titleId / ROM hash).
-- **RetroAchievements (casual mode only):**
-  - SDK embeds rcheevos (JNI). The port provides a memory-read callback exposing console-layout memory (recomps usually can directly; decomps supply an address map).
-  - RA login is done once in the Tether app; SDK gets a scoped token over AIDL, never the password.
-  - In-process overlay for unlock toasts and a pause-menu achievement list (Compose overlay or a lightweight View the host attaches).
-  - Hardcore permanently disabled in the SDK.
-- `/sdk-sample`: a tiny fake "port" demonstrating sessions, sync and a test achievement set.
+Planned, not approved to build. An ADR comes first; what it must cover is in [`docs/integration/roadmap.md`](integration/roadmap.md), "Direction".
+
+- **AIDL bound service** exported by the app, guarded by a signature-agnostic custom permission + per-app user approval that can be revoked.
+- SDK (`/sdk`, published as an AAR), all no-ops if Tether isn't installed. `gameRef` = registry `gameId` or an identity (Steam appId / titleId / ROM hash).
+- **v1: the Steam sign-in state and game files.** The user approves each app and each game. The app gets only the approved file, never a folder, a file list or credentials. First user: the maintainer's Necesse port.
+- **Later, in this order where one is given:**
+  - *First after v1:* save handover (`syncBeforeLaunch(gameRef, saveDirUri, timeoutMs)`, `syncAfterExit(...)`). It is the only way without root to reach truly private saves.
+  - Sessions (`sessionStart(gameRef)`, `sessionEnd()`), the library service (folders per system and type for emulators), achievements, presence. Their order is undecided.
+- `/sdk-sample`: a tiny fake "port" demonstrating v1.
 - `docs/sdk-guide.md` for port developers.
 
-**Acceptance:** sample app syncs and reports sessions through the SDK; an unapproved app is refused; RA casual unlock fires in the sample against a test set.
+**Acceptance (v1):** the sample app and the Necesse port each get one approved file; an unapproved app is refused; both still work without Tether.
 
 ### Future (not scheduled)
 
@@ -392,7 +401,9 @@ Each phase ends with a tagged release (`v0.N.0`) and must meet its acceptance cr
 
 ## 6. Security & privacy requirements
 
-- Steam/RA/WebDAV credentials: encrypted at rest (Keystore), never logged, never sent over AIDL except scoped tokens.
+- Steam, WebDAV and any later store credentials: encrypted at rest (Keystore), never logged, never given to another app in any form.
+- **Limit: root.** On a rooted device, or firmware that lets any app run commands as root, other apps can read Tether's data and must be assumed able to use the stored credentials ([`docs/steam.md`](steam.md)).
+- Other apps' access to game files (Phase 5) is approved by the user per app and can be revoked. ROMs and BIOS files are read-only.
 - Transforms: sandboxed, no I/O, resource-limited, SHA-256 pinned.
 - Exported components, only these:
   - the launcher screen (`MainActivity`), which takes no input from the caller;

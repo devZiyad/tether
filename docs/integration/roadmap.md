@@ -27,21 +27,27 @@ if no developer ever adopts the SDK.
 | 1 | v0.4.2 | 1 | `docs/PROGRESS.md` |
 | 2 | v0.4.3 (save risks, snapshots, unfinished Steam uploads) | 1 | `docs/PROGRESS.md` |
 | 3 | Direct save access with the welcome screen, and snapshot storage | 1 | `docs/PROGRESS.md`, "Follow-ups found during v0.4.2" |
-| 4 | Phase 4, transforms. Still waits for the v0.4.3 save fixes | 1 | SPEC section 5 |
-| 5 | RomM as a save backend, after Phase 4 | 1 | [Section 9](#9-romm-two-separate-items-neither-approved-to-build), item 1 |
-| – | The rest of stage 1 (emulator profiles, art folder); its place around 4 and 5 is undecided | 1 | Below |
+| 4 | Emulator profiles | 1 | Below |
+| 5 | Phase 4, transforms. Still waits for the v0.4.3 save fixes | 1 | SPEC section 5 |
+| 6 | RomM as a save backend, and the shared art folder. Both after Phase 4, their order is undecided | 1 | [Section 9](#9-romm-two-separate-items-neither-approved-to-build), item 1, and below |
 | – | Stage 2, when first needed | 2 | Below |
 | – | Stage 3, SPEC Phase 5. RomM as a source of game files belongs here | 3 | Below, and section 9, item 2 |
 
 ### Save sync
 
-- It never needs the SDK. (Saves in an app's private storage stay out of reach without the port's help, see 1.1.)
-- Emulator profiles are our own and verified by us. No data is copied from Cocoon.
+- It doesn't need the SDK where Tether can reach the save folder. Truly private saves (`/data/data`) can only be reached
+  without root if the port hands them over (1.1).
+- Emulator profiles are our own. No data is copied from Cocoon. A profile counts as verified only with evidence from a
+  real device, which contributors can provide, and a maintainer's review. Unverified profiles are marked and stay off
+  unless the user turns them on. This needs a field in the registry schema. To settle: the RetroArch profile has only
+  synthetic tests, so it would count as unverified and be off, also for people who use it today.
 - Frontends use intents and a small status query first, before any SDK.
 
 ### SDK
 
-- **v1: the Steam sign-in state and game files.** Achievements and presence come later.
+- **v1: the Steam sign-in state and game files.**
+- **First after v1: save handover**, because it is the only way without root to reach truly private saves. Sessions,
+  achievements and presence also come later.
 - **First user: the maintainer's Necesse port. Then the Celeste port**, after asking its maintainer. It is always optional
   for the port.
 - Apps never get store credentials. The user approves each app and each game. (The library service below is approved per
@@ -88,8 +94,9 @@ if no developer ever adopts the SDK.
 - Scraped once into a folder the user chooses, in ES-DE's `downloaded_media` layout, so frontends that read it work
   without the SDK. Uninstalling a frontend never touches it, so the folder must not be inside an app's own folder
   (`Android/data`), which Android deletes with the app.
-- **Investigate first:** which frontends read that layout; ScreenScraper's terms and our own developer login (the source is
-  public, so a login shipped in the app cannot stay secret); SteamGridDB's terms; caching rules.
+- **Investigate first:** which frontends read that layout; SteamGridDB's terms; caching rules; ScreenScraper's terms.
+- **ScreenScraper login:** before the art feature, ask them what they allow for an open-source app. A login shipped in the
+  app cannot stay secret. It is never committed.
 
 ### RetroAchievements
 
@@ -106,13 +113,34 @@ licenses of existing open-source ones, including <https://github.com/sargunv/han
 Installing and configuring emulators (EmuDeck), per-game settings (EmuReady, link only), RetroAchievements logic, and GPU
 drivers.
 
+### Licenses of the stage 2 libraries and data
+
+**Libraries: MPL-2.0**, like the SDK (decided 2026-12-23). They cannot include GPL code, so a reader's license is checked
+before anything is reused. That also counts for this repo's own GPL modules: code can only move into such a library if all
+of its authors agree.
+
+**Registry data: open.** The maintainer decides before outside contributions arrive.
+
+- *Contributors so far* (git history of `tether-registry`, 2026-12-23): only the maintainer, 16 commits, all with an AI
+  co-author line. Five of them touch profiles. So nobody else has to agree to a change. Copies that are already published
+  stay under CC-BY-SA-4.0 for whoever has them.
+
+| | CC-BY-SA-4.0 (now) | CC-BY-4.0 | CC0-1.0 |
+|---|---|---|---|
+| An app that bundles the data must credit it | Yes | Yes | No |
+| Changed data that is passed on | Must stay under the same (or a compatible) license | Any license, with credit | Any |
+| Hurdle for apps that bundle it | Highest: closed and permissive apps must keep the data apart and check what counts as a change | Low | None |
+| Improvements must be shared back | Yes, if they are passed on | No | No |
+| Can take in data from others | CC0, CC-BY and CC-BY-SA | CC0 and CC-BY | CC0 only, or with permission |
+
+  *Suggestion, not a decision and not legal advice:* CC0-1.0 if use by as many apps as possible matters most, CC-BY-4.0 if
+  credit matters. Bare facts such as paths and hashes may have little protection anyway, so share-alike may give less than
+  it seems to.
+
 ### Still open
 
-- The license of the stage 2 libraries and data. The app's modules are GPL-3.0-or-later and the registry data is
-  CC-BY-SA-4.0 (SPEC section 9), which may keep some apps from using them.
 - Whether save states are synced too, or only their folder is shared.
 - How Tether recognises a BIOS file, with our own verified facts.
-- What the SDK does with sessions and with saves in private storage (1.1), which v1 leaves out.
 
 ## 1. Integration tiers (best first; they stack)
 
