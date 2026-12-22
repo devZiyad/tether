@@ -50,6 +50,9 @@ public enum class WaitReason {
     /** A single-state remote (Steam Cloud) changed while this sync was running, so nothing was written. */
     REMOTE_CHANGED,
 
+    /** The save on this device changed while this sync was running, so it was not replaced. */
+    LOCAL_CHANGED,
+
     /** The push would exceed the remote's quota or file limit (Steam Cloud), so nothing was uploaded. */
     CLOUD_FULL,
 }

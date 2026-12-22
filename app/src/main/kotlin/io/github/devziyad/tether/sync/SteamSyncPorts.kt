@@ -19,6 +19,7 @@ import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import io.github.devziyad.tether.core.sync.Base
 import io.github.devziyad.tether.core.sync.GameKey
+import io.github.devziyad.tether.core.sync.Head
 import io.github.devziyad.tether.core.sync.JournalEntry
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncPorts
@@ -205,11 +206,20 @@ class SteamSyncPorts(
 
     override suspend fun isRunning(runnerId: String) = app.isRunning(runnerId)
 
+    override suspend fun mayBeOpen(unit: SyncUnit) = app.mayBeOpen(unit)
+
+    override suspend fun repair(unit: SyncUnit) = app.repair(unit)
+
+    override suspend fun newerSaveWaiting(
+        unit: SyncUnit,
+        head: Head,
+    ) = app.newerSaveWaiting(unit, head, remoteName)
+
     override suspend fun afterSync(
         unit: SyncUnit,
         outcome: SyncOutcome,
         base: Base?,
-    ) = app.afterSync(unit, outcome, base)
+    ) = app.afterSync(unit, outcome, remoteName)
 
     /** Playtime logs are a WebDAV matter; Steam keeps its own. */
     override suspend fun afterBatch() = Unit

@@ -52,14 +52,17 @@ sealed interface ScanStatus {
  * Reads granted folders, runs the matchers against the registry and merges the result into the library.
  *
  * An unreadable folder (permission revoked, volume missing) is reported and **left untouched**: its locations
- * are never removed just because they could not be listed.
+ * are never removed just because they could not be listed. The same goes for a folder in which a restore is running or
+ * was interrupted ([restoringIn]): its files may have other names for a moment.
  */
+@Suppress("LongParameterList") // plain wiring of app services; each one is used
 class ScanOrchestrator(
     private val folders: FolderRepository,
     private val library: LibraryRepository,
     private val romHashes: RomHashRepository,
     private val access: FolderAccess,
     private val registry: RegistryManager,
+    private val restoringIn: () -> Set<Long> = { emptySet() },
 ) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow<ScanStatus>(ScanStatus.Idle)
@@ -89,7 +92,7 @@ class ScanOrchestrator(
             return FolderScanResult(folder.displayName, 0, 0, "Access to this folder was revoked.")
         }
         return try {
-            val files = access.list(folder)
+            val files = listSettled(folder)
             val detected = detect(folder, files, catalog, roms)
             val scanned =
                 detected.map {
@@ -115,6 +118,14 @@ class ScanOrchestrator(
                 "Could not read this folder: ${e.message ?: e.javaClass.simpleName}",
             )
         }
+    }
+
+    /** The folder's files. Asks before and after: a restore that starts or ends in between makes them unreliable. */
+    private fun listSettled(folder: GrantedFolderEntity): List<SaveFile> {
+        val before = folder.id in restoringIn()
+        val files = access.list(folder)
+        check(!before && folder.id !in restoringIn()) { "a save in it is being restored, or needs a repair" }
+        return files
     }
 
     private suspend fun detect(

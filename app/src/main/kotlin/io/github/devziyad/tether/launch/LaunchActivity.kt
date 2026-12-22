@@ -45,6 +45,7 @@ class LaunchActivity : ComponentActivity() {
                     LaunchActions(
                         launchAnyway = viewModel::launchAnyway,
                         retry = viewModel::retry,
+                        gameIsClosed = viewModel::gameIsClosed,
                         openTether = {
                             startActivity(Intent(this, MainActivity::class.java))
                             finish()
@@ -73,6 +74,7 @@ class LaunchActivity : ComponentActivity() {
 private class LaunchActions(
     val launchAnyway: () -> Unit,
     val retry: () -> Unit,
+    val gameIsClosed: () -> Unit,
     val openTether: () -> Unit,
     val close: () -> Unit,
     val go: (Intent) -> Unit,
@@ -90,19 +92,36 @@ private fun LaunchContent(
             is LaunchUi.Go -> LaunchedEffect(state) { actions.go(state.intent) }
             is LaunchUi.Refused ->
                 Choice("Not started", state.reason, confirm = "Close" to actions.close)
-            is LaunchUi.Problem ->
-                Choice(
-                    title = "Could not finish syncing ${state.title}",
-                    text = state.message,
-                    confirm = "Start anyway" to actions.launchAnyway,
-                    secondary =
-                        when (state.kind) {
-                            ProblemKind.CONFLICT -> "Open Tether" to actions.openTether
-                            else -> "Try again" to actions.retry
-                        },
-                    dismiss = "Cancel" to actions.close,
-                )
+            is LaunchUi.Problem -> Problem(state, actions)
         }
+    }
+}
+
+@Composable
+private fun Problem(
+    state: LaunchUi.Problem,
+    actions: LaunchActions,
+) {
+    if (state.kind == ProblemKind.CLOSE_GAME) {
+        Choice(
+            title = "Is ${state.title} closed?",
+            text = state.message,
+            confirm = "It is closed, get the newer save" to actions.gameIsClosed,
+            secondary = "Start with this device's save" to actions.launchAnyway,
+            dismiss = "Cancel" to actions.close,
+        )
+    } else {
+        Choice(
+            title = "Could not finish syncing ${state.title}",
+            text = state.message,
+            confirm = "Start anyway" to actions.launchAnyway,
+            secondary =
+                when (state.kind) {
+                    ProblemKind.CONFLICT -> "Open Tether" to actions.openTether
+                    else -> "Try again" to actions.retry
+                },
+            dismiss = "Cancel" to actions.close,
+        )
     }
 }
 

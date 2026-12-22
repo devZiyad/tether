@@ -16,6 +16,9 @@ import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.ConflictSide
+import io.github.devziyad.tether.sync.SaveGuard
+import io.github.devziyad.tether.sync.toCloseFirst
+import io.github.devziyad.tether.ui.common.CloseFirst
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +39,7 @@ class GameSyncViewModel
         db: TetherDatabase,
         private val coordinator: Syncer,
         private val details: ConflictDetails,
+        guard: SaveGuard,
     ) : ViewModel() {
         private val gameId: String = checkNotNull(savedState["gameId"])
 
@@ -70,11 +74,41 @@ class GameSyncViewModel
         private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val messages: SharedFlow<String> = _messages
 
-        fun syncNow() =
-            launchBusy {
-                val results = coordinator.syncGameId(gameId, SyncTrigger.MANUAL)
-                _messages.tryEmit(if (results.isEmpty()) "Nothing to sync. Is a server set up?" else summary(results))
+        private val closeFirst = CloseFirst(guard)
+
+        /** Non-null while the user is asked whether the game is closed. */
+        val toClose: StateFlow<List<String>?> = closeFirst.names
+
+        fun syncNow() = launchBusy { sync() }
+
+        private suspend fun sync() {
+            val results = coordinator.syncGameId(gameId, SyncTrigger.MANUAL)
+            if (results.isEmpty()) {
+                _messages.tryEmit("Nothing to sync. Is a server set up?")
+            } else {
+                report(results) { sync() }
             }
+        }
+
+        /** Says what happened, or asks to close the game and then does [again]. */
+        private fun report(
+            results: List<UnitResult>,
+            again: suspend () -> Unit,
+        ) {
+            val open = results.toCloseFirst()
+            if (open.isEmpty()) {
+                _messages.tryEmit(summary(results))
+            } else {
+                closeFirst.ask(open.associate { it.game.gameId to it.name }, again)
+            }
+        }
+
+        fun gameIsClosed() = launchBusy { closeFirst.confirm() }
+
+        fun cancelClose() {
+            closeFirst.cancel()
+            _messages.tryEmit("Nothing was replaced.")
+        }
 
         fun openConflict() {
             val pending = conflict.value ?: return
@@ -88,9 +122,18 @@ class GameSyncViewModel
         fun resolve(resolution: Resolution) {
             val pending = conflict.value ?: return
             _sides.value = null
-            launchBusy {
-                val result = coordinator.resolve(pending.unit.game, resolution)
-                _messages.tryEmit(result?.let { summary(listOf(it)) } ?: "That conflict is no longer there.")
+            launchBusy { apply(pending, resolution) }
+        }
+
+        private suspend fun apply(
+            pending: PendingConflict,
+            resolution: Resolution,
+        ) {
+            val result = coordinator.resolve(pending.unit.game, resolution)
+            if (result == null) {
+                _messages.tryEmit("That conflict is no longer there.")
+            } else {
+                report(listOf(result)) { apply(pending, resolution) }
             }
         }
 

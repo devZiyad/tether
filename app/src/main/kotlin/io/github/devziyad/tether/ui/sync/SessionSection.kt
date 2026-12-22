@@ -2,10 +2,6 @@
 
 package io.github.devziyad.tether.ui.sync
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +24,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.devziyad.tether.session.UsageAccess
-import kotlinx.coroutines.launch
+import io.github.devziyad.tether.ui.common.rememberNotificationRequest
 
 /** "Play sessions": the switch, the usage-access permission flow and what the feature does and does not see. */
 @Composable
@@ -36,7 +32,7 @@ fun SessionSection(viewModel: SessionSettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val enabled by viewModel.enabled.collectAsState()
     var granted by remember { mutableStateOf(UsageAccess.isGranted(context)) }
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askNotifications = rememberNotificationRequest()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = UsageAccess.isGranted(context)
@@ -47,8 +43,9 @@ fun SessionSection(viewModel: SessionSettingsViewModel = hiltViewModel()) {
         Text("Play sessions", style = MaterialTheme.typography.titleMedium)
         Text(
             "Tether can notice when a game app from the registry (an emulator, Peanuts Native, ...) is opened and " +
-                "closed, so it can sync your saves around play. It only sees whether those apps are in the " +
-                "foreground, and when; nothing about any other app. A small notification stays visible while it runs.",
+                "closed, so it can upload your save after play and tell you if a newer one exists. It never replaces " +
+                "the save on this device by itself. It only sees whether those apps are in the foreground, and when; " +
+                "nothing about any other app. A small notification stays visible while it runs.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -57,9 +54,7 @@ fun SessionSection(viewModel: SessionSettingsViewModel = hiltViewModel()) {
                 checked = enabled,
                 onCheckedChange = {
                     viewModel.setEnabled(it)
-                    if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    if (it) askNotifications()
                 },
             )
         }

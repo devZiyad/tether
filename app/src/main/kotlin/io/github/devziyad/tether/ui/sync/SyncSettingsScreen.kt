@@ -48,6 +48,7 @@ import io.github.devziyad.tether.core.data.entity.DeviceEntity
 import io.github.devziyad.tether.core.sync.ServerTestResult
 import io.github.devziyad.tether.data.SyncSettingsView
 import io.github.devziyad.tether.ui.common.formatDateTime
+import io.github.devziyad.tether.ui.common.rememberNotificationRequest
 import kotlinx.coroutines.launch
 
 /** What the user is typing. It is filled once from the saved settings and then belongs to the user. */
@@ -161,10 +162,13 @@ private fun ServerForm(
     viewModel: SyncSettingsViewModel,
 ) {
     val scope = rememberCoroutineScope()
+    val askNotifications = rememberNotificationRequest()
     Text("WebDAV server", style = MaterialTheme.typography.titleMedium)
     Text(
         "Tether keeps your saves in sync through a WebDAV server you control (Nextcloud, a home server, ...). " +
-            "Your user name and password are stored encrypted on this device.",
+            "In the background it only uploads; a newer save from another device replaces the one here only when you " +
+            "use Play, start the game from a frontend, or tap Sync now. Your user name and password are stored " +
+            "encrypted on this device.",
         style = MaterialTheme.typography.bodyMedium,
     )
     if (saved?.credentialsUnreadable == true) {
@@ -225,7 +229,10 @@ private fun ServerForm(
                     val problem = viewModel.save(form.toForm())
                     form.urlError = viewModel.checkUrl(form.url)
                     form.formError = problem.takeIf { form.urlError == null }
-                    if (problem == null) form.password = ""
+                    if (problem == null) {
+                        form.password = ""
+                        askNotifications()
+                    }
                 }
             },
         ) { Text("Save") }

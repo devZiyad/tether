@@ -20,10 +20,15 @@ import io.github.devziyad.tether.core.data.repo.SnapshotsOnRemove
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.RestoreException
+import io.github.devziyad.tether.core.storage.SaveSetHasher
 import io.github.devziyad.tether.core.storage.SaveTree
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
+import io.github.devziyad.tether.sync.RestoreRecovery
+import io.github.devziyad.tether.sync.SaveGuard
+import io.github.devziyad.tether.sync.place
+import io.github.devziyad.tether.ui.common.CloseFirst
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -34,10 +39,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 
 /** Live file listing of one location; [error] is set when the folder could not be read. */
@@ -46,7 +54,10 @@ data class LocationFiles(
     val error: String?,
 )
 
-@Suppress("LongParameterList") // plain wiring of injected services; each one is used
+@Suppress(
+    "LongParameterList", // plain wiring of injected services; each one is used
+    "TooManyFunctions", // the actions of one screen, each with its small helper
+)
 @HiltViewModel
 class GameViewModel
     @Inject
@@ -59,6 +70,8 @@ class GameViewModel
         private val scanner: ScanOrchestrator,
         private val admin: GameAdmin,
         private val coordinator: Syncer,
+        private val guard: SaveGuard,
+        private val recovery: RestoreRecovery,
     ) : ViewModel() {
         val gameId: String = checkNotNull(savedState["gameId"])
 
@@ -86,6 +99,15 @@ class GameViewModel
 
         private val _busy = MutableStateFlow(false)
         val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+        private val closeFirst = CloseFirst(guard)
+
+        /** Non-null while the user is asked whether the game is closed. */
+        val toClose: StateFlow<List<String>?> = closeFirst.names
+
+        /** Why this game's save needs a repair (an interrupted restore), or null. */
+        val broken: StateFlow<String?> =
+            recovery.broken.map { it[gameId] }.stateIn(viewModelScope, whileSubscribed(), null)
 
         private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val messages: SharedFlow<String> = _messages
@@ -158,13 +180,58 @@ class GameViewModel
             location: SaveLocationEntity,
             tree: SaveTree,
         ) {
-            try {
-                snapshots.restore(snapshot.snapshotId, location.id, location.runner, tree)
-                say("Restored. The previous state was saved as a snapshot too.")
-            } catch (e: RestoreException) {
-                say(describe(e))
-            }
+            val broken = recovery.repairNow(gameId)
+            if (broken != null) return say(broken)
+            val refusal =
+                orProblem("Not restored.") {
+                    val same = withContext(Dispatchers.IO) { SaveSetHasher.hash(tree).setHash == snapshot.setHash }
+                    val closed = suspend { !guard.mayBeOpen(gameId, location.runner) }
+                    when {
+                        same -> say("Nothing to restore: the save is already the same as this snapshot.")
+                        snapshots.restore(snapshot.snapshotId, location.id, location.place(), tree, closed) == null ->
+                            askToClose { doRestore(snapshot, location, tree) }
+                        else -> say("Restored. The previous state was saved as a snapshot too.")
+                    }
+                }
+            refusal?.let { say(it) }
         }
+
+        private fun askToClose(action: suspend () -> Unit) =
+            closeFirst.ask(mapOf(gameId to (game.value?.name ?: "the game")), action)
+
+        fun gameIsClosed() = launchBusy { closeFirst.confirm() }
+
+        fun cancelClose() {
+            closeFirst.cancel()
+            say("Nothing was replaced.")
+        }
+
+        /** Finishes or undoes an interrupted restore that Tether did not dare to repair by itself. */
+        fun repair() =
+            launchBusy {
+                val runners = library.observeLocations(gameId).first().map { it.runner }
+                if (runners.any { guard.mayBeOpen(gameId, it) }) askToClose { doRepair() } else doRepair()
+            }
+
+        private suspend fun doRepair() = say(recovery.repairByHand(gameId) ?: "The save is repaired.")
+
+        /** Runs [action]. Returns null, or what went wrong in words for the user, starting with [prefix]. */
+        private suspend fun orProblem(
+            prefix: String,
+            action: suspend () -> Unit,
+        ): String? =
+            try {
+                action()
+                null
+            } catch (e: RestoreException) {
+                describe(e)
+            } catch (e: IOException) {
+                "$prefix The save folder could not be read or written: ${e.message ?: "storage error"}"
+            } catch (
+                @Suppress("SwallowedException") e: SecurityException, // the message below says it better
+            ) {
+                "$prefix Tether has no access to the save folder any more; grant it again under Folders."
+            }
 
         private fun describe(e: RestoreException): String =
             when (e) {

@@ -4,6 +4,7 @@ package io.github.devziyad.tether.core.sync
 
 import io.github.devziyad.tether.core.model.ManifestFile
 import io.github.devziyad.tether.core.model.SaveFile
+import io.github.devziyad.tether.core.model.SavePlace
 import io.github.devziyad.tether.core.model.SnapshotManifest
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.CorruptObjectException
@@ -22,6 +23,8 @@ import java.io.OutputStream
  * tree that are not in a pulled snapshot).
  * @property base the last synced snapshot, kept by the caller; null if never synced.
  * @property pushReason the reason recorded on the snapshot if this sync turns out to be a push (why the sync ran).
+ * @property place where the save is, noted while it is being replaced so an interrupted restore can be repaired.
+ * @property gate whether the save on this device may be replaced. The coordinator always sets it.
  */
 public class SyncTarget(
     public val game: GameKey,
@@ -29,6 +32,8 @@ public class SyncTarget(
     public val base: Base?,
     public val runner: String? = null,
     public val pushReason: SnapshotReason = SnapshotReason.SESSION_END,
+    public val place: SavePlace? = null,
+    public val gate: ReplaceGate = ReplaceGate { null },
 )
 
 public sealed interface SyncOutcome {
@@ -49,6 +54,12 @@ public sealed interface SyncOutcome {
     /** Nothing was changed. The caller shows the conflict and later calls [SyncEngine.resolve]. */
     public data class NeedsResolution(
         val conflict: Decision.Conflict,
+    ) : SyncOutcome
+
+    /** [head] is newer than the save on this device, which was not replaced because of [reason]. */
+    public data class ReplaceBlocked(
+        val head: Head,
+        val reason: ReplaceBlock,
     ) : SyncOutcome
 
     /** Nothing was changed; try again later. */
@@ -96,6 +107,8 @@ public sealed interface Resolution {
  * - A failure at any step of a push leaves every head unchanged (own head is written last).
  * - Nothing local is overwritten without a snapshot of it first (pulls and "keep remote" go through
  *   [RestoreEngine], which snapshots, verifies and rolls back).
+ * - Nothing local is overwritten unless [SyncTarget.gate] allows it, before the download and again right before the
+ *   write, and only if the save is still the one the decision was made about.
  * - Pending or incomplete remote data never causes a write.
  * - Resolving a conflict publishes a merge whose parents cover every diverging head.
  *
@@ -113,13 +126,14 @@ public class SyncEngine(
     /** Looks at the remote and local state and does what SPEC section 2 says. */
     override suspend fun sync(target: SyncTarget): SyncResult {
         val remote = readRemote(target.game)
-        val decision = SyncDecider.decide(readLocal(target), remote)
+        val local = readLocal(target)
+        val decision = SyncDecider.decide(local, remote)
         // Deleting locally never deletes remotely: a push keeps the files of the head that are missing here.
         val tree = if (decision is Decision.Push) withRemoteOnlyFiles(target, remote) else target.tree
         return if (tree == null) {
-            act(target, Decision.Waiting(WaitReason.OBJECTS_NOT_READY))
+            act(target, local, Decision.Waiting(WaitReason.OBJECTS_NOT_READY))
         } else {
-            act(retarget(target, tree), decision)
+            act(retarget(target, tree), local, decision)
         }
     }
 
@@ -154,7 +168,7 @@ public class SyncEngine(
     private fun retarget(
         target: SyncTarget,
         tree: SaveTree,
-    ) = SyncTarget(target.game, tree, target.base, target.runner, target.pushReason)
+    ) = with(target) { SyncTarget(game, tree, base, runner, pushReason, place, gate) }
 
     /** "Keep this device's": publishes the local files, plus the remote's files that are missing here. */
     private suspend fun keepLocal(
@@ -209,15 +223,15 @@ public class SyncEngine(
         val local = readLocal(target)
         val decision = SyncDecider.decide(local, remote)
         return when {
-            decision !is Decision.Conflict -> act(target, decision)
+            decision !is Decision.Conflict -> act(target, local, decision)
             // Either side moved on since the user chose: ask again with what is there now.
             !resolution.isOffered(decision, local) -> SyncResult(SyncOutcome.NeedsResolution(decision), target.base)
             else -> {
                 val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
                 when (resolution) {
                     is Resolution.KeepLocal -> keepLocal(target, remote, parents)
-                    is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
-                    is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
+                    is Resolution.KeepRemote -> keepRemote(target, local, parents, resolution.head, preserve = false)
+                    is Resolution.KeepBoth -> keepRemote(target, local, parents, resolution.head, preserve = true)
                 }
             }
         }
@@ -245,6 +259,7 @@ public class SyncEngine(
 
     private suspend fun act(
         target: SyncTarget,
+        local: LocalState,
         decision: Decision,
     ): SyncResult =
         when (decision) {
@@ -255,7 +270,7 @@ public class SyncEngine(
                     Base(decision.head.snapshotId, decision.head.setHash),
                 )
             is Decision.Push -> push(target, decision.parents)
-            is Decision.Pull -> pull(target, decision.head)
+            is Decision.Pull -> pull(target, local, decision.head)
             is Decision.Conflict -> SyncResult(SyncOutcome.NeedsResolution(decision), target.base)
             is Decision.Waiting -> SyncResult(SyncOutcome.Waiting(decision.reason), target.base)
         }
@@ -309,32 +324,37 @@ public class SyncEngine(
 
     private suspend fun pull(
         target: SyncTarget,
+        local: LocalState,
         head: Head,
-    ): SyncResult {
-        val applied = applyRemote(target, head)
-        return if (applied == null) {
-            SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
-        } else {
-            SyncResult(SyncOutcome.Pulled(head, applied), Base(head.snapshotId, head.setHash))
+    ): SyncResult =
+        when (val applied = applyRemote(target, local, head)) {
+            is Replacement.No -> SyncResult(applied.outcome, target.base)
+            is Replacement.Done ->
+                SyncResult(SyncOutcome.Pulled(head, applied.value), Base(head.snapshotId, head.setHash))
         }
-    }
 
     /**
      * Downloads and verifies [head]'s snapshot into the local store, then restores it into the tree (which snapshots
-     * the current state first). Returns that pre-restore snapshot, or null if the remote objects are not ready; in
-     * that case the tree was not touched.
+     * the current state first) and returns that pre-restore snapshot. The tree is not touched if the remote objects
+     * are not ready, if the gate says no, or if the save is no longer the [local] one the decision was made about.
      */
     private suspend fun applyRemote(
         target: SyncTarget,
+        local: LocalState,
         head: Head,
-    ): SnapshotManifest? {
-        val manifest = backend.getSet(target.game, head.snapshotId) ?: return null
-        return if (importRemote(manifest)) {
-            restoreEngine.restore(manifest.snapshotId, target.tree, target.runner).preRestore
-        } else {
-            null
+    ): Replacement<SnapshotManifest> {
+        val notReady = Replacement.No(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY))
+        val blocked = target.gate.block()
+        val manifest = if (blocked == null) backend.getSet(target.game, head.snapshotId) else null
+        return when {
+            blocked != null -> Replacement.No(SyncOutcome.ReplaceBlocked(head, blocked))
+            manifest == null || !importRemote(manifest) -> notReady
+            else -> restoreEngine.replaceSave(target, manifest.snapshotId, target.tree, head, isStill(local))
         }
     }
+
+    private fun isStill(local: LocalState): (SnapshotManifest) -> Boolean =
+        { now -> (now.setHash.takeIf { now.files.isNotEmpty() }) == local.setHash }
 
     /**
      * Downloads the manifest's objects into the local store. Returns false if some are missing or corrupt on the
@@ -358,17 +378,23 @@ public class SyncEngine(
 
     private suspend fun keepRemote(
         target: SyncTarget,
+        local: LocalState,
         mergeParents: List<String>,
         head: Head,
         preserve: Boolean,
     ): SyncResult {
+        // Before the copy of "keep both" is made: a choice that is refused must not leave one behind.
+        val blocked = target.gate.block()
+        if (blocked != null) return SyncResult(SyncOutcome.ReplaceBlocked(head, blocked), target.base)
         val copy = if (preserve) preserveLocal(target) else null
-        val localHash = if (target.tree.list().isEmpty()) null else SaveSetHasher.hash(target.tree).setHash
-        val preRestore = applyRemote(target, head)
-        if (preRestore == null) return SyncResult(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY), target.base)
-        val parents = (mergeParents + listOfNotNull(copy?.snapshotId)).distinct().sorted()
-        val preserved = copy ?: preRestore.takeIf { localHash != null }
-        return publishMerge(target, parents, preserved, listOfNotNull(copy?.snapshotId))
+        return when (val applied = applyRemote(target, local, head)) {
+            is Replacement.No -> SyncResult(applied.outcome, target.base)
+            is Replacement.Done -> {
+                val parents = (mergeParents + listOfNotNull(copy?.snapshotId)).distinct().sorted()
+                val preserved = copy ?: applied.value.takeIf { local.setHash != null }
+                publishMerge(target, parents, preserved, listOfNotNull(copy?.snapshotId))
+            }
+        }
     }
 
     /** Uploads the local state as its own (head-less) snapshot so every device can see it. */

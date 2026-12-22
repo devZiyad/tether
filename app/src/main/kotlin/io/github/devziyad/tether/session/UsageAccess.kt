@@ -40,6 +40,8 @@ class UsageStatsSource(
         from: Long,
         to: Long,
     ): List<UsageEvent> {
+        // Android answers "no events" without usage access, which would look like "no game was opened".
+        if (!UsageAccess.isGranted(context)) throw SecurityException("Usage access is not granted")
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = manager.queryEvents(from, to)
         val out = ArrayList<UsageEvent>()

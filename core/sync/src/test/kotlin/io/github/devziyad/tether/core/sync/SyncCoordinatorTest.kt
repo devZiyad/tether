@@ -101,6 +101,8 @@ class SyncCoordinatorTest {
 
         override suspend fun isRunning(runnerId: String) = runnerId in running
 
+        override suspend fun mayBeOpen(unit: SyncUnit) = unit.runner in running
+
         var batches = 0
         var batchFails = false
 
@@ -137,7 +139,7 @@ class SyncCoordinatorTest {
             val pushed = one.coordinator.syncAll(SyncTrigger.SESSION_END).single()
             assertIs<SyncOutcome.Pushed>((pushed as UnitResult.Done).outcome)
 
-            val pulled = two.coordinator.syncAll(SyncTrigger.PERIODIC).single()
+            val pulled = two.coordinator.syncAll(SyncTrigger.MANUAL).single()
             assertIs<SyncOutcome.Pulled>((pulled as UnitResult.Done).outcome)
             assertEquals("progress-1", two.read(gameA, "slot1.sav"))
             assertNotNull(two.bases[gameA])
@@ -153,6 +155,7 @@ class SyncCoordinatorTest {
                     SyncTrigger.PERIODIC to SnapshotReason.AUTO_SYNC,
                     SyncTrigger.NETWORK to SnapshotReason.AUTO_SYNC,
                     SyncTrigger.BEFORE_LAUNCH to SnapshotReason.AUTO_SYNC,
+                    SyncTrigger.LAUNCH_CONFIRMED to SnapshotReason.AUTO_SYNC,
                 )
             val one = device("one")
             for ((trigger, reason) in expected) {
@@ -231,7 +234,7 @@ class SyncCoordinatorTest {
             val two = device("two")
             one.write(gameA, "slot1.sav", "progress-1")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
-            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            two.coordinator.syncAll(SyncTrigger.MANUAL)
             one.write(gameA, "slot1.sav", "progress-2")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
 
@@ -249,7 +252,7 @@ class SyncCoordinatorTest {
             val two = device("two")
             one.write(gameA, "slot1.sav", "base")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
-            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            two.coordinator.syncAll(SyncTrigger.MANUAL)
             one.write(gameA, "slot1.sav", "from-one")
             two.write(gameA, "slot1.sav", "from-two")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
@@ -274,7 +277,7 @@ class SyncCoordinatorTest {
             val two = device("two")
             one.write(gameA, "slot1.sav", "base")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
-            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            two.coordinator.syncAll(SyncTrigger.MANUAL)
             one.write(gameA, "slot1.sav", "from-one")
             two.write(gameA, "slot1.sav", "from-two")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
@@ -328,7 +331,7 @@ class SyncCoordinatorTest {
             val two = device("two")
             one.write(gameA, "slot1.sav", "base")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)
-            two.coordinator.syncAll(SyncTrigger.PERIODIC)
+            two.coordinator.syncAll(SyncTrigger.MANUAL)
             one.write(gameA, "slot1.sav", "from-one")
             two.write(gameA, "slot1.sav", "from-two")
             one.coordinator.syncAll(SyncTrigger.SESSION_END)

@@ -37,10 +37,13 @@ import io.github.devziyad.tether.core.sync.SyncUnit
 import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
+import io.github.devziyad.tether.sync.FakeGuard
+import io.github.devziyad.tether.sync.RestoreRecovery
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
@@ -96,6 +99,8 @@ class GameViewModelTest {
 
         override suspend fun isRunning(runnerId: String) = false
 
+        override suspend fun mayBeOpen(unit: SyncUnit) = false
+
         override suspend fun afterSync(
             unit: SyncUnit,
             outcome: SyncOutcome,
@@ -108,6 +113,7 @@ class GameViewModelTest {
     private lateinit var db: TetherDatabase
     private lateinit var dir: File
     private lateinit var tree: InMemorySaveTree
+    private lateinit var fake: FakeGuard
     private lateinit var viewModel: GameViewModel
     private lateinit var library: LibraryRepository
 
@@ -119,6 +125,7 @@ class GameViewModelTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             db = Room.inMemoryDatabaseBuilder(context, TetherDatabase::class.java).allowMainThreadQueries().build()
             dir = File(context.cacheDir, "game-vm-test").also { it.deleteRecursively() }
+            fake = FakeGuard(dir)
             tree = InMemorySaveTree(mapOf("slot1.sav" to original, "notes.txt" to "not a save".toByteArray()))
             val folders = FolderRepository(db)
             library = LibraryRepository(db)
@@ -156,6 +163,8 @@ class GameViewModelTest {
                     scanner,
                     GameAdmin(db, store),
                     coordinator,
+                    fake.guard,
+                    RestoreRecovery(db, store, service, access, fake.guard, Mutex()),
                 )
         }
 
@@ -195,6 +204,32 @@ class GameViewModelTest {
             assertContentEquals("not a save".toByteArray(), tree.snapshot().getValue("notes.txt"))
             // A restore leaves a pre-restore snapshot behind, so it can be undone.
             historyWith(2)
+        }
+
+    @Test
+    fun aRestoreAsksFirstIfTheGameMayBeOpenAndOnlyIfSomethingWouldBeReplaced() =
+        runBlocking<Unit> {
+            val location = library.observeLocations(viewModel.gameId).first().single()
+            viewModel.snapshotNow(location)
+            awaitIdle()
+            val snapshot = historyWith(1).single()
+            fake.opened()
+
+            viewModel.restore(snapshot, lockConfirmed = false)
+            awaitIdle()
+            assertNull(viewModel.toClose.value, "the save is the same as the snapshot: nothing to ask")
+
+            tree.openWrite("slot1.sav").use { it.write(ByteArray(9000) { 1 }) }
+            viewModel.restore(snapshot, lockConfirmed = false)
+            awaitIdle()
+            assertEquals(1, viewModel.toClose.value?.size)
+            assertEquals(9000, tree.snapshot().getValue("slot1.sav").size, "nothing was replaced")
+            historyWith(1)
+
+            viewModel.gameIsClosed()
+            awaitIdle()
+            assertNull(viewModel.toClose.value)
+            assertContentEquals(original, tree.snapshot().getValue("slot1.sav"))
         }
 
     @Test

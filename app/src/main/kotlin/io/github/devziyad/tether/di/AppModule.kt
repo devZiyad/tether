@@ -27,6 +27,7 @@ import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.SafFolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import javax.inject.Singleton
 
@@ -73,7 +74,8 @@ object AppModule {
     fun snapshotService(
         db: TetherDatabase,
         store: SnapshotStore,
-    ) = SnapshotService(db, store)
+        lock: Mutex,
+    ) = SnapshotService(db, store, lock = lock)
 
     @Provides
     @Singleton
@@ -89,13 +91,17 @@ object AppModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList") // plain wiring
     fun scanOrchestrator(
         folders: FolderRepository,
         library: LibraryRepository,
         romHashes: RomHashRepository,
         access: FolderAccess,
         registry: RegistryManager,
-    ) = ScanOrchestrator(folders, library, romHashes, access, registry)
+        store: SnapshotStore,
+    ) = ScanOrchestrator(folders, library, romHashes, access, registry) {
+        store.pendingRestores().mapNotNull { it.place?.folderId }.toSet()
+    }
 
     @Provides
     @Singleton

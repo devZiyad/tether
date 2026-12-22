@@ -8,12 +8,14 @@ import io.github.devziyad.tether.core.data.entity.SyncLogEntity
 import io.github.devziyad.tether.core.data.entity.SyncLogKind
 import io.github.devziyad.tether.core.data.entity.SyncStateEntity
 import io.github.devziyad.tether.core.data.repo.SnapshotService
+import io.github.devziyad.tether.core.model.SavePlace
 import io.github.devziyad.tether.core.storage.FilteredSaveTree
 import io.github.devziyad.tether.core.storage.SaveSetHasher
 import io.github.devziyad.tether.core.storage.SnapshotStore
 import io.github.devziyad.tether.core.sync.Backend
 import io.github.devziyad.tether.core.sync.Base
 import io.github.devziyad.tether.core.sync.GameKey
+import io.github.devziyad.tether.core.sync.Head
 import io.github.devziyad.tether.core.sync.JournalEntry
 import io.github.devziyad.tether.core.sync.JournalKind
 import io.github.devziyad.tether.core.sync.PlayRecord
@@ -26,7 +28,6 @@ import io.github.devziyad.tether.core.sync.SyncUnit
 import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.SyncSettingsStore
 import io.github.devziyad.tether.scan.FolderAccess
-import io.github.devziyad.tether.session.ForegroundProbe
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -44,8 +45,9 @@ class AppSyncPorts(
     private val snapshots: SnapshotService,
     private val settings: SyncSettingsStore,
     private val factory: BackendFactory,
-    private val active: ActiveRunners,
-    private val probe: ForegroundProbe,
+    private val guard: SaveGuard,
+    private val recovery: RestoreRecovery,
+    private val waiting: WaitingSaves,
 ) : SyncPorts {
     private val locationIds = ConcurrentHashMap<GameKey, Long>()
 
@@ -87,7 +89,7 @@ class AppSyncPorts(
             if (tree != null) {
                 val name = names.getOrPut(location.gameId) { gameName(location.gameId) }
                 locationIds[key] = location.id
-                out[key] = SyncUnit(key, location.runner, name, tree)
+                out[key] = SyncUnit(key, location.runner, name, tree, location.place())
             }
         }
         return out.values.toList()
@@ -125,8 +127,23 @@ class AppSyncPorts(
         db.syncLogDao().prune(MAX_LOG_LINES)
     }
 
-    override suspend fun isRunning(runnerId: String): Boolean =
-        active.contains(runnerId) || runnerId in probe.runningRunners()
+    override suspend fun isRunning(runnerId: String): Boolean = guard.isRunning(runnerId)
+
+    override suspend fun mayBeOpen(unit: SyncUnit): Boolean = guard.mayBeOpen(unit.game.gameId, unit.runner)
+
+    override suspend fun repair(unit: SyncUnit): String? = recovery.repair(unit.game.gameId)
+
+    override suspend fun newerSaveWaiting(
+        unit: SyncUnit,
+        head: Head,
+    ): Boolean = newerSaveWaiting(unit, head, remoteName)
+
+    /** The same for any remote: Steam Cloud shares the notification, one per game. */
+    fun newerSaveWaiting(
+        unit: SyncUnit,
+        head: Head,
+        remote: String,
+    ): Boolean = waiting.waiting(unit.game.gameId, unit.name, remote, head.snapshotId)
 
     private val published = ConcurrentHashMap<String, String>()
 
@@ -152,9 +169,22 @@ class AppSyncPorts(
         unit: SyncUnit,
         outcome: SyncOutcome,
         base: Base?,
+    ) = afterSync(unit, outcome, remoteName)
+
+    /** The same for any remote. */
+    suspend fun afterSync(
+        unit: SyncUnit,
+        outcome: SyncOutcome,
+        remote: String,
     ) {
+        val stopped =
+            outcome is SyncOutcome.ReplaceBlocked ||
+                outcome is SyncOutcome.Waiting ||
+                outcome is SyncOutcome.NeedsResolution
+        if (!stopped) waiting.settled(unit.game.gameId, remote)
         if (outcome is SyncOutcome.UpToDate) return
-        snapshots.indexNew(unit.game.gameId, locationIds[unit.game])
+        val pinned = (outcome as? SyncOutcome.Merged)?.pinned.orEmpty()
+        snapshots.indexNew(unit.game.gameId, locationIds[unit.game], pinned)
     }
 
     /**
@@ -196,3 +226,6 @@ class AppSyncPorts(
         const val MAX_LOG_LINES = 500
     }
 }
+
+/** Where this location is, for the note a restore leaves while it runs. */
+fun SaveLocationEntity.place() = SavePlace(folderId, rootPath, patterns, runner)

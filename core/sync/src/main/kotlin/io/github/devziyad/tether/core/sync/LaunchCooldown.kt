@@ -152,7 +152,11 @@ public class LaunchCooldown(
         }
     }
 
-    private fun isClean(result: UnitResult) = result is UnitResult.Done && result.outcome !is SyncOutcome.Waiting
+    // "Close the game first" is not an answer to give again: closing it changes no file.
+    private fun isClean(result: UnitResult) =
+        result is UnitResult.Done &&
+            result.outcome !is SyncOutcome.Waiting &&
+            result.outcome !is SyncOutcome.ReplaceBlocked
 
     public companion object {
         /** How long a clean answer is given again. */

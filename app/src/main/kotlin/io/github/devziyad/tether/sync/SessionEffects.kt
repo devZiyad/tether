@@ -2,16 +2,15 @@
 
 package io.github.devziyad.tether.sync
 
+import io.github.devziyad.tether.core.sync.SyncUnit
+
 /** What [SessionSyncListener] asks the app to do that is not sync logic (kept apart so the listener is testable). */
 interface SessionEffects {
     /** A retryable failure happened: try again when the network is back. */
     fun retryWhenOnline()
 
     /** A runner just opened and the server holds a newer save for these games; nothing was changed. */
-    fun newerSaveOnServer(
-        runnerId: String,
-        gameNames: List<String>,
-    )
+    fun newerSaveOnServer(games: List<SyncUnit>)
 
     companion object {
         /** Does nothing; for tests. */
@@ -19,10 +18,7 @@ interface SessionEffects {
             object : SessionEffects {
                 override fun retryWhenOnline() = Unit
 
-                override fun newerSaveOnServer(
-                    runnerId: String,
-                    gameNames: List<String>,
-                ) = Unit
+                override fun newerSaveOnServer(games: List<SyncUnit>) = Unit
             }
     }
 }

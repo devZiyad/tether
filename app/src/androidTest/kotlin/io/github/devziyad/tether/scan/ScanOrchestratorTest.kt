@@ -86,6 +86,7 @@ class ScanOrchestratorTest {
     private lateinit var access: FakeAccess
     private lateinit var scanner: ScanOrchestrator
     private lateinit var cacheDir: File
+    private var restoring = emptySet<Long>()
     private val romBytes = "synthetic rom bytes".toByteArray()
     private val romSha1 = RomHash.sha1(ByteArrayInputStream(romBytes))
     private val titleKnown = "0123456789abcdef"
@@ -111,7 +112,8 @@ class ScanOrchestratorTest {
                     { registryDoc.byteInputStream() },
                     { _, _, _ -> FetchResult.Failed("offline") },
                 )
-            scanner = ScanOrchestrator(folders, library, RomHashRepository(db), access, RegistryManager(repo))
+            scanner =
+                ScanOrchestrator(folders, library, RomHashRepository(db), access, RegistryManager(repo)) { restoring }
         }
 
     @After
@@ -177,6 +179,17 @@ class ScanOrchestratorTest {
             scanner.scanAll()
             val rows = library.observeLibrary().first()
             assertEquals(listOf("Switch Game (synthetic)", "Switch title fedcba9876543210"), rows.map { it.name })
+        }
+
+    @Test
+    fun aGameIsNotLostWhileItsFilesAreRenamedByARestore() =
+        runBlocking<Unit> {
+            val id = addFolder("peanuts", FolderBinding.Runner("title-runner"), f("$titleKnown/slot.bin"))
+            scanner.scanAll()
+            restoring = setOf(id)
+            access.files[id] = emptyList()
+            assertNotNull(scanner.scanAll().single().error)
+            assertEquals(1, library.observeLibrary().first().size)
         }
 
     @Test

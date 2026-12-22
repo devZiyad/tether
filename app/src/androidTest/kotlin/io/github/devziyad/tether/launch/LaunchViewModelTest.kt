@@ -11,14 +11,19 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.registry.FetchResult
 import io.github.devziyad.tether.core.registry.RegistryRepository
+import io.github.devziyad.tether.core.storage.InMemorySaveTree
 import io.github.devziyad.tether.core.sync.GameKey
+import io.github.devziyad.tether.core.sync.Head
 import io.github.devziyad.tether.core.sync.PendingConflict
+import io.github.devziyad.tether.core.sync.ReplaceBlock
 import io.github.devziyad.tether.core.sync.Resolution
+import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
 import io.github.devziyad.tether.core.sync.SyncUnit
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import io.github.devziyad.tether.data.RegistryManager
+import io.github.devziyad.tether.sync.FakeGuard
 import io.github.devziyad.tether.sync.PlayRequests
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -48,28 +53,32 @@ class LaunchViewModelTest {
         override val running: StateFlow<Boolean> = MutableStateFlow(false)
         override val finished: StateFlow<Long> = MutableStateFlow(0L)
 
-        private suspend fun sync(): List<UnitResult> {
+        /** What each trigger finds; nothing by default. */
+        val outcomes = HashMap<SyncTrigger, SyncOutcome>()
+        private val unit = SyncUnit(GameKey("example-game", "fmt"), "runner-x", "Example", InMemorySaveTree())
+
+        private suspend fun sync(trigger: SyncTrigger): List<UnitResult> {
             syncs.incrementAndGet()
             release.await()
-            return emptyList()
+            return listOfNotNull(outcomes[trigger]?.let { UnitResult.Done(unit, it) })
         }
 
-        override suspend fun syncAll(trigger: SyncTrigger) = sync()
+        override suspend fun syncAll(trigger: SyncTrigger) = sync(trigger)
 
         override suspend fun syncRunner(
             runnerId: String,
             trigger: SyncTrigger,
-        ) = sync()
+        ) = sync(trigger)
 
         override suspend fun syncGame(
             game: GameKey,
             trigger: SyncTrigger,
-        ) = sync()
+        ) = sync(trigger)
 
         override suspend fun syncGameId(
             gameId: String,
             trigger: SyncTrigger,
-        ) = sync()
+        ) = sync(trigger)
 
         override suspend fun preview(runnerId: String) = emptyList<SyncUnit>()
 
@@ -100,7 +109,8 @@ class LaunchViewModelTest {
                     { _, _, _ -> FetchResult.Failed("offline") },
                 ),
             )
-        viewModel = LaunchViewModel(LaunchPlanner(context, db, registry), syncer, PlayRequests())
+        viewModel =
+            LaunchViewModel(LaunchPlanner(context, db, registry), syncer, PlayRequests(), FakeGuard(cacheDir).guard)
     }
 
     @After
@@ -158,6 +168,39 @@ class LaunchViewModelTest {
         }
 
     @Test
+    fun aNewerSaveOfAGameThatMayBeOpenIsAskedAboutBeforeAnythingStarts() =
+        runBlocking<Unit> {
+            val newer = Head("snap-2", "hash", "device-2", 1)
+            syncer.outcomes[SyncTrigger.BEFORE_LAUNCH] =
+                SyncOutcome.ReplaceBlocked(newer, ReplaceBlock.GAME_MAY_BE_OPEN)
+            syncer.release.complete(Unit)
+            onMain { viewModel.start(open("first")) }
+            assertEquals(ProblemKind.CLOSE_GAME, await<LaunchUi.Problem>().kind)
+            assertEquals(1, syncer.syncs.get())
+
+            onMain { viewModel.gameIsClosed() } // the confirmed sync finds nothing left to do
+            assertEquals("content://example.invalid/first", await<LaunchUi.Go>().intent.dataString)
+            assertEquals(2, syncer.syncs.get())
+        }
+
+    @Test
+    fun aGameSeenOpeningAfterTheUserSaidItIsClosedIsAskedAboutAgain() =
+        runBlocking<Unit> {
+            val blocked =
+                SyncOutcome.ReplaceBlocked(Head("snap-2", "hash", "device-2", 1), ReplaceBlock.GAME_MAY_BE_OPEN)
+            syncer.outcomes[SyncTrigger.BEFORE_LAUNCH] = blocked
+            syncer.outcomes[SyncTrigger.LAUNCH_CONFIRMED] = blocked
+            syncer.release.complete(Unit)
+            onMain { viewModel.start(open("first")) }
+            await<LaunchUi.Problem>()
+            onMain { viewModel.gameIsClosed() }
+            withTimeout(TIMEOUT_MILLIS) { while (syncer.syncs.get() < 2) delay(POLL_MILLIS) }
+            assertEquals(ProblemKind.CLOSE_GAME, await<LaunchUi.Problem>().kind)
+            val started = withTimeoutOrNull(SETTLE_MILLIS) { viewModel.ui.first { it is LaunchUi.Go } }
+            assertNull(started)
+        }
+
+    @Test
     fun aGameThatDidNotStartSaysWhy() {
         onMain { viewModel.startFailed("example reason") }
         assertEquals("example reason", assertIs<LaunchUi.Refused>(viewModel.ui.value).reason)
@@ -166,5 +209,6 @@ class LaunchViewModelTest {
     private companion object {
         const val TIMEOUT_MILLIS = 10_000L
         const val SETTLE_MILLIS = 500L
+        const val POLL_MILLIS = 20L
     }
 }

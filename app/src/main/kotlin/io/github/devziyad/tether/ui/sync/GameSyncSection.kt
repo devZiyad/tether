@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.core.sync.Resolution
 import io.github.devziyad.tether.sync.ConflictSide
+import io.github.devziyad.tether.ui.common.CloseFirstDialog
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
 
@@ -53,6 +54,7 @@ fun GameSyncSection(
     val conflict by viewModel.conflict.collectAsState()
     val sides by viewModel.sides.collectAsState()
     val busy by viewModel.busy.collectAsState()
+    val toClose by viewModel.toClose.collectAsState()
     LaunchedEffect(Unit) { viewModel.messages.collect(onMessage) }
 
     val hasConflict = conflict != null
@@ -80,6 +82,8 @@ fun GameSyncSection(
             }
         }
     }
+
+    toClose?.let { CloseFirstDialog(it, onClosed = viewModel::gameIsClosed, onCancel = viewModel::cancelClose) }
 
     sides?.let { list ->
         ConflictDialog(

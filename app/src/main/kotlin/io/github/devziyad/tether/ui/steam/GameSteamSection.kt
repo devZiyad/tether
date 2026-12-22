@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.backend.steam.LinkIssue
 import io.github.devziyad.tether.backend.steam.NearMatches
 import io.github.devziyad.tether.backend.steam.SteamAccess
+import io.github.devziyad.tether.ui.common.rememberNotificationRequest
 
 /** The "On Steam" label for how the signed-in account can use a game. Null means nothing to say. */
 fun steamBadge(
@@ -60,6 +61,7 @@ fun GameSteamSection(
     val files by viewModel.cloudFiles.collectAsState()
     val busy by viewModel.busy.collectAsState()
     var confirming by remember { mutableStateOf<Set<String>?>(null) }
+    val askNotifications = rememberNotificationRequest()
     LaunchedEffect(message) {
         message?.let {
             onMessage(it)
@@ -81,13 +83,17 @@ fun GameSteamSection(
             steamBadge(steam.access, steam.accessProblem)?.let { Text(it) }
             if (steam.manual) ManualLinkInfo(steam, onEdit = { editing = true }, onUnlink = { unlinking = true })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(steam.enabled, viewModel::setEnabled)
+                Switch(steam.enabled, {
+                    viewModel.setEnabled(it)
+                    if (it) askNotifications()
+                })
                 Text("Sync this game's saves with Steam Cloud")
             }
             UnfinishedUploadWarning()
             Text(
                 "Off by default. Needs a Steam sign-in (Sync, then Steam account). Deleting a save on this device " +
-                    "never deletes it in Steam Cloud.",
+                    "never deletes it in Steam Cloud. In the background Tether only uploads; a newer save comes here " +
+                    "with Play, a start from a frontend, or Sync now.",
                 style = MaterialTheme.typography.bodySmall,
             )
             NearMatches.warning(nearMatches)?.let {

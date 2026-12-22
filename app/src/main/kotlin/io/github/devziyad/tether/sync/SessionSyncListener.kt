@@ -107,7 +107,7 @@ class SessionSyncListener(
         scope.launch {
             runIsolated {
                 val newer = coordinator.preview(runnerId)
-                if (newer.isNotEmpty()) effects.newerSaveOnServer(runnerId, newer.map { it.name })
+                if (newer.isNotEmpty()) effects.newerSaveOnServer(newer)
             }
         }
     }

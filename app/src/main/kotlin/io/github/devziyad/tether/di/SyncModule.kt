@@ -18,6 +18,7 @@ import io.github.devziyad.tether.core.sync.CompositeSyncer
 import io.github.devziyad.tether.core.sync.LaunchCooldown
 import io.github.devziyad.tether.core.sync.SecretCipher
 import io.github.devziyad.tether.core.sync.SyncCoordinator
+import io.github.devziyad.tether.core.sync.SyncUnit
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.DeviceId
@@ -27,21 +28,24 @@ import io.github.devziyad.tether.data.SteamVault
 import io.github.devziyad.tether.data.SyncSettingsStore
 import io.github.devziyad.tether.launch.LaunchPlanner
 import io.github.devziyad.tether.scan.FolderAccess
-import io.github.devziyad.tether.session.ForegroundProbe
-import io.github.devziyad.tether.session.UsageStatsSource
 import io.github.devziyad.tether.sync.ActiveRunners
 import io.github.devziyad.tether.sync.AppSyncPorts
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.NewerSaveNotifier
 import io.github.devziyad.tether.sync.PlayRequests
+import io.github.devziyad.tether.sync.RestoreRecovery
+import io.github.devziyad.tether.sync.SaveGuard
+import io.github.devziyad.tether.sync.SessionEffects
 import io.github.devziyad.tether.sync.SessionPresence
 import io.github.devziyad.tether.sync.SessionSyncListener
 import io.github.devziyad.tether.sync.SteamSessionPresence
 import io.github.devziyad.tether.sync.SteamSyncPorts
 import io.github.devziyad.tether.sync.SyncWorker
+import io.github.devziyad.tether.sync.WaitingSaves
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
 import javax.inject.Singleton
 
 /** Wiring for sync and session detection (Phase 2). */
@@ -64,13 +68,6 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun foregroundProbe(
-        @ApplicationContext context: Context,
-        registry: RegistryManager,
-    ) = ForegroundProbe(registry, { packages -> UsageStatsSource(context, packages) })
-
-    @Provides
-    @Singleton
     @Suppress("LongParameterList") // plain wiring
     fun syncPorts(
         db: TetherDatabase,
@@ -79,9 +76,15 @@ object SyncModule {
         snapshots: SnapshotService,
         settings: SyncSettingsStore,
         factory: BackendFactory,
-        active: ActiveRunners,
-        probe: ForegroundProbe,
-    ) = AppSyncPorts(db, access, store, snapshots, settings, factory, active, probe)
+        guard: SaveGuard,
+        recovery: RestoreRecovery,
+        notifier: NewerSaveNotifier,
+        @ApplicationContext context: Context,
+    ): AppSyncPorts {
+        val waiting =
+            WaitingSaves(context, { id, name -> notifier.show(id, name, gameIsOpen = false) }, notifier::cancel)
+        return AppSyncPorts(db, access, store, snapshots, settings, factory, guard, recovery, waiting)
+    }
 
     @Provides
     fun conflictDetails(ports: AppSyncPorts) = ConflictDetails(ports)
@@ -127,7 +130,11 @@ object SyncModule {
     fun syncer(
         ports: AppSyncPorts,
         steam: SteamSyncPorts,
-    ): Syncer = CompositeSyncer(listOf(SyncCoordinator(ports), LaunchCooldown(SyncCoordinator(steam), steam::units)))
+        lock: Mutex,
+    ): Syncer =
+        CompositeSyncer(
+            listOf(SyncCoordinator(ports, lock), LaunchCooldown(SyncCoordinator(steam, lock), steam::units)),
+        )
 
     // A Hilt provider: each parameter is one injected dependency, there is nothing to group.
     @Suppress("LongParameterList")
@@ -140,6 +147,7 @@ object SyncModule {
         active: ActiveRunners,
         db: TetherDatabase,
         presence: SessionPresence,
+        notifier: NewerSaveNotifier,
     ): SessionListener =
         SessionSyncListener(
             ports::hashes,
@@ -147,7 +155,12 @@ object SyncModule {
             active,
             db,
             CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            NewerSaveNotifier(context) { SyncWorker.retryWhenOnline(context) },
+            object : SessionEffects {
+                override fun retryWhenOnline() = SyncWorker.retryWhenOnline(context)
+
+                override fun newerSaveOnServer(games: List<SyncUnit>) =
+                    games.forEach { notifier.show(it.game.gameId, it.name, gameIsOpen = true) }
+            },
             presence,
         )
 

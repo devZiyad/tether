@@ -6,13 +6,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Where a save set is on this device, so that an interrupted restore can be repaired without the library entry. */
+/**
+ * Where a save set is on this device, so that an interrupted restore can be repaired without the library entry.
+ *
+ * @property within further patterns a file must also match (Steam Cloud syncs only some of a location's files); empty
+ * if there are none.
+ */
 @Serializable
 public data class SavePlace(
     val folderId: Long,
     val rootPath: String,
     val patterns: List<String>,
     val runner: String?,
+    val within: List<String> = emptyList(),
 )
 
 /** A file that a restore changes: its content before and after (SHA-256), null where there is no such file. */

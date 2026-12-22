@@ -10,7 +10,10 @@ import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncTrigger
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
+import io.github.devziyad.tether.core.sync.WaitReason
 import io.github.devziyad.tether.sync.PlayRequests
+import io.github.devziyad.tether.sync.SaveGuard
+import io.github.devziyad.tether.sync.toCloseFirst
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
-enum class ProblemKind { CONFLICT, FAILED, WAITING }
+enum class ProblemKind { CONFLICT, FAILED, WAITING, CLOSE_GAME }
 
 sealed interface LaunchUi {
     data object Planning : LaunchUi
@@ -59,6 +62,7 @@ class LaunchViewModel
         private val planner: LaunchPlanner,
         private val coordinator: Syncer,
         private val playRequests: PlayRequests,
+        private val guard: SaveGuard,
     ) : ViewModel() {
         private val _ui = MutableStateFlow<LaunchUi>(LaunchUi.Planning)
         val ui: StateFlow<LaunchUi> = _ui.asStateFlow()
@@ -67,6 +71,7 @@ class LaunchViewModel
         private var job: Job? = null
 
         private var arriving: Job? = null
+        private var toClose: Set<String> = emptySet()
 
         /** Called with the request the screen was opened with. Ignored if there is one already (rotation). */
         fun start(request: Intent) {
@@ -110,6 +115,16 @@ class LaunchViewModel
             job = viewModelScope.launch { runSync(current) }
         }
 
+        /** The user says that the games of the [ProblemKind.CLOSE_GAME] question are closed: get the newer save now. */
+        fun gameIsClosed() {
+            val current = plan ?: return
+            if (job?.isActive == true) return
+            job =
+                viewModelScope.launch {
+                    guard.closed(toClose) { runSync(current, SyncTrigger.LAUNCH_CONFIRMED) }
+                }
+        }
+
         /** The user chose to start the game without a clean sync. */
         fun launchAnyway() {
             plan?.let { _ui.value = go(it) }
@@ -121,19 +136,38 @@ class LaunchViewModel
             return LaunchUi.Go(plan.intent)
         }
 
-        private suspend fun runSync(plan: LaunchPlan) {
+        private suspend fun runSync(
+            plan: LaunchPlan,
+            trigger: SyncTrigger = SyncTrigger.BEFORE_LAUNCH,
+        ) {
             _ui.value = LaunchUi.Syncing(plan.title)
             val results =
                 withTimeoutOrNull(SYNC_TIMEOUT_MILLIS) {
                     if (plan.gameId != null) {
-                        coordinator.syncGameId(plan.gameId, SyncTrigger.BEFORE_LAUNCH)
+                        coordinator.syncGameId(plan.gameId, trigger)
                     } else {
-                        coordinator.syncRunner(plan.runnerId, SyncTrigger.BEFORE_LAUNCH)
+                        coordinator.syncRunner(plan.runnerId, trigger)
                     }
                 }
             currentCoroutineContext().ensureActive() // replaced in the meantime: the newer request owns the screen
+            toClose =
+                results
+                    .orEmpty()
+                    .toCloseFirst()
+                    .map { it.game.gameId }
+                    .toSet()
             _ui.value = problemOf(plan, results) ?: go(this.plan ?: plan)
         }
+
+        /** Asked before anything else: after "it is closed" a new sync shows the other problems. */
+        private fun closeGame(title: String) =
+            LaunchUi.Problem(
+                title,
+                ProblemKind.CLOSE_GAME,
+                "There is a newer save from another device, but $title may still be open or paused. A paused game " +
+                    "can later write its old progress over the new save.\n\nClose it completely (open the recent " +
+                    "apps and swipe it away), then get the newer save. Nothing has been changed yet.",
+            )
 
         private fun problemOf(
             plan: LaunchPlan,
@@ -145,6 +179,7 @@ class LaunchViewModel
             return when {
                 results == null ->
                     LaunchUi.Problem(title, ProblemKind.FAILED, "The server did not answer in time.")
+                toClose.isNotEmpty() -> closeGame(title)
                 outcomes.any { it is SyncOutcome.NeedsResolution } ->
                     LaunchUi.Problem(
                         title,
@@ -154,6 +189,13 @@ class LaunchViewModel
                             "or start anyway.",
                     )
                 failed.isNotEmpty() -> LaunchUi.Problem(title, ProblemKind.FAILED, failed.first().message)
+                outcomes.any { (it as? SyncOutcome.Waiting)?.reason == WaitReason.LOCAL_CHANGED } ->
+                    LaunchUi.Problem(
+                        title,
+                        ProblemKind.WAITING,
+                        "The save on this device changed during the sync, so the game may be open. Close it and try " +
+                            "again, or start anyway with the save on this device.",
+                    )
                 outcomes.any { it is SyncOutcome.Waiting } ->
                     LaunchUi.Problem(
                         title,

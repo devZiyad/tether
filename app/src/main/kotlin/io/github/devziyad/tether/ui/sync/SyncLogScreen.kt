@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import io.github.devziyad.tether.ui.common.CloseFirstDialog
 import io.github.devziyad.tether.ui.common.formatDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +43,8 @@ fun SyncLogScreen(
     val running by viewModel.running.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    val toClose by viewModel.toClose.collectAsState()
+    toClose?.let { CloseFirstDialog(it, onClosed = viewModel::gamesAreClosed, onCancel = viewModel::cancelClose) }
 
     Scaffold(
         topBar = {

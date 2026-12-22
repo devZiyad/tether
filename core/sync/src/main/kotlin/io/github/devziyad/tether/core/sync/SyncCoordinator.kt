@@ -2,6 +2,7 @@
 
 package io.github.devziyad.tether.core.sync
 
+import io.github.devziyad.tether.core.model.SavePlace
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.core.storage.SaveTree
 import kotlinx.coroutines.CancellationException
@@ -22,10 +23,26 @@ public class SyncUnit(
     public val runner: String?,
     public val name: String,
     public val tree: SaveTree,
+    /** Where [tree] is, noted while a sync replaces it so that an interrupted restore can be repaired. */
+    public val place: SavePlace? = null,
 )
 
-/** What starts a sync. Only recorded in the journal. */
-public enum class SyncTrigger { MANUAL, SESSION_END, PERIODIC, NETWORK, BEFORE_LAUNCH }
+/**
+ * What starts a sync. [byUser] says whether the user asked for it, which is what allows a newer save to replace the
+ * one on this device (ADR 0008).
+ */
+public enum class SyncTrigger(
+    public val byUser: Boolean,
+) {
+    MANUAL(true),
+    SESSION_END(false),
+    PERIODIC(false),
+    NETWORK(false),
+    BEFORE_LAUNCH(true),
+
+    /** [BEFORE_LAUNCH] again, after the user said that the game is closed. */
+    LAUNCH_CONFIRMED(true),
+}
 
 public enum class JournalKind {
     PUSHED,
@@ -86,6 +103,27 @@ public interface SyncPorts {
     /** True while the runner's app is in the foreground. Nothing of that runner may be synced then. */
     public suspend fun isRunning(runnerId: String): Boolean
 
+    /**
+     * False only if the game is certainly closed, or the user just said so. Open, paused and "cannot tell" are all
+     * true: its save on this device must not be replaced then.
+     */
+    public suspend fun mayBeOpen(unit: SyncUnit): Boolean
+
+    /**
+     * Repairs a restore of this game that was interrupted. Returns why the game cannot be synced if it could not be
+     * repaired: its save may be a mix of two saves, which must never be uploaded.
+     */
+    public suspend fun repair(unit: SyncUnit): String? = null
+
+    /**
+     * Background sync found that [head] is newer than the save on this device and left the save alone. Tells the user,
+     * once per head; returns false if they were told before.
+     */
+    public suspend fun newerSaveWaiting(
+        unit: SyncUnit,
+        head: Head,
+    ): Boolean = true
+
     /** Called once after every batch that reached the server, e.g. to publish this device's play sessions. */
     public suspend fun afterBatch(backend: Backend) {}
 
@@ -132,8 +170,10 @@ public sealed interface UnitResult {
 /**
  * Runs syncs for the app (ADR 0005, 0006).
  *
- * - One sync batch at a time.
+ * - One sync batch at a time. Coordinators and everything else that writes saves share one [lock].
  * - **Never while the runner is running**: a unit whose runner is in the foreground is skipped, whoever asked.
+ * - **Background sync never replaces a save on this device** (ADR 0008): it uploads, and reports a newer save. A sync
+ *   the user asked for replaces it only if the game is certainly closed; otherwise the outcome asks to close it.
  * - A failure of one game never stops the others, and never changes a head (the engine guarantees that).
  * - [preview] reads only, so it is safe at the start of a play session: it can tell the user a newer save exists,
  *   but nothing is written until the game is closed.
@@ -145,9 +185,9 @@ public sealed interface UnitResult {
 )
 public class SyncCoordinator(
     private val ports: SyncPorts,
+    private val lock: Mutex = Mutex(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : Syncer {
-    private val mutex = Mutex()
     private val _conflicts = MutableStateFlow<Map<GameKey, PendingConflict>>(emptyMap())
     private val _running = MutableStateFlow(false)
 
@@ -217,7 +257,7 @@ public class SyncCoordinator(
      * forbids on the main thread (found in the real-device acceptance: resolving a conflict from the UI crashed).
      */
     private suspend fun <T> exclusive(block: suspend () -> T): T =
-        mutex.withLock { withContext(Dispatchers.IO) { block() } }
+        lock.withLock { withContext(Dispatchers.IO) { block() } }
 
     private suspend fun finishBatch() {
         try {
@@ -233,21 +273,84 @@ public class SyncCoordinator(
         engine: SyncRunner,
         unit: SyncUnit,
         trigger: SyncTrigger,
-    ): UnitResult {
-        val runner = unit.runner
-        if (runner != null && ports.isRunning(runner)) {
-            return skipped(unit, "$runner is running; saves are synced after it closes")
-        }
-        return try {
-            val result =
-                engine.sync(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner, trigger.pushReason))
-            record(unit, result, trigger)
-            UnitResult.Done(unit, result.outcome, ports.remoteName)
+    ): UnitResult =
+        try {
+            val broken = ports.repair(unit)
+            when {
+                broken != null -> unrepaired(unit, broken)
+                !isOpen(unit, trigger) -> done(unit, engine.sync(targetOf(unit, trigger)), trigger)
+                trigger.byUser -> whileOpen(engine, unit, trigger)
+                else -> skipped(unit, "${unit.runner} is running; saves are synced after it closes")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed(unit, e)
         }
+
+    /** In the foreground, unless the user has just said (after the last sign of it) that it is closed. */
+    private suspend fun isOpen(
+        unit: SyncUnit,
+        trigger: SyncTrigger,
+    ): Boolean {
+        val runner = unit.runner
+        return runner != null && ports.isRunning(runner) && (!trigger.byUser || ports.mayBeOpen(unit))
+    }
+
+    private suspend fun targetOf(
+        unit: SyncUnit,
+        trigger: SyncTrigger,
+    ): SyncTarget {
+        val gate =
+            ReplaceGate {
+                when {
+                    !trigger.byUser -> ReplaceBlock.BACKGROUND
+                    ports.mayBeOpen(unit) -> ReplaceBlock.GAME_MAY_BE_OPEN
+                    else -> null
+                }
+            }
+        return with(unit) { SyncTarget(game, tree, ports.base(game), runner, trigger.pushReason, place, gate) }
+    }
+
+    /**
+     * The user asked, but the game is open (or was a moment ago). Nothing is synced; but if a newer save or a conflict
+     * is waiting, they must hear that instead of playing on from the older save.
+     */
+    private suspend fun whileOpen(
+        engine: SyncRunner,
+        unit: SyncUnit,
+        trigger: SyncTrigger,
+    ): UnitResult {
+        val target = targetOf(unit, trigger)
+        val outcome =
+            when (val decision = engine.preview(target)) {
+                is Decision.Pull -> SyncOutcome.ReplaceBlocked(decision.head, ReplaceBlock.GAME_MAY_BE_OPEN)
+                is Decision.Conflict -> SyncOutcome.NeedsResolution(decision)
+                else -> null
+            }
+        return if (outcome == null) {
+            skipped(unit, "${unit.runner} is running; saves are synced after it closes")
+        } else {
+            done(unit, SyncResult(outcome, target.base), trigger)
+        }
+    }
+
+    private suspend fun done(
+        unit: SyncUnit,
+        result: SyncResult,
+        trigger: SyncTrigger,
+        resolving: Boolean = false,
+    ): UnitResult {
+        record(unit, result, trigger, resolving)
+        return UnitResult.Done(unit, result.outcome, ports.remoteName)
+    }
+
+    private suspend fun unrepaired(
+        unit: SyncUnit,
+        reason: String,
+    ): UnitResult {
+        journal(unit.game.gameId, JournalKind.ERROR, "${unit.name}: $reason")
+        return UnitResult.Failed(unit, reason, retryable = false)
     }
 
     /** What went wrong, for the user. Folder access that was taken away has no useful message of its own. */
@@ -262,19 +365,28 @@ public class SyncCoordinator(
         unit: SyncUnit,
         result: SyncResult,
         trigger: SyncTrigger,
+        resolving: Boolean,
     ) {
         val outcome = result.outcome
         val (kind, detail) = describe(outcome, trigger)
-        val moved = outcome !is SyncOutcome.NeedsResolution && outcome !is SyncOutcome.Waiting
-        if (moved) ports.saveBase(unit.game, result.base, clock(), detail)
+        val inBackground = outcome is SyncOutcome.ReplaceBlocked && outcome.reason == ReplaceBlock.BACKGROUND
+        val stopped = outcome is SyncOutcome.ReplaceBlocked || outcome is SyncOutcome.Waiting
+        // The base only moves when something was synced; a newer save that waits is recorded so the game page says so.
+        val stored = !stopped && outcome !is SyncOutcome.NeedsResolution
+        if (stored || inBackground) ports.saveBase(unit.game, result.base, clock(), detail)
         if (outcome is SyncOutcome.NeedsResolution) {
             _conflicts.update { it + (unit.game to PendingConflict(unit, outcome.conflict, ports.remoteName)) }
-        } else {
+        } else if (!(resolving && stopped)) { // a choice that could not be applied yet leaves the question open
             _conflicts.update { it - unit.game }
         }
         ports.afterSync(unit, outcome, result.base)
-        // A plain "already in sync" is not worth a log line every 15 minutes.
-        if (kind != JournalKind.UP_TO_DATE) journal(unit.game.gameId, kind, "${unit.name}: $detail")
+        val worthALine =
+            when {
+                kind == JournalKind.UP_TO_DATE -> false // not every 30 minutes
+                outcome is SyncOutcome.ReplaceBlocked && inBackground -> ports.newerSaveWaiting(unit, outcome.head)
+                else -> true
+            }
+        if (worthALine) journal(unit.game.gameId, kind, "${unit.name}: $detail")
     }
 
     private fun describe(
@@ -285,10 +397,21 @@ public class SyncCoordinator(
             SyncOutcome.UpToDate -> JournalKind.UP_TO_DATE to "Already in sync"
             is SyncOutcome.Pushed ->
                 JournalKind.PUSHED to "Uploaded ${outcome.objectsUploaded} new file(s) (${trigger.label})"
-            is SyncOutcome.Pulled -> JournalKind.PULLED to "Applied the newer save from your server (${trigger.label})"
+            is SyncOutcome.Pulled ->
+                JournalKind.PULLED to "Applied the newer save from ${ports.remoteName} (${trigger.label})"
+            is SyncOutcome.ReplaceBlocked -> blockedText(outcome.reason)
             is SyncOutcome.NeedsResolution -> JournalKind.CONFLICT to conflictText(outcome.conflict)
             is SyncOutcome.Waiting -> JournalKind.WAITING to waitText(outcome.reason)
             is SyncOutcome.Merged -> JournalKind.RESOLVED to "Conflict resolved"
+        }
+
+    private fun blockedText(reason: ReplaceBlock): Pair<JournalKind, String> =
+        when (reason) {
+            ReplaceBlock.BACKGROUND ->
+                JournalKind.NEWER_AVAILABLE to
+                    "A newer save is waiting on ${ports.remoteName}; use Play or Sync now to get it"
+            ReplaceBlock.GAME_MAY_BE_OPEN ->
+                JournalKind.SKIPPED to "The save was not replaced because the game may still be open"
         }
 
     private fun conflictText(conflict: Decision.Conflict): String =
@@ -305,6 +428,7 @@ public class SyncCoordinator(
             WaitReason.INCOMPLETE_GRAPH -> "The server's history is not complete yet; will retry"
             WaitReason.OBJECTS_NOT_READY -> "The newer save has not finished uploading; will retry"
             WaitReason.REMOTE_CHANGED -> "The save changed on the server while syncing; will retry"
+            WaitReason.LOCAL_CHANGED -> "The save on this device changed while syncing, so it was not replaced"
             WaitReason.CLOUD_FULL -> "Steam Cloud is full (quota or file limit); nothing was uploaded"
         }
 
@@ -373,16 +497,17 @@ public class SyncCoordinator(
             val pending = _conflicts.value[game] ?: return@exclusive null
             val unit = pending.unit
             val engine = ports.runner() ?: return@exclusive null
-            val runner = unit.runner
-            if (runner != null && ports.isRunning(runner)) {
-                return@exclusive skipped(unit, "$runner is running; resolve after it closes")
-            }
             _running.value = true // like a sync batch: the save files may change, so screens re-read them after
             try {
-                val result =
-                    engine.resolve(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runner), resolution)
-                record(unit, result, SyncTrigger.MANUAL)
-                UnitResult.Done(unit, result.outcome, ports.remoteName)
+                val broken = ports.repair(unit)
+                val target = targetOf(unit, SyncTrigger.MANUAL)
+                when {
+                    broken != null -> unrepaired(unit, broken)
+                    // For the other choices the engine's gate says "close the game first".
+                    resolution is Resolution.KeepLocal && isOpen(unit, SyncTrigger.MANUAL) ->
+                        skipped(unit, "${unit.runner} is running; resolve after it closes")
+                    else -> done(unit, engine.resolve(target, resolution), SyncTrigger.MANUAL, resolving = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -399,7 +524,8 @@ public class SyncCoordinator(
             when (this) {
                 SyncTrigger.SESSION_END -> SnapshotReason.SESSION_END
                 SyncTrigger.MANUAL -> SnapshotReason.MANUAL_SYNC
-                SyncTrigger.PERIODIC, SyncTrigger.NETWORK, SyncTrigger.BEFORE_LAUNCH -> SnapshotReason.AUTO_SYNC
+                SyncTrigger.PERIODIC, SyncTrigger.NETWORK -> SnapshotReason.AUTO_SYNC
+                SyncTrigger.BEFORE_LAUNCH, SyncTrigger.LAUNCH_CONFIRMED -> SnapshotReason.AUTO_SYNC
             }
 
     private val SyncTrigger.label: String
@@ -409,6 +535,6 @@ public class SyncCoordinator(
                 SyncTrigger.SESSION_END -> "after play"
                 SyncTrigger.PERIODIC -> "background"
                 SyncTrigger.NETWORK -> "network back"
-                SyncTrigger.BEFORE_LAUNCH -> "before launch"
+                SyncTrigger.BEFORE_LAUNCH, SyncTrigger.LAUNCH_CONFIRMED -> "before launch"
             }
 }

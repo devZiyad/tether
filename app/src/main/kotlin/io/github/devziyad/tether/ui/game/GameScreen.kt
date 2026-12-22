@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,7 @@ import io.github.devziyad.tether.core.data.entity.SaveLocationEntity
 import io.github.devziyad.tether.core.data.entity.SnapshotEntity
 import io.github.devziyad.tether.core.model.SnapshotReason
 import io.github.devziyad.tether.launch.SyncThenLaunch
+import io.github.devziyad.tether.ui.common.CloseFirstDialog
 import io.github.devziyad.tether.ui.common.formatDateTime
 import io.github.devziyad.tether.ui.common.formatSize
 import io.github.devziyad.tether.ui.steam.GameSteamSection
@@ -62,6 +64,8 @@ fun GameScreen(
     val history by viewModel.history.collectAsState()
     val files by viewModel.files.collectAsState()
     val busy by viewModel.busy.collectAsState()
+    val broken by viewModel.broken.collectAsState()
+    val toClose by viewModel.toClose.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val playContext = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -107,6 +111,7 @@ fun GameScreen(
                     }
                 }
             }
+            broken?.let { reason -> item { BrokenSaveCard(reason, busy, onRepair = viewModel::repair) } }
             if (game?.syncPaused == true) {
                 item {
                     PausedBanner(onResume = { viewModel.setSyncPaused(false) })
@@ -135,43 +140,79 @@ fun GameScreen(
         }
     }
 
+    toClose?.let { CloseFirstDialog(it, onClosed = viewModel::gameIsClosed, onCancel = viewModel::cancelClose) }
+
     restoring?.let { s ->
-        val context = LocalContext.current
         val lock = locations.firstOrNull { it.id == s.locationId }?.takeIf { it.lockPath != null }
-        val blocked = lock?.lockBlocks == true
-        AlertDialog(
-            onDismissRequest = { restoring = null },
-            title = { Text("Restore this snapshot?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RestoreDialog(s, lock, onDismiss = { restoring = null }) {
+            viewModel.restore(s, lockConfirmed = lock != null)
+            restoring = null
+        }
+    }
+}
+
+/** [lock] is the location if its runner shows a lock signal there. */
+@Composable
+private fun RestoreDialog(
+    s: SnapshotEntity,
+    lock: SaveLocationEntity?,
+    onDismiss: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    val context = LocalContext.current
+    val blocked = lock?.lockBlocks == true
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restore this snapshot?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Files in this location will be replaced by the ${s.fileCount} files from " +
+                        "${formatDateTime(context, s.createdAt)}, and files that are not part of the snapshot " +
+                        "are removed. The current state is saved as a snapshot first, so you can undo this.",
+                )
+                lock?.let {
                     Text(
-                        "Files in this location will be replaced by the ${s.fileCount} files from " +
-                            "${formatDateTime(context, s.createdAt)}, and files that are not part of the snapshot " +
-                            "are removed. The current state is saved as a snapshot first, so you can undo this.",
+                        lockText(it) +
+                            if (blocked) {
+                                " Restoring is not possible while it exists."
+                            } else {
+                                " Close the runner first, or restore anyway."
+                            },
+                        color = MaterialTheme.colorScheme.error,
                     )
-                    lock?.let {
-                        Text(
-                            lockText(it) +
-                                if (blocked) {
-                                    " Restoring is not possible while it exists."
-                                } else {
-                                    " Close the runner first, or restore anyway."
-                                },
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                 }
-            },
-            confirmButton = {
-                if (!blocked) {
-                    TextButton(onClick = {
-                        viewModel.restore(s, lockConfirmed = lock != null)
-                        restoring = null
-                    }) { Text(if (lock != null) "Restore anyway" else "Restore") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
-        )
+            }
+        },
+        confirmButton = {
+            if (!blocked) {
+                TextButton(onRestore) { Text(if (lock != null) "Restore anyway" else "Restore") }
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** An interrupted restore that Tether could not repair by itself: the game may have used the save since. */
+@Composable
+private fun BrokenSaveCard(
+    reason: String,
+    busy: Boolean,
+    onRepair: () -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(reason)
+            Text(
+                "Repairing puts back the save from before the restore. The files that are there now are kept as a " +
+                    "snapshot if they hold anything else.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onRepair, enabled = !busy) { Text("Repair the save") }
+        }
     }
 }
 

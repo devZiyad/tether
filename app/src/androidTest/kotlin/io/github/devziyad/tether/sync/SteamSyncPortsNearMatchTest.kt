@@ -32,8 +32,8 @@ import io.github.devziyad.tether.data.BackendFactory
 import io.github.devziyad.tether.data.RegistryManager
 import io.github.devziyad.tether.data.SyncSettingsStore
 import io.github.devziyad.tether.scan.FolderAccess
-import io.github.devziyad.tether.session.ForegroundProbe
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -101,6 +101,7 @@ class SteamSyncPortsNearMatchTest {
                         { _, _, _ -> FetchResult.Failed("offline") },
                     ),
                 )
+            val guard = FakeGuard(dir).guard
             val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
             val app =
                 AppSyncPorts(
@@ -110,8 +111,9 @@ class SteamSyncPortsNearMatchTest {
                     SnapshotService(db, store),
                     SyncSettingsStore(context, SecretCipher { key }) { "device-1" },
                     BackendFactory(),
-                    ActiveRunners(),
-                    ForegroundProbe(registry, { error("not used") }),
+                    guard,
+                    RestoreRecovery(db, store, SnapshotService(db, store), access, guard, Mutex()),
+                    WaitingSaves(context, { _, _ -> error("not used") }, { error("not used") }),
                 )
             ports = SteamSyncPorts(app, db, store, registry, noSteam)
             db.gameDao().insertGame(GameEntity("example-game", "Example Game", GameOrigin.LOCAL, 1))

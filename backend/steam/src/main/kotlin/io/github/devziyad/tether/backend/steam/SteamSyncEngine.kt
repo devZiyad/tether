@@ -13,12 +13,14 @@ import io.github.devziyad.tether.core.sync.Base
 import io.github.devziyad.tether.core.sync.Decision
 import io.github.devziyad.tether.core.sync.GameKey
 import io.github.devziyad.tether.core.sync.LocalState
+import io.github.devziyad.tether.core.sync.Replacement
 import io.github.devziyad.tether.core.sync.Resolution
 import io.github.devziyad.tether.core.sync.SyncOutcome
 import io.github.devziyad.tether.core.sync.SyncResult
 import io.github.devziyad.tether.core.sync.SyncRunner
 import io.github.devziyad.tether.core.sync.SyncTarget
 import io.github.devziyad.tether.core.sync.WaitReason
+import io.github.devziyad.tether.core.sync.replaceSave
 
 /** What the engine needs to know about one game's Steam side: the app and which cloud files are the game's. */
 public class SteamGameConfig(
@@ -79,7 +81,8 @@ public class SteamSyncEngine(
         val remote = readRemote(config) ?: return waiting(target, WaitReason.INCOMPLETE_GRAPH)
         val tree = scoped(target, config)
         val local = readLocal(tree, target)
-        return act(target, config, tree, remote, SteamDecider.decide(local.state, local.sha1ByPath, remote))
+        val decision = SteamDecider.decide(local.state, local.sha1ByPath, remote)
+        return act(target, Side(config, tree, local), remote, decision)
     }
 
     override suspend fun preview(target: SyncTarget): Decision {
@@ -98,18 +101,17 @@ public class SteamSyncEngine(
         val tree = scoped(target, config)
         val local = readLocal(tree, target)
         val decision = SteamDecider.decide(local.state, local.sha1ByPath, remote)
+        val side = Side(config, tree, local)
         return if (decision is Decision.Conflict) {
-            resolveConflict(target, config, tree, remote, decision, resolution)
+            resolveConflict(target, side, remote, decision, resolution)
         } else {
-            act(target, config, tree, remote, decision)
+            act(target, side, remote, decision)
         }
     }
 
-    @Suppress("LongParameterList") // the same four-part context every step of this engine takes, plus the choice
     private suspend fun resolveConflict(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
         conflict: Decision.Conflict,
         resolution: Resolution,
@@ -119,9 +121,9 @@ public class SteamSyncEngine(
             // The user chose between two states; if Steam moved on since, ask again instead of applying a stale choice.
             chosen != null && chosen.snapshotId != remote.head().snapshotId ->
                 SyncResult(SyncOutcome.NeedsResolution(conflict), target.base)
-            cloud.hasPendingRemoteOperations(config.appId) -> waiting(target, WaitReason.PENDING_HEADS)
-            resolution is Resolution.KeepLocal -> keepLocal(target, config, tree, remote)
-            else -> keepRemote(target, config, tree, remote, preserveLocal = resolution is Resolution.KeepBoth)
+            cloud.hasPendingRemoteOperations(side.config.appId) -> waiting(target, WaitReason.PENDING_HEADS)
+            resolution is Resolution.KeepLocal -> keepLocal(target, side, remote)
+            else -> keepRemote(target, side, remote, preserveLocal = resolution is Resolution.KeepBoth)
         }
     }
 
@@ -153,6 +155,13 @@ public class SteamSyncEngine(
         val sha1ByPath: Map<String, String>,
     )
 
+    /** This device's side of one sync: the game's settings, its files, and what they held when the sync decided. */
+    private class Side(
+        val config: SteamGameConfig,
+        val tree: SaveTree,
+        val local: Local,
+    )
+
     private fun readLocal(
         tree: SaveTree,
         target: SyncTarget,
@@ -166,8 +175,7 @@ public class SteamSyncEngine(
 
     private suspend fun act(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
         decision: Decision,
     ): SyncResult =
@@ -180,8 +188,8 @@ public class SteamSyncEngine(
                 )
             is Decision.Conflict -> SyncResult(SyncOutcome.NeedsResolution(decision), target.base)
             is Decision.Waiting -> waiting(target, decision.reason)
-            is Decision.Push -> guarded(target, config) { push(target, config, tree, remote) }
-            is Decision.Pull -> guarded(target, config) { pull(target, config, tree, remote) }
+            is Decision.Push -> guarded(target, side.config) { push(target, side, remote) }
+            is Decision.Pull -> guarded(target, side.config) { pull(target, side, remote) }
         }
 
     /** Writes only if no other machine reports an unfinished operation for the app. */
@@ -199,11 +207,10 @@ public class SteamSyncEngine(
 
     private suspend fun push(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
     ): SyncResult =
-        when (val attempt = pushAttempt(target, config, tree, remote, target.pushReason)) {
+        when (val attempt = pushAttempt(target, side.config, side.tree, remote, target.pushReason)) {
             is Attempt.Wait -> waiting(target, attempt.reason)
             is Attempt.Done -> {
                 val done = attempt.value
@@ -213,23 +220,21 @@ public class SteamSyncEngine(
 
     private suspend fun pull(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
     ): SyncResult =
-        when (val attempt = pullAttempt(target, config, tree, remote)) {
-            is Attempt.Wait -> waiting(target, attempt.reason)
-            is Attempt.Done ->
+        when (val attempt = pullAttempt(target, side, remote)) {
+            is Replacement.No -> SyncResult(attempt.outcome, target.base)
+            is Replacement.Done ->
                 SyncResult(SyncOutcome.Pulled(remote.head(), attempt.value.preRestore), attempt.value.base)
         }
 
     private suspend fun keepLocal(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
     ): SyncResult =
-        when (val attempt = pushAttempt(target, config, tree, remote, SnapshotReason.MERGE)) {
+        when (val attempt = pushAttempt(target, side.config, side.tree, remote, SnapshotReason.MERGE)) {
             is Attempt.Wait -> waiting(target, attempt.reason)
             is Attempt.Done ->
                 SyncResult(SyncOutcome.Merged(attempt.value.manifest, emptyList(), null), attempt.value.base)
@@ -237,21 +242,24 @@ public class SteamSyncEngine(
 
     private suspend fun keepRemote(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
         preserveLocal: Boolean,
     ): SyncResult {
+        // Before the copy of "keep both" is made: a choice that is refused must not leave one behind.
+        val blocked = target.gate.block()
+        if (blocked != null) return SyncResult(SyncOutcome.ReplaceBlocked(remote.head(), blocked), target.base)
         // The local copy of "keep both" lives only in the local snapshot store (pinned): Steam has no place for it.
+        val game = target.game
         val copy =
-            if (preserveLocal && tree.list().isNotEmpty()) {
-                store.create(tree, target.game.gameId, target.game.format, SnapshotReason.CONFLICT_COPY, target.runner)
+            if (preserveLocal && side.local.sha1ByPath.isNotEmpty()) {
+                store.create(side.tree, game.gameId, game.format, SnapshotReason.CONFLICT_COPY, target.runner)
             } else {
                 null
             }
-        return when (val attempt = pullAttempt(target, config, tree, remote)) {
-            is Attempt.Wait -> waiting(target, attempt.reason)
-            is Attempt.Done -> {
+        return when (val attempt = pullAttempt(target, side, remote)) {
+            is Replacement.No -> SyncResult(attempt.outcome, target.base)
+            is Replacement.Done -> {
                 val pulled = attempt.value
                 val preserved = copy ?: pulled.preRestore.takeIf { it.files.isNotEmpty() }
                 SyncResult(
@@ -417,33 +425,46 @@ public class SteamSyncEngine(
     /**
      * Downloads Steam's copy of the game's files, checks each against the SHA-1 Steam listed, keeps it as a snapshot
      * and restores it into the tree (which snapshots the local state first). Nothing local is touched unless every file
-     * arrived intact and Steam did not move meanwhile.
+     * arrived intact, Steam did not move meanwhile, the local save is still the one the decision was made about, and
+     * [SyncTarget.gate] allows it: before the download and again right before the write.
      */
     private suspend fun pullAttempt(
         target: SyncTarget,
-        config: SteamGameConfig,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
-    ): Attempt<PullDone> {
-        val files = downloadAll(config, remote)
+    ): Replacement<PullDone> {
+        val blocked = target.gate.block()
+        val files = if (blocked == null) downloadAll(side.config, remote) else null
         return when {
-            files == null -> Attempt.Wait(WaitReason.OBJECTS_NOT_READY)
-            remoteMoved(config, remote) -> Attempt.Wait(WaitReason.REMOTE_CHANGED)
-            else -> Attempt.Done(restoreFrom(target, tree, remote, files))
+            blocked != null -> Replacement.No(SyncOutcome.ReplaceBlocked(remote.head(), blocked))
+            files == null -> Replacement.No(SyncOutcome.Waiting(WaitReason.OBJECTS_NOT_READY))
+            remoteMoved(side.config, remote) -> Replacement.No(SyncOutcome.Waiting(WaitReason.REMOTE_CHANGED))
+            else -> restoreFrom(target, side, remote, files)
         }
     }
 
-    private fun restoreFrom(
+    private suspend fun restoreFrom(
         target: SyncTarget,
-        tree: SaveTree,
+        side: Side,
         remote: RemoteSet,
         files: Map<String, ByteArray>,
-    ): PullDone {
+    ): Replacement<PullDone> {
         val game = target.game
         val copy =
             store.create(InMemorySaveTree(files), game.gameId, game.format, SnapshotReason.REMOTE_COPY, target.runner)
-        val restored = restoreEngine.restore(copy.snapshotId, tree, target.runner)
-        return PullDone(copy, restored.preRestore, Base(remote.changeNumber.toString(), remote.setHash))
+        val place = target.place?.copy(within = side.config.mapping.patterns)
+        val noted = with(target) { SyncTarget(game, tree, base, runner, pushReason, place, gate) }
+        val replaced =
+            restoreEngine.replaceSave(noted, copy.snapshotId, side.tree, remote.head()) {
+                readLocal(side.tree, target).sha1ByPath == side.local.sha1ByPath
+            }
+        return when (replaced) {
+            is Replacement.No -> replaced
+            is Replacement.Done ->
+                Replacement.Done(
+                    PullDone(copy, replaced.value, Base(remote.changeNumber.toString(), remote.setHash)),
+                )
+        }
     }
 
     /** The bytes of every file in [remote], or null if one is missing or does not match the SHA-1 Steam listed. */

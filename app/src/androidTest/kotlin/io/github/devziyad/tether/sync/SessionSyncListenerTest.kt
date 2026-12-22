@@ -72,6 +72,8 @@ class SessionSyncListenerTest {
 
         override suspend fun isRunning(runnerId: String) = false
 
+        override suspend fun mayBeOpen(unit: SyncUnit) = false
+
         override suspend fun afterSync(
             unit: SyncUnit,
             outcome: SyncOutcome,

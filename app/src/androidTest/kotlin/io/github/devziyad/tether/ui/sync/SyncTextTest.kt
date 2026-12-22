@@ -25,10 +25,10 @@ class SyncTextTest {
     @Test
     fun eachRemoteGetsItsOwnStatusLineAndANeverSyncedOneGetsNone() {
         assertEquals(
-            "Steam Cloud: last synced 5 minutes ago: Pulled the newer save",
+            "Steam Cloud: last checked 5 minutes ago: Pulled the newer save",
             SyncText.statusLine("Steam Cloud", "5 minutes ago", "Pulled the newer save"),
         )
-        assertEquals("Your server: last synced yesterday", SyncText.statusLine("your server", "yesterday", null))
+        assertEquals("Your server: last checked yesterday", SyncText.statusLine("your server", "yesterday", null))
         assertNull(SyncText.statusLine("Steam Cloud", null, "x"))
     }
 }

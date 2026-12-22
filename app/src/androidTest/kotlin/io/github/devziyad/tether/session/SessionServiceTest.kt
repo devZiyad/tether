@@ -8,9 +8,11 @@ import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -63,6 +65,19 @@ class SessionServiceTest {
         assertFalse(UsageAccess.isGranted(context))
         SessionService.start(context)
         assertTrue(waitFor(false), "service must not stay running without usage access")
+    }
+
+    // Android itself answers "no events", which would read as "the game was never opened".
+    @Test
+    fun withoutUsageAccessAskingForEventsFailsInsteadOfFindingNone() {
+        // "default": never granted. "ignore": switched off again in the settings.
+        for (mode in listOf("default", "ignore")) {
+            shell("appops set ${context.packageName} GET_USAGE_STATS $mode")
+            waitForUsageAccess(granted = false)
+            assertFailsWith<SecurityException>(mode) {
+                runBlocking { UsageStatsSource(context, setOf("example.app")).events(0, System.currentTimeMillis()) }
+            }
+        }
     }
 
     @Test
