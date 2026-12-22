@@ -5,6 +5,9 @@ package io.github.devziyad.tether.core.saf
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import io.github.devziyad.tether.core.model.SaveFile
 import io.github.devziyad.tether.core.storage.SaveTree
 import io.github.devziyad.tether.core.storage.StagedNames
@@ -81,6 +84,20 @@ public class SafSaveTree(
             // Some providers silently pick another name; take that back.
             DocumentsContract.renameDocument(resolver, renamed, from.substringAfterLast('/'))
             throw IOException("The storage provider did not rename '$from' to '$to'")
+        }
+    }
+
+    // Only the file can be flushed: Android gives an app no way to open the folder itself.
+    override fun flush(path: String) {
+        val id = walkToFile(path) ?: throw FileNotFoundException(path)
+        val file = resolver.openFileDescriptor(docUri(id), "r") ?: throw IOException("Could not open $path")
+        file.use {
+            try {
+                Os.fsync(it.fileDescriptor)
+            } catch (e: ErrnoException) {
+                // A storage app that hands out a pipe instead of a real file (a cloud drive) has nothing to flush.
+                if (e.errno !in CANNOT_FLUSH) throw IOException("Could not write $path to the storage", e)
+            }
         }
     }
 
@@ -196,6 +213,7 @@ public class SafSaveTree(
     private companion object {
         const val MIME_BINARY = "application/octet-stream"
         const val MAX_DEPTH = 16
+        val CANNOT_FLUSH = setOf(OsConstants.EINVAL, OsConstants.ENOSYS, OsConstants.EOPNOTSUPP, OsConstants.EROFS)
         const val CANNOT_RENAME = "This folder's storage app cannot rename files, so saves cannot be replaced safely"
 
         // Column positions in the projection used by children().

@@ -205,6 +205,8 @@ public class SyncEngine(
             from: String,
             to: String,
         ): Unit = throw UnsupportedOperationException("read-only view")
+
+        override fun flush(path: String): Unit = throw UnsupportedOperationException("read-only view")
     }
 
     /**

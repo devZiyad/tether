@@ -49,6 +49,7 @@ class TestDocumentsProvider : DocumentsProvider() {
         mode: String,
         signal: CancellationSignal?,
     ): ParcelFileDescriptor {
+        if (givesPipes) return ParcelFileDescriptor.createPipe()[0]
         val flags =
             when (mode) {
                 "r" -> ParcelFileDescriptor.MODE_READ_ONLY
@@ -129,6 +130,9 @@ class TestDocumentsProvider : DocumentsProvider() {
 
         /** Some storage apps cannot rename; set back by each test that changes it. */
         var canRename = true
+
+        /** Cloud drives hand out a pipe instead of a real file; set back by each test that changes it. */
+        var givesPipes = false
 
         private val ROOT_COLUMNS =
             arrayOf(Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_FLAGS)

@@ -20,6 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -202,6 +204,35 @@ class SafSaveTreeTest {
         write(t, StagedNames.new("a.sav"), byteArrayOf(1))
         assertEquals(emptyList(), tree().list())
         assertTrue(t.exists(StagedNames.new("a.sav")))
+    }
+
+    @Test
+    fun aFileCanBeFlushedAlsoAfterARename() {
+        val t = tree()
+        write(t, "a.sav", byteArrayOf(1, 2))
+        t.flush("a.sav")
+        t.rename("a.sav", "b.sav")
+        t.flush("b.sav")
+        assertContentEquals(byteArrayOf(1, 2), read(tree(), "b.sav"))
+        assertFailsWith<IOException> { t.flush("a.sav") }
+    }
+
+    @Test
+    fun aStorageAppThatCannotFlushIsNotAnError() {
+        val t = tree()
+        write(t, "a.sav", byteArrayOf(1))
+        TestDocumentsProvider.givesPipes = true
+        try {
+            t.flush("a.sav")
+        } finally {
+            TestDocumentsProvider.givesPipes = false
+        }
+    }
+
+    /** What SnapshotStore relies on in Tether's own storage: Android lets an app flush the names in its own folders. */
+    @Test
+    fun anOwnFolderCanBeFlushed() {
+        FileChannel.open(storeDir.toPath(), StandardOpenOption.READ).use { it.force(true) }
     }
 
     @Test

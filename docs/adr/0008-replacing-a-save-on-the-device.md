@@ -47,6 +47,15 @@ temporary names and read back. A full disk or a lost folder shows up there, whil
 Tether's own storage says what is being replaced and with which snapshots. The files are then swapped by renaming,
 checked, and the note is removed. If a step fails, the save is put back.
 
+**Power loss.** Each new file is flushed to the storage (`fsync`) before it gets the save's name, and again after the
+renaming, before the note is removed. The note, the snapshots and the names in Tether's own storage are flushed too. So
+after a power cut the save is the old one, the new one, or known to be unfinished and repaired at the next start.
+
+**Temporary files.** They are called `<file>.tether-new` and `<file>.tether-old`. No listing of a save shows them, also
+not for a pattern that matches the whole folder, so they are never in a snapshot, a hash, an upload or a scan. The note
+names them before they exist, and the next start removes them. Any that are forgotten are removed by the next restore of
+that game.
+
 **6. An interrupted restore is found at the next start and before every sync.** It is finished if every file was already
 replaced, otherwise undone from the snapshot. Until that has worked, the game is not synced, so a half-written save is
 never uploaded, and a scan leaves its folder alone. If the game's app was opened since, or something wrote to the save,
@@ -62,6 +71,13 @@ as a snapshot.
 - Between the last check and the end of the renaming there is a short moment in which a game could still open. Android
   has no way to lock it out.
 - Usage events are read for the last three days. On a device that has been on for longer, Tether cannot tell, so it asks.
+- What Android cannot guarantee after a power cut: an app can flush a file it got from a storage app, but not the folder,
+  so whether a rename or a deletion lasts is up to the file system. ext4 and f2fs (internal storage) keep a rename when
+  the file is flushed after it. An SD card (exFAT or FAT) has no journal and may lie about having written, and a cloud
+  drive cannot be flushed at all. The deletion of a temporary file can be undone; that is harmless, see above.
+- Other apps do see the temporary files for the moment they exist: a tool that syncs the same folder may copy them.
+- If Tether's data is deleted while a restore is unfinished, nobody knows the note any more. The previous file may then
+  still be there as `<file>.tether-old`, and has to be renamed by hand.
 - A storage app that cannot rename files is refused: nothing is replaced there.
 - A device that is never used through Play, a frontend or "Sync now" keeps its old save. The notification says so.
 - An unfinished upload by a PC is still not detected (ADR 0007).

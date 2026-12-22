@@ -577,6 +577,9 @@ Fixed on `fix/v0.4.2` (local, not on a phone yet):
 - [x] 6 S. With the clock set back, the snapshot that undoes a restore was deleted at once.
 - [x] 7 S. "Is the game open?" was checked only before the download, and never for a manual restore.
 - [x] 8 S. A full disk, lost access or an outdated conflict choice stopped the batch, crashed, or left a file empty.
+      Follow-up of the maintainer's review (2026-12-22): new files are flushed before and after the renaming, so a power
+      cut cannot leave an empty save; a repair by hand that dies leaves no temporary file behind; a temporary file that
+      a power cut brought back no longer blocks the next restore.
 - [x] 10 S. Play within 20 s of closing the game skipped the sync silently.
 - [x] 11 S. Clean-up deleted the data of a snapshot whose manifest it could not read.
 - [x] 14. Some errors after a game closed left no line in the Sync log.
@@ -588,7 +591,25 @@ Fixed on `fix/v0.4.2` (local, not on a phone yet):
 Planned for v0.4.3:
 
 - [ ] 4 S. Unfinished Steam uploads from a PC are not detected (see above).
-- [ ] 12 S. A save can be captured while the game writes it.
+- [ ] 12 S. A save can be captured while the game writes it, **or after the game crashed while saving** (added by the
+      maintainer 2026-12-22). Proposal, nothing is built and nothing is approved yet:
+      1. *Wait until the files are still.* Before a snapshot for an upload, list names, sizes and times twice, 10 s apart,
+         and once more after the copy. Anything different: try again for up to 2 minutes, then leave it to the next
+         background sync with a line in the Sync log. Never asks the user.
+      2. *Keep a suspicious save back.* Compare with the snapshot that was last synced. Suspicious: a file that had
+         content is now empty, or has less than half its size. Then nothing is uploaded, to the server or Steam. The last
+         good snapshot is protected from clean-up, the new state is kept as a snapshot too, and the game page and one
+         notification ask: "Upload anyway" or "Put the last good save back". The answer counts for exactly that content,
+         so it is asked once.
+      3. *Optional checks per format*, as data in the registry: first bytes, smallest size, fixed size. A failed check
+         only leads to the question of step 2, it never blocks. "Does this Hollow Knight save decode?" needs code, so it
+         waits for the Phase 4 transform, which decodes that format anyway.
+      - *False warnings (estimates, not measured):* step 1 never warns. Step 2: none for fixed-size saves (cartridge
+        saves, memory cards); about one per new game started over an old slot or per deleted slot where the size follows
+        the progress; possibly often for a whole-folder save that also holds logs or caches, so such folders need
+        patterns that leave those out, or the rule must look only at the total size. Before choosing the limit, count
+        how often it would have warned on the snapshots a device already has (only counts, no content).
+      - *Not caught:* a damaged file that keeps its size, unless a check of step 3 knows the format.
 - [ ] 13 S. Two folders with the same game and format.
 - [ ] 17. Play is shown for games that no installed app can open.
 - [ ] 18. Rotating the screen clears half-filled forms.

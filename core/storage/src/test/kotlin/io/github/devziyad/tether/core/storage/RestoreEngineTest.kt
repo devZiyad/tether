@@ -382,7 +382,7 @@ class RestoreEngineTest {
     private fun interruptedAfterTheFirstFile(): InMemorySaveTree {
         val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
         val inner = InMemorySaveTree(bytes(before))
-        val steps = 3 + 2 // three new files prepared, then one file swapped
+        val steps = 2 * 4 + 3 + 2 // leftovers of four files removed, three files prepared, then one file swapped
         runCatching { engine.restore(snap.snapshotId, DiesAfter(inner, steps) { Error("killed") }) }
         assertTrue(store.pendingRestores().single().swapping)
         return inner
@@ -403,6 +403,137 @@ class RestoreEngineTest {
         val kept = copy.files.single { it.path == "same" }
         assertEquals("played on", String(store.openBlob(kept.sha256).use { it.readBytes() }))
     }
+
+    /** Not an Exception: Tether does not get to react to it. */
+    private class NoPower : Error()
+
+    /**
+     * Storage that loses power after [steps] changes. Like ext4 and f2fs, it keeps what was flushed, and flushing a
+     * file also keeps every rename and deletion before it. The rest is lost in one of two ways ([cut]).
+     */
+    private class PowerCut(
+        private val inner: InMemorySaveTree,
+        private var steps: Int,
+    ) : SaveTree by inner {
+        private var kept = inner.snapshot()
+        private val unflushed = mutableSetOf<String>()
+        var died = false
+            private set
+
+        private fun step() {
+            if (steps-- <= 0) {
+                died = true
+                throw NoPower()
+            }
+        }
+
+        private fun withoutUnflushedContent() =
+            inner.snapshot().mapValues { if (it.key in unflushed) ByteArray(0) else it.value }
+
+        /** What is there after the power is back: old names, or the new names with nothing in the unflushed files. */
+        fun cut(newNames: Boolean) = InMemorySaveTree(if (newNames) withoutUnflushedContent() else kept)
+
+        override fun openWrite(path: String): OutputStream {
+            step()
+            unflushed += path
+            return inner.openWrite(path)
+        }
+
+        override fun delete(path: String) {
+            step()
+            inner.delete(path)
+            unflushed -= path
+        }
+
+        override fun rename(
+            from: String,
+            to: String,
+        ) {
+            step()
+            inner.rename(from, to)
+            if (unflushed.remove(from)) unflushed += to
+        }
+
+        override fun flush(path: String) {
+            step()
+            inner.flush(path)
+            unflushed -= path
+            kept = withoutUnflushedContent()
+        }
+    }
+
+    private fun afterEveryPowerCut(
+        newNames: Boolean,
+        firstDeath: Int? = null,
+    ) {
+        var steps = 0
+        do {
+            val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
+            var storage = PowerCut(InMemorySaveTree(bytes(before)), firstDeath ?: steps)
+            runCatching { engine.restore(snap.snapshotId, storage) }
+            if (firstDeath != null) {
+                storage = PowerCut(storage.cut(newNames), steps)
+                store.pendingRestores().forEach { runCatching { engine.recover(it, storage) } }
+            }
+            val tree = storage.cut(newNames)
+            store.pendingRestores().forEach { assertTrue(engine.recover(it, tree) != Recovery.NEEDS_USER, "$steps") }
+            // Temporary files may survive (their deletion was lost); they are never part of the save.
+            assertBeforeOrAfter(InMemorySaveTree(tree.list().associate { it.path to tree.snapshot()[it.path]!! }))
+            steps++
+        } while (storage.died)
+        assertTrue(steps > 5, "only $steps steps")
+    }
+
+    @Test
+    fun aPowerCutThatLosesUnflushedContentNeverLeavesAnEmptySave() = afterEveryPowerCut(newNames = true)
+
+    @Test
+    fun aPowerCutThatLosesTheLastRenamesNeverLeavesAMixedSave() = afterEveryPowerCut(newNames = false)
+
+    @Test
+    fun aPowerCutDuringTheRepairIsRepairedToo() {
+        for (firstDeath in 7..12) {
+            afterEveryPowerCut(newNames = true, firstDeath)
+            afterEveryPowerCut(newNames = false, firstDeath)
+        }
+    }
+
+    /** A power cut can bring back files whose deletion was not written yet, when their note is already gone. */
+    @Test
+    fun forgottenTemporaryFilesDoNotBlockTheNextRestoreAndAreRemovedByIt() {
+        val snap = store.create(InMemorySaveTree(bytes(after)), "g", "fmt", SnapshotReason.MANUAL)
+        val forgotten = mapOf(StagedNames.old("a") to "old", StagedNames.new("b") to "", StagedNames.new("same") to "x")
+        val tree = InMemorySaveTree(bytes(before + forgotten))
+        engine.restore(snap.snapshotId, tree)
+        assertSameContent(bytes(after), tree)
+    }
+
+    @Test
+    fun aRepairByHandThatDiesLeavesNoTemporaryFiles() {
+        var steps = 0
+        do {
+            val tree = interruptedAfterTheFirstFile()
+            val pending = store.pendingRestores().single()
+            tree.openWrite("same").use { it.write("played on".toByteArray()) }
+            val dying = DiesAfter(tree, steps++) { Error("killed again") }
+            runCatching { engine.recover(pending, dying, force = true) }
+            // "same" was not part of the restore. Its content comes back without Tether, so nothing prepares it again.
+            tree.openWrite("same").use { it.write("same".toByteArray()) }
+            store.pendingRestores().forEach { engine.recover(it, tree, force = true) }
+            assertBeforeOrAfter(tree)
+        } while (dying.died)
+        assertTrue(steps > 5, "only $steps steps")
+    }
+
+    @Test
+    fun aWholeFolderSaveNeverContainsTemporaryFilesWhereverTheAppDies() =
+        atEveryStep({ Error("killed") }) { tree ->
+            val whole = FilteredSaveTree(tree, listOf("**"))
+            val snapshot = store.create(whole, "whole", "fmt", SnapshotReason.MANUAL)
+            val seen = (whole.list().map { it.path } + snapshot.files.map { it.path }).toSet()
+            assertTrue((before.keys + after.keys).containsAll(seen), "$seen")
+            store.pendingRestores().forEach { engine.recover(it, tree) }
+        }
 
     @Test
     fun theSnapshotsAnUnfinishedRestoreNeedsAreNotDeleted() {

@@ -45,6 +45,13 @@ public interface SaveTree {
         from: String,
         to: String,
     )
+
+    /**
+     * Makes the content of the file at [path], and the name it has now, survive a power cut, as far as the storage can.
+     * Throws [java.io.IOException] if writing it out failed. Storage that has no such operation (a cloud drive) is not
+     * an error: nobody can do better there.
+     */
+    public fun flush(path: String)
 }
 
 /** The names of the files Tether puts next to a save file for the moment in which it replaces it. */
@@ -88,6 +95,8 @@ public class FilteredSaveTree(
         from: String,
         to: String,
     ): Unit = delegate.rename(requireMatch(from), requireMatch(to))
+
+    override fun flush(path: String): Unit = delegate.flush(requireMatch(path))
 
     private fun requireMatch(path: String): String {
         val file = StagedNames.saveFileOf(path)

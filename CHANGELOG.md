@@ -28,6 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is found at the next start and finished or undone from the snapshot, and the game is not synced until then.
 - A full disk or a folder that disappears no longer leaves an empty or partial save. New files are written beside the save
   and checked before they take its place.
+- A power cut while a save is replaced can no longer leave it empty: new files are flushed to the storage before they take
+  its place. Temporary files that a crash left behind are always removed, and never block a later restore.
 - "Keep this one, and also keep mine" now really pins your copy, so clean-up never removes it.
 - The snapshot that undoes a restore was deleted at once if the device's clock had been set back.
 - Clean-up no longer deletes save data that a snapshot it could not read may still need.

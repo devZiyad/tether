@@ -6,6 +6,7 @@ import io.github.devziyad.tether.core.model.SaveFile
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -57,6 +58,12 @@ public class DirectorySaveTree(
         to: String,
     ) {
         Files.move(resolve(from), resolve(to)) // never over an existing file
+    }
+
+    override fun flush(path: String) {
+        val file = resolve(path)
+        FileChannel.open(file, StandardOpenOption.WRITE).use { it.force(true) }
+        flushFolder(file.parent)
     }
 
     private fun resolve(path: String): Path {

@@ -71,10 +71,10 @@ public enum class Recovery {
  *
  * 1. verify all blobs of the snapshot (nothing is touched if any is bad),
  * 2. snapshot the current state as [SnapshotReason.PRE_RESTORE],
- * 3. write every file that differs **next to** the save under a temporary name and read it back. A full disk shows up
- *    here, where the save is still untouched,
+ * 3. write every file that differs **next to** the save under a temporary name, flush it and read it back. A full disk
+ *    shows up here, where the save is still untouched,
  * 4. ask the caller one last time and check that the save is still the one of step 2,
- * 5. swap the files by renaming, which needs no space, and compare the result with the snapshot's set hash,
+ * 5. swap the files by renaming, which needs no space, compare the result with the snapshot's set hash and flush it,
  * 6. on any failure, rename the previous files back (and verify that too).
  *
  * From step 3 on a [PendingRestore] note is on disk. If the app dies in between, the note is still there at the next
@@ -83,6 +83,7 @@ public enum class Recovery {
  * The [SaveTree] should already be limited to the location's file patterns (see [FilteredSaveTree]), so unrelated
  * files in the same folder are never deleted. Modification times are not restored (SAF cannot set them).
  */
+@Suppress("TooManyFunctions") // the steps of one operation and of its repair
 public class RestoreEngine(
     private val store: SnapshotStore,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -142,6 +143,7 @@ public class RestoreEngine(
         val prepared = Prepared(tree, previous, target, note)
         try {
             store.putPending(note)
+            sweep(tree, previous)
             note.files.forEach { file -> file.after?.let { stage(tree, file.path, it) } }
         } catch (e: Exception) {
             prepared.discard()
@@ -176,6 +178,7 @@ public class RestoreEngine(
                 store.putPending(running)
                 note.files.forEach { swap(tree, it) }
                 check(SaveSetHasher.hash(tree).setHash == target.setHash) { "The save does not match the snapshot" }
+                flushSwapped(tree, note)
             } catch (e: Exception) {
                 val rolledBack = runCatching { undo(running, tree, previous) }.isSuccess
                 throw failure(previous, rolledBack, e)
@@ -203,11 +206,18 @@ public class RestoreEngine(
         val finished = store.get(pending.targetId)?.setHash == now.setHash
         val foreign = !finished && writtenSince(pending, now.files.associate { it.path to it.sha256 })
         return when {
-            finished -> Recovery.FINISHED.also { clean(tree, pending) }
+            finished -> {
+                // An earlier repair by hand may have died while it prepared a file that the note does not name.
+                store.get(pending.previousId)?.let { sweep(tree, it, except = pending) }
+                flushSwapped(tree, pending)
+                clean(tree, pending)
+                Recovery.FINISHED
+            }
             foreign && !force -> Recovery.NEEDS_USER
             else -> {
                 val previous =
                     store.get(pending.previousId) ?: throw RestoreException.SnapshotNotFound(pending.previousId)
+                sweep(tree, previous, except = pending)
                 if (foreign) {
                     val reason = SnapshotReason.CONFLICT_COPY
                     store.create(tree, pending.gameId, pending.format, reason, pending.place?.runner)
@@ -269,6 +279,7 @@ public class RestoreEngine(
     ) {
         val staged = StagedNames.new(path)
         store.openBlob(sha256).use { input -> tree.openWrite(staged).use { out -> input.copyTo(out) } }
+        tree.flush(staged) // before it can get the name of the save: a power cut must not leave that empty
         if (shaOf(tree, staged) != sha256) throw IOException("The new file for $path was not written correctly")
     }
 
@@ -285,6 +296,38 @@ public class RestoreEngine(
         if (file.after != null) tree.rename(StagedNames.new(file.path), file.path)
     }
 
+    /** Makes the new names of a finished swap last. Until then the note must stay: a power cut can take them back. */
+    private fun flushSwapped(
+        tree: SaveTree,
+        note: PendingRestore,
+    ) {
+        for (file in note.files) {
+            val now = if (file.after != null) file.path else StagedNames.old(file.path)
+            if (tree.exists(now)) tree.flush(now)
+        }
+    }
+
+    /**
+     * Removes temporary files of the save [of] that no note explains any more: a power cut can bring back files whose
+     * deletion was not written yet. Those of [except] are still needed.
+     */
+    private fun sweep(
+        tree: SaveTree,
+        of: SnapshotManifest,
+        except: PendingRestore? = null,
+    ) {
+        val needed =
+            except
+                ?.files
+                .orEmpty()
+                .map { it.path }
+                .toSet()
+        for (path in of.files.map { it.path }.filter { it !in needed }) {
+            tree.delete(StagedNames.new(path))
+            tree.delete(StagedNames.old(path))
+        }
+    }
+
     /** Puts [previous] back, whatever part of the swap had happened, verifies it and removes the note. */
     private fun undo(
         note: PendingRestore,
@@ -294,7 +337,12 @@ public class RestoreEngine(
         for (file in note.files) {
             val old = StagedNames.old(file.path)
             if (file.before == null) {
-                tree.delete(file.path)
+                // Renamed instead of deleted, because only that can be flushed.
+                if (tree.exists(file.path)) {
+                    tree.delete(StagedNames.new(file.path))
+                    tree.rename(file.path, StagedNames.new(file.path))
+                    tree.flush(StagedNames.new(file.path))
+                }
             } else if (tree.exists(old)) {
                 tree.delete(file.path)
                 tree.rename(old, file.path)
@@ -303,6 +351,7 @@ public class RestoreEngine(
             }
         }
         check(SaveSetHasher.hash(tree).setHash == previous.setHash) { "The previous save could not be put back" }
+        note.files.filter { it.before != null }.forEach { tree.flush(it.path) }
         clean(tree, note)
     }
 

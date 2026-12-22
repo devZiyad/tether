@@ -51,4 +51,8 @@ public class InMemorySaveTree(
         files[to] = files.remove(from) ?: throw FileNotFoundException(from)
         clock++
     }
+
+    override fun flush(path: String) {
+        if (path !in files) throw FileNotFoundException(path)
+    }
 }

@@ -21,6 +21,20 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
+ * Makes the names in [folder] survive a power cut: flushing a file writes its content, not always the name it was just
+ * given. Not every system can open a folder for this; then the names are written a little later by themselves.
+ */
+internal fun flushFolder(folder: Path) {
+    try {
+        FileChannel.open(folder, StandardOpenOption.READ).use { it.force(true) }
+    } catch (
+        @Suppress("SwallowedException") e: IOException, // see above
+    ) {
+        return
+    }
+}
+
+/**
  * Content-addressed local snapshot store (SPEC section 3):
  *
  * ```
@@ -131,6 +145,7 @@ public class SnapshotStore(
             while (buffer.hasRemaining()) channel.write(buffer)
             channel.force(true)
         }
+        flushFolder(objects) // a manifest must never outlive the content it names
         writeAtomically(sets.resolve("${manifest.snapshotId}.json"), manifest.toJson().toByteArray())
     }
 
@@ -341,6 +356,7 @@ public class SnapshotStore(
         try {
             Files.write(temp, bytes)
             moveIntoPlace(temp, target)
+            flushFolder(target.parent)
         } finally {
             Files.deleteIfExists(temp)
         }
