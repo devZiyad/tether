@@ -558,9 +558,34 @@ change and Steam logon needs the maintainer's approval first.
           an interface, so another one can replace it.
         - **Access is decided per game, by a real read test**, never per device or model.
         - **Shizuku is mentioned only when a game needs it**, and always with "keep exporting by hand" as a choice.
+      - **PServer: Tether does not use it** (maintainer, 2026-12-23). PServer, on AYN and Retroid stock firmware, is
+        reported to run commands as root for any app without checking the caller. Sources, given by the maintainer and not
+        reviewed: <https://github.com/The412Banner/Odin3Portal-Tools>, <https://github.com/AurelioB/ClusterTune>
+        - Reasons: an update may close it; LineageOS reportedly lacks it; root raises the damage of any path bug; files
+          can end up with the wrong owner.
+        - Revisit only if a wanted port is confirmed to save in `/data/data`, with its own ADR and the maintainer's
+          approval.
+        - The order above stays; "root" there means root that the user granted. On the Odin 3, all-files access is probed
+          first.
+      - **Threat model: firmware where any app can become root** (from the code, 2026-12-23; no attack was tried). There,
+        any installed app may read Tether's private data, whether or not Tether uses PServer:
+        - *Readable directly:* snapshots, the database (games, play sessions, folder addresses, Steam account name and id,
+          sync log) and the server's address. None of these is encrypted by Tether.
+        - *Encrypted, but not safe from root:* the Steam sign-in token and the server's user name and password. The
+          Keystore key is created as not exportable, but it needs no screen unlock. Root can act as Tether and ask the
+          Keystore to decrypt, or read the token from memory while Tether runs. So count both as readable.
+        - *What the Steam token gives:* a sign-in without password or Steam Guard code, from another machine too as far as
+          we know (not tested). The token in our tests (ADR 0007) had about 210 days left and the audience `client, web,
+          renew, derive`, so it is not limited to Steam Cloud and probably also works for Steam's website. Which account
+          actions Steam still asks to confirm is not checked.
+        - *What it does not give:* the Steam password, which is never stored, or Steam Guard codes.
+        - *Signing out in Tether does not cancel a stolen token.* The user has to remove the device in Steam's settings.
+        - To weigh in the ADR: a key that needs the screen lock would stop background sync and still not stop root while
+          Tether runs. Users are told in `docs/steam.md`; whether the app should say it too is open.
 - [ ] **Welcome screen**, planned together with privileged access (maintainer, 2026-12-22). Steps: save folder, usage
       access, notifications, server or Steam. Every step can be skipped, and the screen can be opened again from the
-      settings. It does not ask for Shizuku: that comes up per game, as above.
+      settings. It does not ask for Shizuku: that comes up per game, as above. Added 2026-12-23: an optional step for the
+      ROMs folder.
 - [ ] **Snapshot storage**, after v0.4.3 and together with the welcome screen (maintainer, 2026-12-22; plan only, not
       approved to build). **It starts with an ADR.**
       - An automatic limit by count **and** total size, with a setting per game. The default count stays 20, and a total
@@ -584,6 +609,9 @@ change and Steam logon needs the maintainer's approval first.
       v0.4.2 only warns next to the Steam Cloud switch (`UnfinishedUploadWarningTest`); the **real fix is planned for
       v0.4.3**, with an approved test on the alt and the maintainer's PC. **Phase 4 waits for it.**
 - **Direction (maintainer, 2026-12-22):** no new features until what exists is verified.
+- **New direction (maintainer, 2026-12-23; planned, not approved to build):** vision, stages, order, SDK, library service,
+  game files, art and identification are in [`docs/integration/roadmap.md`](integration/roadmap.md), "Direction". The
+  name "Tether" and the app id are settled.
 
 #### Audit of v0.4.1/v0.4.2 and its fixes (2026-12-22)
 

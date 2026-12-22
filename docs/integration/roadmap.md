@@ -7,6 +7,113 @@ implemented today is described in [`frontends.md`](frontends.md) (the `SYNC_THEN
 The projects named below were described by the maintainer. Their code has **not** been reviewed here, and facts about
 them (licenses, catalogs, issue numbers) should be checked before anyone relies on them.
 
+## Direction (maintainer, 2026-12-23)
+
+Status of this whole section: **planned, not approved to build.** Where a numbered section below says something else,
+this one wins.
+
+**Vision.** Set something up once, and every Android gaming app can use it. Users come first: Tether must be useful even
+if no developer ever adopts the SDK.
+
+### Stages and order
+
+1. **Works alone:** save sync, direct save access, our own emulator profiles, a shared art folder, playtime.
+2. **Open data and small libraries that do not need Tether installed:** save locations, game identification, launch
+   settings.
+3. **SDK:** accounts, game files, sync status, and the library service.
+
+| Order | What | Stage | Where it is planned |
+|---|---|---|---|
+| 1 | v0.4.2 | 1 | `docs/PROGRESS.md` |
+| 2 | v0.4.3 (save risks, snapshots, unfinished Steam uploads) | 1 | `docs/PROGRESS.md` |
+| 3 | Direct save access with the welcome screen, and snapshot storage | 1 | `docs/PROGRESS.md`, "Follow-ups found during v0.4.2" |
+| 4 | Phase 4, transforms. Still waits for the v0.4.3 save fixes | 1 | SPEC section 5 |
+| 5 | RomM as a save backend, after Phase 4 | 1 | [Section 9](#9-romm-two-separate-items-neither-approved-to-build), item 1 |
+| – | The rest of stage 1 (emulator profiles, art folder); its place around 4 and 5 is undecided | 1 | Below |
+| – | Stage 2, when first needed | 2 | Below |
+| – | Stage 3, SPEC Phase 5. RomM as a source of game files belongs here | 3 | Below, and section 9, item 2 |
+
+### Save sync
+
+- It never needs the SDK. (Saves in an app's private storage stay out of reach without the port's help, see 1.1.)
+- Emulator profiles are our own and verified by us. No data is copied from Cocoon.
+- Frontends use intents and a small status query first, before any SDK.
+
+### SDK
+
+- **v1: the Steam sign-in state and game files.** Achievements and presence come later.
+- **First user: the maintainer's Necesse port. Then the Celeste port**, after asking its maintainer. It is always optional
+  for the port.
+- Apps never get store credentials. The user approves each app and each game. (The library service below is approved per
+  app, system and type instead.)
+- It stays in this repo until Necesse uses it and the API is stable, then it moves to its own repo.
+
+### Library service (SDK, stage 3; which SDK version is undecided)
+
+- The user sets the folders once in Tether: ROMs per system, BIOS, saves, save states, art. An emulator or port asks for
+  what it needs and sets itself up.
+- Requests are per system and per type, such as "PSP ROMs" or "PS2 BIOS". The user approves each app once and can revoke
+  it. ROMs and BIOS are read-only; the save folder is read and write.
+- A port still gets only one approved file. An emulator gets its own system's folder and game list, never the rest of the
+  library.
+- **Saves folder:** Tether suggests one it can sync directly, so neither Shizuku nor save rules are needed. The user can
+  always choose another.
+- Missing things are reported clearly ("no PS2 BIOS found"). Tether never provides or links to ROMs or BIOS files.
+- The emulator must still work without Tether.
+- Tether does not install emulators or change their graphics, driver or performance settings.
+- **Before the ADR, test how access can be handed over on Android 10 to 17:** passing on a folder grant, Tether's own file
+  provider, or opening the picker at the right folder. Include whether access survives a restart, whether it can be
+  revoked, and the speed with large ISO files.
+- **First tests:** our sample app, then one open-source emulator whose maintainer is interested.
+
+### Game files
+
+- One interface, with sources as plug-ins:
+  - *Console games:* the local ROMs folder, then RomM.
+  - *PC games:* files the user already has (a folder, zip or installer from any store), then Steam, GOG, itch.io. Epic and
+    Amazon only on demand.
+- **ROMs folder:** chosen by the user, read-only, an optional welcome step. Tether already has ROM folders (Phase 1, used
+  to match saves), but it asks for write access to them today; that has to become read-only.
+- **Matching:** by hash, after narrowing by type and size. Results are cached. Zips and the N64 byte orders are handled
+  (zips: see also "Zipped ROMs" in `docs/PROGRESS.md`). For each port, the accepted stores, versions and hashes are
+  recorded. If the user has the wrong one, Tether says what they have and what is needed.
+- The port gets only the approved file, never the folder or the file list.
+- **Downloads:** only games the account can access, verified, resumable, with a free-space check. Tether never provides or
+  links to ROMs.
+- **An ADR comes first:** JavaSteam's depot downloader (license, size, memory), handing files to apps, and the account
+  risk. Each new store needs its own investigation.
+
+### Game art
+
+- Scraped once into a folder the user chooses, in ES-DE's `downloaded_media` layout, so frontends that read it work
+  without the SDK. Uninstalling a frontend never touches it, so the folder must not be inside an app's own folder
+  (`Android/data`), which Android deletes with the app.
+- **Investigate first:** which frontends read that layout; ScreenScraper's terms and our own developer login (the source is
+  public, so a login shipped in the app cannot stay secret); SteamGridDB's terms; caching rules.
+
+### RetroAchievements
+
+Tether does not rebuild it: rcheevos exists and must run inside the emulator. Only a shared sign-in is investigated, and
+RetroAchievements is asked first.
+
+### Game identification
+
+Its own module without Android or Tether dependencies, made when it is first needed. Before writing any reader, check the
+licenses of existing open-source ones, including <https://github.com/sargunv/handheld-launcher> (a possible partner).
+
+### Left alone
+
+Installing and configuring emulators (EmuDeck), per-game settings (EmuReady, link only), RetroAchievements logic, and GPU
+drivers.
+
+### Still open
+
+- The license of the stage 2 libraries and data. The app's modules are GPL-3.0-or-later and the registry data is
+  CC-BY-SA-4.0 (SPEC section 9), which may keep some apps from using them.
+- Whether save states are synced too, or only their folder is shared.
+- How Tether recognises a BIOS file, with our own verified facts.
+- What the SDK does with sessions and with saves in private storage (1.1), which v1 leaves out.
+
 ## 1. Integration tiers (best first; they stack)
 
 Every tier is optional. No design may require a port, a launcher, a frontend or a user to change what they already do
@@ -28,7 +135,7 @@ redistributes someone else's project.
 | 0 | Nothing | The user grants the port's save folder in Tether and picks the runner or game | Works today |
 | 1 | Starts the port through `SYNC_THEN_LAUNCH` when Tether is installed, a normal launch otherwise | Pulls before the port starts, pushes after it exits | Works today (`frontends.md`) |
 | 2 | **Register port**: tells Tether the port's package, its Steam app id (launchers that copy files from Steam know it) and its save folder | Sets up the game and the runner, links the game to Steam Cloud, opens the folder picker **pre-pointed at the right folder**; the user only confirms the grant | New API (Phase 5) |
-| 3 | Asks Tether for a game's sync status and shows it ("Synced 2 min ago", "Conflict") | Answers with a small read-only status | New API (Phase 5) |
+| 3 | Asks Tether for a game's sync status and shows it ("Synced 2 min ago", "Conflict") | Answers with a small read-only status | New API, before the SDK (see "Direction"). Who may ask needs a design |
 
 Rules for levels 2 and 3, carried over from the SDK design:
 
@@ -69,7 +176,7 @@ All four are described as GPL-3.0 Android projects (to verify).
 - **PORTAL** (`github.com/montotech/PORTAL`): a native-port launcher.
 - **Frontends** (Cocoon, ES-DE, Daijishō and similar): `SYNC_THEN_LAUNCH`, as in `frontends.md`.
 
-**First SDK-adoption candidate: HK: Dual Souls, the Hollow Knight PC port** (installed through DroidDeck; reported by the
+**A later SDK candidate, after Necesse and Celeste: HK: Dual Souls, the Hollow Knight PC port** (installed through DroidDeck; reported by the
 maintainer, not reviewed in code here). It keeps its saves in `Android/data` (seen through adb on the maintainer's S23,
 2026-12-21), which Android 11 and later do not let the user grant in the folder picker, and it offers only per-slot import
 and export (slots 1 to 4). So no folder grant can reach them and syncing needs a manual export and import. It is also the Phase 3 acceptance
@@ -109,11 +216,11 @@ Each needs a short design before anyone builds it.
 
 A per-game card with the game's hero image as the background and the name in front.
 
-- **Sources:** SteamGridDB and ScreenScraper, using the **user's own API keys**, entered in settings and stored
-  encrypted.
-- **Art is fetched per user and cached on the device only.** Tether never redistributes art, and nothing is fetched
-  until the user adds a key (opt-in network use).
-- To settle in the design: the cache size and how it is cleared, and each source's terms for personal use.
+- **Sources:** SteamGridDB and ScreenScraper. Whose login is used (the user's own key, Tether's developer login, or both)
+  depends on the investigation in "Direction", Game art. A user's key is stored encrypted.
+- **Art is fetched per user and stays on the device**, in the shared art folder. Tether never redistributes art, and
+  nothing is fetched until the user turns it on (opt-in network use).
+- To settle in the design: the size of the folder and how it is cleared.
 
 
 ## 6. Catalog idea: suggest game profiles from launcher catalogs
@@ -138,12 +245,12 @@ save formats, hashes or app ids (CLAUDE.md).
 
 ## 8. Parked (only if a real need appears)
 
-**Game-file acquisition as an SDK service.** Many ports and launchers each implement their own Steam login, game-file
+**Game-file acquisition as an SDK service.** *No longer parked: since 2026-12-23 it is part of SDK v1 (planned, not
+approved to build), see "Direction", Game files. The reasons and limits below still count.* Many ports and launchers each implement their own Steam login, game-file
 download and per-port save sync, and none of these is stable. Evidence (reported by the maintainer, not reviewed in
 code here): on 2026-12-20 Recompa's Steam file download failed to fetch the maintainer's game files, and its recent
 commits show file downloading is still being reworked. A shared service in Tether's SDK (one login, one download path,
-saves handled by the save sync) could replace those per-launcher copies. It is **not scheduled and does not change
-Phase 3 or Phase 5 scope**; save sync stays first. It would reuse Tether's Steam session, so the account risks and
+saves handled by the save sync) could replace those per-launcher copies. Save sync stays first. It would reuse Tether's Steam session, so the account risks and
 disclosure in ADR 0007 apply to it too, and it needs its own decision before any design work: downloading game
 content is a larger step than syncing saves, and it must never bypass ownership or DRM.
 
@@ -155,14 +262,14 @@ the user already owns. The flow:
    game), not by name.
 2. Tether looks for it on the user's RomM server, using **the user's own API credentials**, kept encrypted on the
    device like the Steam token.
-3. Tether **verifies the hash** of what it found and hands the port the file's location.
+3. Tether **verifies the hash** of what it found and gives the port access to that one file.
 4. A ROM with the wrong hash (another region or revision) gets a **clear message** naming what is required and what
    was found. Never a silent mismatch, never a "close enough" file.
 
 This is cleaner than Steam depots: it is the user's own server and files, with no third-party download and no account
 risk of the kind ADR 0007 describes. Before any planning, **verify RomM's API** (how to authenticate, which endpoints
 list and download a ROM, whether files carry a hash that can be checked without downloading, and what a version change
-does to the API). Like the rest of this section it is not scheduled, and it needs its own decision before design work.
+does to the API). It comes after the local ROMs folder, and it needs its own decision before design work.
 
 A `steam_api` compatibility shim for ports that already call Steamworks (for example through steamworks4j): the port
 would call Steamworks as usual and the shim would forward cloud, achievements and presence to Tether's own Steam

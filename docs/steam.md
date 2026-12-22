@@ -51,6 +51,19 @@ security settings** after signing out, see below).
    sign out. The screen says so. (Tether tries to cancel it, but the real test showed it cannot tell which of the
    account's sign-ins is its own, and it never guesses; see the limits table below.)
 
+### On a device where other apps can get root
+
+Android keeps other apps out of Tether's data. That protection ends when an app has root. On a rooted device, such an app
+can read your saves and snapshots, and can very probably get your Steam sign-in token and your server's password too: the
+encryption does not stop root. Some handhelds (AYN and Retroid stock firmware, as reported; we have not checked it) let
+**any** installed app run commands as root.
+
+With the token, someone could be signed in as you without your password or a Steam Guard code, possibly for months and not
+only for Steam Cloud. They would not have your password: Tether never stores it.
+
+On such a device, install only apps you trust, or use Tether without Steam. If you think the token was taken, **remove the
+device in Steam's account security settings**; signing out in Tether is not enough.
+
 ## Steam Cloud sync, per game
 
 On the game's page, **Steam Cloud**:

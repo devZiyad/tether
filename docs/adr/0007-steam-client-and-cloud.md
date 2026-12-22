@@ -35,6 +35,7 @@ Two properties of Steam Cloud break the Phase 2 design (ADR 0005):
 4. **Login: QR first; credentials plus Steam Guard as the fallback.** Only the refresh token, the account name and the
    Steam Guard `guardData` are stored, through the existing Keystore-backed `SecretCipher`. The password is never
    stored and never logged. Access tokens stay in memory.
+   *(Correction 2026-12-23: the code stores the refresh token, account name, Steam id and `clientId`; no `guardData`.)*
 5. **Connection model: connect, log on, work, log off.** No permanent connection and no polling. The only exception
    is an active presence session. No periodic Steam sync by default.
    *(Changed by ADR 0008: a game switched on for Steam Cloud is part of the background sync, which only uploads.)*
