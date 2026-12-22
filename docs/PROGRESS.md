@@ -600,7 +600,7 @@ Planned for v0.4.3:
 
 - [ ] 4 S. Unfinished Steam uploads from a PC are not detected (see above).
 - [ ] 12 S. A save can be captured while the game writes it, **or after the game crashed while saving** (added by the
-      maintainer 2026-12-22). Proposal, nothing is built and nothing is approved yet:
+      maintainer 2026-12-22). **Design approved by the maintainer for v0.4.3 (2026-12-22); nothing is built yet:**
       1. *Wait until the files are still.* Before a snapshot for an upload, list names, sizes and times twice, 10 s apart,
          and once more after the copy. Anything different: try again for up to 2 minutes, then leave it to the next
          background sync with a line in the Sync log. Never asks the user.
@@ -615,8 +615,9 @@ Planned for v0.4.3:
       - *False warnings (estimates, not measured):* step 1 never warns. Step 2: none for fixed-size saves (cartridge
         saves, memory cards); about one per new game started over an old slot or per deleted slot where the size follows
         the progress; possibly often for a whole-folder save that also holds logs or caches, so such folders need
-        patterns that leave those out, or the rule must look only at the total size. Before choosing the limit, count
-        how often it would have warned on the snapshots a device already has (only counts, no content).
+        patterns that leave those out, or the rule must look only at the total size.
+      - *Required before the 50% limit is fixed:* count how often it would have warned on the snapshots a device already
+        has (only counts, no content), and choose the limit from that.
       - *Not caught:* a damaged file that keeps its size, unless a check of step 3 knows the format.
 - [ ] 13 S. Two folders with the same game and format.
 - [ ] 17. Play is shown for games that no installed app can open.
