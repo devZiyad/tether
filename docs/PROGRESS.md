@@ -635,19 +635,23 @@ Planned for v0.4.3:
         has (only counts, no content), and choose the limit from that.
       - *Not caught:* a damaged file that keeps its size, unless a check of step 3 knows the format.
 - [ ] 13 S. Two folders with the same game and format.
-- [ ] **Snapshots made by hand are never deleted automatically**, and the app shows how much space they use (maintainer,
-      2026-12-22; plan only, not approved to build). Today "Snapshot now" is treated like any other snapshot: it is
+- [ ] **"Snapshot now" pins the new snapshot**, and the app shows how much space pinned snapshots use (maintainer,
+      2026-12-22; plan only, not approved to build). Today a snapshot made by hand is treated like any other: it is
       deleted once 20 newer ones of that game exist, unless it is pinned.
       Decided by the maintainer 2026-12-22, for v0.4.3:
+      - **One rule:** pinned snapshots are never deleted automatically and do not count towards the 20. Everything else
+        follows the limit. Today pinned ones do count: the newest 20 of any kind are kept, and pinned ones only survive
+        in addition once they are older than that. Unpinning a snapshot made by hand makes it an ordinary one.
+      - **Existing snapshots made by hand are pinned once, when the app updates**, before any clean-up runs. Tether can
+        tell which they are: only "Snapshot now" ever wrote the reason `MANUAL`, in every version. It cannot tell if the
+        user unpinned one on purpose before the update; that one is pinned again.
       - **A delete button with a confirmation** (today a single snapshot cannot be deleted):
         - it says how much space will really be freed, because snapshots share files;
-        - a pinned snapshot must be unpinned first;
+        - it works on pinned snapshots too, without unpinning first; the confirmation says clearly that it is pinned;
         - it refuses the sync base and any snapshot that an unfinished restore needs;
         - it warns if this is the game's last snapshot;
         - it deletes only this phone's copy, and says so if the server has one too. (Tether does not record today which
           snapshots are on the server, so this needs a check there, and a wording for "could not check".)
-      - **Snapshots made by hand and pinned ones do not count towards the 20.** Today both do: the newest 20 of any kind
-        are kept, and pinned ones only survive in addition once they are older than that.
       - **The sync base is protected from clean-up**, as SPEC section 3 already promises. Today only pinned snapshots and
         those of an unfinished restore are. Sync does not need it (the base's id and hash are in the database), but issue
         12 compares with it. For Steam the stored base is a change number, not a snapshot id, so the matching snapshot
