@@ -208,17 +208,30 @@ public class SyncEngine(
         val remote = readRemote(target.game)
         val local = readLocal(target)
         val decision = SyncDecider.decide(local, remote)
-        if (decision !is Decision.Conflict) return act(target, decision)
-        require(resolution !is Resolution.KeepLocal || local.setHash != null) { "There is nothing local to keep" }
-        val chosen = (resolution as? Resolution.KeepRemote)?.head ?: (resolution as? Resolution.KeepBoth)?.head
-        require(chosen == null || decision.heads.any { it.snapshotId == chosen.snapshotId }) {
-            "The chosen head is not one of the conflicting heads"
+        return when {
+            decision !is Decision.Conflict -> act(target, decision)
+            // Either side moved on since the user chose: ask again with what is there now.
+            !resolution.isOffered(decision, local) -> SyncResult(SyncOutcome.NeedsResolution(decision), target.base)
+            else -> {
+                val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
+                when (resolution) {
+                    is Resolution.KeepLocal -> keepLocal(target, remote, parents)
+                    is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
+                    is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
+                }
+            }
         }
-        val parents = SyncDecider.mergeParents(decision.heads, target.base, remote.graph)
-        return when (resolution) {
-            is Resolution.KeepLocal -> keepLocal(target, remote, parents)
-            is Resolution.KeepRemote -> keepRemote(target, parents, resolution.head, preserve = false)
-            is Resolution.KeepBoth -> keepRemote(target, parents, resolution.head, preserve = true)
+    }
+
+    private fun Resolution.isOffered(
+        conflict: Decision.Conflict,
+        local: LocalState,
+    ): Boolean {
+        val chosen = (this as? Resolution.KeepRemote)?.head ?: (this as? Resolution.KeepBoth)?.head
+        return if (chosen == null) {
+            local.setHash != null
+        } else {
+            conflict.heads.any { it.snapshotId == chosen.snapshotId }
         }
     }
 

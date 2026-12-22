@@ -14,8 +14,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // All data is synthetic: made-up file names and bytes.
@@ -392,9 +392,9 @@ class SyncEngineTest {
         c.write("save.dat", "c edits")
         assertTrue(c.sync() is SyncOutcome.NeedsResolution)
         val real = frontier(c).single()
-        assertFailsWith<IllegalArgumentException> {
-            c.resolve(Resolution.KeepRemote(real.copy(snapshotId = "not-a-conflicting-head")))
-        }
+        assertIs<SyncOutcome.NeedsResolution>(
+            c.resolve(Resolution.KeepRemote(real.copy(snapshotId = "not-a-conflicting-head"))),
+        )
         assertEquals("c edits", c.read("save.dat"))
     }
 
@@ -405,8 +405,7 @@ class SyncEngineTest {
         b.write("save.dat", "edit on b")
         race(a, b)
         Files.delete(b.saves.resolve("save.dat"))
-        assertFailsWith<IllegalArgumentException> { b.resolve(Resolution.KeepLocal) }
-        assertNull(null)
+        assertIs<SyncOutcome.NeedsResolution>(b.resolve(Resolution.KeepLocal))
         assertEquals(setOf("a", "b"), heads().keys)
     }
 

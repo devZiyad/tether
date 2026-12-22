@@ -139,7 +139,10 @@ public sealed interface UnitResult {
  *   but nothing is written until the game is closed.
  * - Conflicts are never resolved here; they are collected in [conflicts] for the user.
  */
-@Suppress("TooManyFunctions") // entry points (all/runner/game/preview/resolve) plus their small private helpers
+@Suppress(
+    "TooManyFunctions", // entry points (all/runner/game/preview/resolve) plus their small private helpers
+    "TooGenericExceptionCaught", // storage apps, servers and the database fail in many ways; none may stop the batch
+)
 public class SyncCoordinator(
     private val ports: SyncPorts,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -195,6 +198,12 @@ public class SyncCoordinator(
                     .filter(filter)
                     .map { syncUnit(engine, it, trigger) }
                     .also { finishBatch() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Not about one game: the games or the remote's settings could not be read, so nothing was synced.
+                journal(null, JournalKind.ERROR, "Could not start syncing: ${wordsFor(e)}")
+                emptyList()
             } finally {
                 _running.value = false
                 _finished.update { it + 1 }
@@ -213,7 +222,9 @@ public class SyncCoordinator(
     private suspend fun finishBatch() {
         try {
             ports.afterBatch()
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             journal(null, JournalKind.ERROR, "Could not publish playtime: ${e.message ?: "network error"}")
         }
     }
@@ -234,12 +245,18 @@ public class SyncCoordinator(
             UnitResult.Done(unit, result.outcome, ports.remoteName)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: IOException) {
-            failed(unit, e.message ?: "Could not sync", retryable = true)
-        } catch (e: IllegalStateException) {
-            failed(unit, e.message ?: "Could not sync", retryable = false)
+        } catch (e: Exception) {
+            failed(unit, e)
         }
     }
+
+    /** What went wrong, for the user. Folder access that was taken away has no useful message of its own. */
+    private fun wordsFor(e: Exception): String =
+        if (e is SecurityException) {
+            "Tether has no access to the save folder any more; grant it again under Folders"
+        } else {
+            e.message ?: "Could not sync"
+        }
 
     private suspend fun record(
         unit: SyncUnit,
@@ -301,11 +318,11 @@ public class SyncCoordinator(
 
     private suspend fun failed(
         unit: SyncUnit,
-        message: String,
-        retryable: Boolean,
+        cause: Exception,
     ): UnitResult {
+        val message = wordsFor(cause)
         journal(unit.game.gameId, JournalKind.ERROR, "${unit.name}: $message")
-        return UnitResult.Failed(unit, message, retryable)
+        return UnitResult.Failed(unit, message, retryable = cause is IOException)
     }
 
     private suspend fun journal(
@@ -332,12 +349,10 @@ public class SyncCoordinator(
         val decision =
             try {
                 engine.preview(SyncTarget(unit.game, unit.tree, ports.base(unit.game), runnerId))
-            } catch (e: IOException) {
-                journal(
-                    unit.game.gameId,
-                    JournalKind.ERROR,
-                    "${unit.name}: ${e.message ?: "Could not reach the server"}",
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                journal(unit.game.gameId, JournalKind.ERROR, "${unit.name}: ${wordsFor(e)}")
                 null
             }
         val newer = decision is Decision.Pull
@@ -370,8 +385,8 @@ public class SyncCoordinator(
                 UnitResult.Done(unit, result.outcome, ports.remoteName)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IOException) {
-                failed(unit, e.message ?: "Could not resolve", retryable = true)
+            } catch (e: Exception) {
+                failed(unit, e)
             } finally {
                 _running.value = false
                 _finished.update { it + 1 }

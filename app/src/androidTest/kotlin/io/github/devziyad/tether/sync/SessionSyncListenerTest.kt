@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.devziyad.tether.core.data.TetherDatabase
 import io.github.devziyad.tether.core.data.entity.PlaySessionEntity
+import io.github.devziyad.tether.core.data.entity.SyncLogKind
 import io.github.devziyad.tether.core.session.ActiveSession
 import io.github.devziyad.tether.core.sync.Backend
 import io.github.devziyad.tether.core.sync.Base
@@ -23,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -116,6 +118,30 @@ class SessionSyncListenerTest {
         assertFalse(active.contains("runner-x"), "the runner is free again once the session has ended")
         return db.playSessionDao().since(0).single() to true
     }
+
+    @Test
+    fun aFailureAroundASessionIsWrittenToTheSyncLog() =
+        runBlocking {
+            val listener =
+                SessionSyncListener(
+                    hashes = { error("example failure") },
+                    coordinator = SyncCoordinator(NoServer(CompletableDeferred())),
+                    active = active,
+                    db = db,
+                    scope = scope,
+                    effects = SessionEffects.None,
+                )
+            listener.onStarted(session)
+            withTimeout(10_000) { listener.awaitIdle() }
+            val line =
+                db
+                    .syncLogDao()
+                    .observeRecent(10)
+                    .first()
+                    .single()
+            assertEquals(SyncLogKind.ERROR, line.kind)
+            assertTrue("example failure" in line.detail)
+        }
 
     @Test
     fun sessionIsCreditedToTheOneGameWhoseSaveChanged() =

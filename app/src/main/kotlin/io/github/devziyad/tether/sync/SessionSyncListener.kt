@@ -2,7 +2,10 @@
 
 package io.github.devziyad.tether.sync
 
+import android.util.Log
 import io.github.devziyad.tether.core.data.TetherDatabase
+import io.github.devziyad.tether.core.data.entity.SyncLogEntity
+import io.github.devziyad.tether.core.data.entity.SyncLogKind.ERROR
 import io.github.devziyad.tether.core.session.ActiveSession
 import io.github.devziyad.tether.core.session.Attribution
 import io.github.devziyad.tether.core.session.SessionListener
@@ -58,16 +61,27 @@ class SessionSyncListener(
         done.await()
     }
 
-    // One failed job must not stop the queue. The coordinator journals sync failures; anything else is dropped for
-    // this session only.
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    // One failed job must not stop the queue, but the user must be able to see that it failed.
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun runIsolated(job: suspend () -> Unit) {
         try {
             job()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return
+            report("Something went wrong around a play session: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // the log itself failed; there is nowhere left to say so but logcat
+    private suspend fun report(text: String) {
+        try {
+            val line = SyncLogEntity(at = System.currentTimeMillis(), gameId = null, kind = ERROR, detail = text)
+            db.syncLogDao().insert(line)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Tether", "$text (and the sync log could not be written)", e)
         }
     }
 
@@ -91,8 +105,10 @@ class SessionSyncListener(
 
     private fun checkServer(runnerId: String) {
         scope.launch {
-            val newer = coordinator.preview(runnerId)
-            if (newer.isNotEmpty()) effects.newerSaveOnServer(runnerId, newer.map { it.name })
+            runIsolated {
+                val newer = coordinator.preview(runnerId)
+                if (newer.isNotEmpty()) effects.newerSaveOnServer(runnerId, newer.map { it.name })
+            }
         }
     }
 
