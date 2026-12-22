@@ -15,7 +15,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.backend.steam.LinkIssue
 import io.github.devziyad.tether.backend.steam.NearMatches
 import io.github.devziyad.tether.backend.steam.SteamAccess
+import io.github.devziyad.tether.ui.common.LabelledSwitch
 import io.github.devziyad.tether.ui.common.rememberNotificationRequest
 
 /** The "On Steam" label for how the signed-in account can use a game. Null means nothing to say. */
@@ -82,13 +82,14 @@ fun GameSteamSection(
             Text("Steam Cloud", style = MaterialTheme.typography.titleMedium)
             steamBadge(steam.access, steam.accessProblem)?.let { Text(it) }
             if (steam.manual) ManualLinkInfo(steam, onEdit = { editing = true }, onUnlink = { unlinking = true })
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(steam.enabled, {
+            LabelledSwitch(
+                "Sync this game's saves with Steam Cloud",
+                steam.enabled,
+                onChange = {
                     viewModel.setEnabled(it)
                     if (it) askNotifications()
-                })
-                Text("Sync this game's saves with Steam Cloud")
-            }
+                },
+            )
             UnfinishedUploadWarning()
             Text(
                 "Off by default. Needs a Steam sign-in (Sync, then Steam account). Deleting a save on this device " +
@@ -155,17 +156,26 @@ fun CloudRemovalButton(onClick: () -> Unit) {
     )
 }
 
-/** The presence switch: only selectable for a game the account owns (borrowed ones wait for V9, ADR 0007). */
+/**
+ * The presence switch: only selectable for a game the account owns (borrowed ones wait for V9, ADR 0007). It says that
+ * nobody has tried it yet; remove that once the deferred checks of Phase 3 passed.
+ */
 @Composable
-private fun PresenceRows(
+internal fun PresenceRows(
     steam: GameSteamUi,
     onChange: (Boolean) -> Unit,
 ) {
     val canReport = steam.access == SteamAccess.OWNED
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Switch(steam.presence && canReport, onChange, enabled = canReport)
-        Text("Show on Steam that I'm playing this game")
-    }
+    LabelledSwitch(
+        "Show on Steam that I'm playing this game",
+        steam.presence && canReport,
+        onChange,
+        enabled = canReport,
+    )
+    Text(
+        "Never tested with Steam: it may not show, or may not count playtime.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
     Text(
         when (steam.access) {
             SteamAccess.OWNED -> "Off by default. Reported only while a session that Tether started runs."

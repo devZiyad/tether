@@ -32,6 +32,7 @@ import io.github.devziyad.tether.sync.ActiveRunners
 import io.github.devziyad.tether.sync.AppSyncPorts
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.NewerSaveNotifier
+import io.github.devziyad.tether.sync.NothingSynced
 import io.github.devziyad.tether.sync.PlayRequests
 import io.github.devziyad.tether.sync.RestoreRecovery
 import io.github.devziyad.tether.sync.SaveGuard
@@ -85,6 +86,14 @@ object SyncModule {
             WaitingSaves(context, { id, name -> notifier.show(id, name, gameIsOpen = false) }, notifier::cancel)
         return AppSyncPorts(db, access, store, snapshots, settings, factory, guard, recovery, waiting)
     }
+
+    @Provides
+    fun nothingSynced(
+        db: TetherDatabase,
+        access: FolderAccess,
+        settings: SyncSettingsStore,
+        vault: SteamVault,
+    ) = NothingSynced(db, access, { settings.load() != null }, { vault.load() != null })
 
     @Provides
     fun conflictDetails(ports: AppSyncPorts) = ConflictDetails(ports)

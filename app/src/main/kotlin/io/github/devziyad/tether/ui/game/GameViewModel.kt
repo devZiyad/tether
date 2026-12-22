@@ -147,8 +147,10 @@ class GameViewModel
         fun snapshotNow(location: SaveLocationEntity) =
             launchBusy {
                 val tree = treeFor(location) ?: return@launchBusy say("This folder is no longer accessible.")
-                val m = snapshots.snapshotNow(gameId, location.id, location.format, location.runner, tree)
-                say("Snapshot saved: ${m.files.size} files.")
+                orProblem("No snapshot was made.") {
+                    val m = snapshots.snapshotNow(gameId, location.id, location.format, location.runner, tree)
+                    say("Snapshot saved: ${m.files.size} files.")
+                }?.let { say(it) }
             }
 
         /**

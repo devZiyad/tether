@@ -16,6 +16,7 @@ import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
 import io.github.devziyad.tether.sync.ConflictDetails
 import io.github.devziyad.tether.sync.ConflictSide
+import io.github.devziyad.tether.sync.NothingSynced
 import io.github.devziyad.tether.sync.SaveGuard
 import io.github.devziyad.tether.sync.toCloseFirst
 import io.github.devziyad.tether.ui.common.CloseFirst
@@ -40,6 +41,7 @@ class GameSyncViewModel
         private val coordinator: Syncer,
         private val details: ConflictDetails,
         guard: SaveGuard,
+        private val nothing: NothingSynced,
     ) : ViewModel() {
         private val gameId: String = checkNotNull(savedState["gameId"])
 
@@ -84,7 +86,7 @@ class GameSyncViewModel
         private suspend fun sync() {
             val results = coordinator.syncGameId(gameId, SyncTrigger.MANUAL)
             if (results.isEmpty()) {
-                _messages.tryEmit("Nothing to sync. Is a server set up?")
+                _messages.tryEmit(nothing.reasonFor(gameId))
             } else {
                 report(results) { sync() }
             }

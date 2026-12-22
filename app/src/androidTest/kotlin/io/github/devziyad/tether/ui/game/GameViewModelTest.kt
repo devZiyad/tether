@@ -39,6 +39,8 @@ import io.github.devziyad.tether.scan.FolderAccess
 import io.github.devziyad.tether.scan.ScanOrchestrator
 import io.github.devziyad.tether.sync.FakeGuard
 import io.github.devziyad.tether.sync.RestoreRecovery
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -50,15 +52,20 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.InputStream
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 // Synthetic data only: made-up game and bytes.
 @RunWith(AndroidJUnit4::class)
 class GameViewModelTest {
-    private class TreeAccess(
+    /** Set to make the storage app fail when the save files are listed. */
+    private var failure: Exception? = null
+
+    private inner class TreeAccess(
         val tree: InMemorySaveTree,
     ) : FolderAccess {
         override fun isAccessible(folder: GrantedFolderEntity) = true
@@ -75,7 +82,10 @@ class GameViewModelTest {
         override fun tree(
             folder: GrantedFolderEntity,
             rootPath: String,
-        ): SaveTree = tree
+        ): SaveTree =
+            object : SaveTree by tree {
+                override fun list(): List<SaveFile> = failure?.let { throw it } ?: tree.list()
+            }
     }
 
     /** No server is set up, so a sync batch does nothing but report that it ran, which is all the screen watches. */
@@ -230,6 +240,21 @@ class GameViewModelTest {
             awaitIdle()
             assertNull(viewModel.toClose.value)
             assertContentEquals(original, tree.snapshot().getValue("slot1.sav"))
+        }
+
+    @Test
+    fun aSnapshotOfAFolderThatIsGoneSaysSoInsteadOfCrashing() =
+        runBlocking<Unit> {
+            val location = library.observeLocations(viewModel.gameId).first().single()
+            for (problem in listOf(FileNotFoundException("example"), SecurityException("example"))) {
+                failure = problem
+                val said = async(start = CoroutineStart.UNDISPATCHED) { viewModel.messages.first() }
+                viewModel.snapshotNow(location)
+                val text = withTimeout(TIMEOUT_MS) { said.await() }
+                assertTrue(text.startsWith("No snapshot was made."), text)
+                awaitIdle()
+            }
+            assertEquals(emptyList(), db.snapshotDao().idsForGame(viewModel.gameId))
         }
 
     @Test

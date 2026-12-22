@@ -16,14 +16,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +48,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.devziyad.tether.core.model.FolderBinding
 import io.github.devziyad.tether.core.saf.SafFolders
 import io.github.devziyad.tether.core.storage.FolderLevel
+import io.github.devziyad.tether.ui.common.AddButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,11 +87,7 @@ fun FoldersScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { choosingRole = true },
-                icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("Add folder") },
-            )
+            AddButton("Add folder") { choosingRole = true }
         },
     ) { padding ->
         LazyColumn(

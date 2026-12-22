@@ -10,6 +10,7 @@ import io.github.devziyad.tether.core.data.entity.SyncLogEntity
 import io.github.devziyad.tether.core.sync.SyncTrigger
 import io.github.devziyad.tether.core.sync.Syncer
 import io.github.devziyad.tether.core.sync.UnitResult
+import io.github.devziyad.tether.sync.NothingSynced
 import io.github.devziyad.tether.sync.SaveGuard
 import io.github.devziyad.tether.sync.toCloseFirst
 import io.github.devziyad.tether.ui.common.CloseFirst
@@ -28,6 +29,7 @@ class SyncLogViewModel
         db: TetherDatabase,
         private val coordinator: Syncer,
         guard: SaveGuard,
+        private val nothing: NothingSynced,
     ) : ViewModel() {
         val lines: StateFlow<List<SyncLogEntity>> =
             db
@@ -52,13 +54,13 @@ class SyncLogViewModel
             }
         }
 
-        private fun report(
+        private suspend fun report(
             results: List<UnitResult>,
             done: String,
         ) {
             val open = results.toCloseFirst().associate { it.game.gameId to it.name }
             when {
-                results.isEmpty() -> _messages.tryEmit("Nothing to sync. Is a server set up?")
+                results.isEmpty() -> _messages.tryEmit(nothing.reasonForAll())
                 open.isEmpty() -> _messages.tryEmit(done)
                 // The other games are finished; only these are synced again.
                 else ->

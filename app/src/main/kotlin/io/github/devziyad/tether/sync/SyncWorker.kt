@@ -29,8 +29,8 @@ interface SyncEntryPoint {
 }
 
 /**
- * Background sync: the periodic pull and the retry after the network came back. It does nothing without a server, and
- * the coordinator itself skips any runner that is open, so it can never touch a game that is being played.
+ * Background sync: every 30 minutes, and the retry after the network came back. It only uploads, and reports a newer
+ * save instead of writing it (ADR 0008). The coordinator also skips any runner that is open.
  */
 class SyncWorker(
     context: Context,
